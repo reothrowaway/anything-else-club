@@ -19,6 +19,9 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
 - The owner's standing rules in `../standby/AGENTS.md` apply here too (art workflow, one question at a time, American
   English, dates like "5 Dec 2026", no computer use, no secrets in files, check Codex weekly usage and pause at 95%).
 - Design and visual work is GPT-6.2 Astra's (high effort, normal speed); Claude Opus 5.5 orchestrates and reviews.
+- **QA passes: GPT-6.1 Terra at ultra effort** (owner, 8 Dec 2026: "terra as QA was actually ok, we'll keep using it
+  in the future for QA"). Report only; Claude checks every finding against the code before fixing. Example brief:
+  `briefs/TERRA-QA1-full-pass.md`; first report: `qa/terra-1/REPORT.md` (local).
   **8 Dec 2026 only** (owner): all of Astra's work is done by **GPT-6.2 Sol** instead (`-m gpt-6.2-sol`, high effort,
   normal speed). From 9 Dec it goes back to Astra.
   **Exception, the stream-ending camera move** (owner, 8 Dec 2026, after Astra's draft 2b came out jerky: "the camera
