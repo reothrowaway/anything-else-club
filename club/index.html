@@ -792,6 +792,7 @@
     rctx.clearRect(0, 0, 960, 540);
     for (const w of walkers.values()) {
       if (!w.placed || w.hold > 0 || (w.seat && w.seat.kind === 'seat' && w.pause > 0)) continue;
+      if (w.el.style.visibility === 'hidden' || w.el.style.opacity === '0') continue;   // (Terra QA finding 4: the fight's two fighters, hidden in the dust cloud, still showed their reflections)
       const sp = reflSprite(w);
       if (!sp) continue;
       const s = scaleAt(w), r = reflAt(w, sp, s);
@@ -1321,6 +1322,9 @@
   //   vice       "The Dear Vice Leader has arrived": a spotlight at the door, the crowd turns and salutes. Plays by itself
   //              when MrMouton chats (once per 30 min), and "Dear Leader" when Destiny does.
   const EVENT_NAMES = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'Dear Vice Leader arrives', limbo: 'Limbo on the dance floor' };
+  // (Terra QA finding 6, 8 Dec 2026: Test -> Dear Leader showed "Dear Leader has arrived" but the panel said "Dear Vice
+  // Leader arrives") the arrival show is named after who arrives
+  const showName = (kind, who) => (kind === 'vice' && (who?.performerTitle || who?.title) === 'DEAR LEADER' ? 'Dear Leader arrives' : EVENT_NAMES[kind]);
   const events = { enabled: true, running: null, camera: null, nextSmall: performance.now() + rnd(180, 360) * 1000, nextBig: performance.now() + rnd(720, 1200) * 1000, last: '', status: 'idle', queue: null };
   const isYee = (w) => /yee/i.test(w.emote?.name || '') && !/yeehaw/i.test(w.emote?.name || '');
   const isPepe = (w) => /^pepe$|^pepe(?!ga)|pepe$/i.test(w.emote?.name || '') && !/yee/i.test(w.emote?.name || '');
@@ -1640,7 +1644,7 @@
     w.title = title;
     events.request('vice', w);
   }
-  events.request = (kind, who) => { if (SHOWS[kind]) { events.queue = { kind, who, at: performance.now() }; events.status = `${EVENT_NAMES[kind]}: waiting`; } };
+  events.request = (kind, who) => { if (SHOWS[kind]) { events.queue = { kind, who, at: performance.now() }; events.status = `${showName(kind, who)}: waiting`; } };
   // a hidden tab draws no frames, so nothing plays there; a show the panel asked for waits until the page is in front
   // again (7 Dec 2026: the panel opened as a tab over the club, and shows "did nothing")
   addEventListener('visibilitychange', () => { if (!document.hidden && events.queue) events.queue.at = performance.now(); });
@@ -1650,7 +1654,7 @@
     if (!r) return;
     try { r.show.end(r.s); } catch (e) { console.warn('event end', e); }
     events.running = null; events.camera = null; events.last = r.kind;
-    events.status = `${EVENT_NAMES[r.kind]}: ${why}`;
+    events.status = `${r.name || EVENT_NAMES[r.kind]}: ${why}`;
     (events.log ||= []).push(`${new Date().toTimeString().slice(0, 8)} ${events.status} (${((performance.now() - r.s.start) / 1000).toFixed(0)} s)`); if (events.log.length > 12) events.log.shift();
     director.next = Math.max(director.next, performance.now() + 20_000);
   }
@@ -1661,8 +1665,8 @@
     director.follow = null; director.spot = null;
     const s = show.start(c);
     s.start = performance.now();
-    events.running = { kind, show, s, ownsCamera: true };
-    events.status = `${EVENT_NAMES[kind]}: playing`;
+    events.running = { kind, show, s, ownsCamera: true, name: showName(kind, who) };
+    events.status = `${events.running.name}: playing`;
     return true;
   }
   function stepEvents(t) {
@@ -1677,7 +1681,7 @@
     const qd = events.queue;
     if (qd) {   // a show the panel (or a VIP) asked for: retried for up to 90 s
       if (startShow(qd.kind, true, qd.who)) events.queue = null;
-      else if (t - qd.at > 90_000) { events.queue = null; events.status = `${EVENT_NAMES[qd.kind]}: unavailable`; }
+      else if (t - qd.at > 90_000) { events.queue = null; events.status = `${showName(qd.kind, qd.who)}: unavailable`; }
       return;
     }
     if (!events.enabled || director.follow || director.spot) return;
@@ -2966,7 +2970,7 @@
         if (closed) return;
         let st; try { st = pageStats(); } catch { return; }
         const body = { id, obs: !!window.obsstudio, path: location.pathname, chatters: { dgg: [...walkers.values()].filter((w) => w.src === 'd' && !w.jan).length, kick: [...walkers.values()].filter((w) => w.src === 'k' && !w.jan).length },
-          jannies: st.jannies.length, camera: st.cam, event: events.running ? EVENT_NAMES[events.running.kind] : '', evstatus: events.status, hidden: document.hidden, scene: window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing the stream ending', ended: 'stream ending over' }[window.Beach.mode] || window.Beach.mode : '', look: window.ClubLook?.current?.() ?? '', rain: st.rain > 0.05, poll: st.poll, mascots: st.mascots, fps: fpsMeter.rate };
+          jannies: st.jannies.length, camera: st.cam, event: events.running ? events.running.name || EVENT_NAMES[events.running.kind] : '', evstatus: events.status, hidden: document.hidden, scene: window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing the stream ending', ended: 'stream ending over' }[window.Beach.mode] || window.Beach.mode : '', look: window.ClubLook?.current?.() ?? '', rain: st.rain > 0.05, poll: st.poll, mascots: st.mascots, fps: fpsMeter.rate };
         fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
       };
       setInterval(report, 2000);

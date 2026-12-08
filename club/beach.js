@@ -441,6 +441,23 @@
       return [p[0] - (dy / d) * off + rnd(-3, 3), p[1] + (dx / d) * off * 0.6 + rnd(-2, 2)];
     });
   }
+  // a janny the beach no longer needs, at the end of the beach: back in the club (out of sight), where the club's own
+  // janny rounds take over (8 Dec 2026, Terra QA finding 5: it was deleted instead)
+  function janBack(w) { w.beach = null; [w.x, w.y] = clubExit(); w.tx = w.x; w.ty = w.y; w.path = []; w.slow = 1; C.release(w); }
+  // (Terra QA finding 1, 8 Dec 2026) the camera is back in the club before everyone has walked back up: keep handing
+  // the late ones back to the club (and anyone still waiting to set off) until nobody is left from the beach
+  function settleReturns(t) {
+    for (const w of C.walkers.values()) {
+      if (!w.beach && !w.upAt) continue;
+      if (C.walkers.get(w.key) !== w) continue;
+      if (w.upAt && t >= w.upAt) { w.upAt = 0; toClub(w); }
+      const b = w.beach;
+      if (!b) continue;
+      if (b.gone) { if (w.atMark) { if (b.jan) janBack(w); else remove(w); } }
+      else if (b.back) { if (w.atMark) { w.beach = null; w.slow = 1; C.release(w); } }
+      else if (!w.upAt) toClub(w);
+    }
+  }
   // jannies on the beach: as many as the panel's "jannies" setting (the most recently chatting first); the others wait
   // in the club (out of sight) and swap in when they talk
   function wantedJannies() {
@@ -471,7 +488,7 @@
       }
       const b = w.beach;
       if (!b) continue;
-      if (b.gone) { if (w.atMark) remove(w); continue; }
+      if (b.gone) { if (w.atMark) { if (b.jan) janBack(w); else remove(w); } continue; }
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
       if (!landed || playing || !b.there) continue;
@@ -484,7 +501,6 @@
       }
     }
     // a janny who walked off: back in the club, where the club's own janny rounds take over
-    for (const w of C.walkers.values()) if (w.beach?.gone && w.beach.jan && w.atMark) { w.beach = null; [w.x, w.y] = clubExit(); w.tx = w.x; w.ty = w.y; w.path = []; w.slow = 1; C.release(w); }
     // (only while more are here than the limit, not counting those already walking off: one at a time)
     const off = [...C.walkers.values()].filter((w) => w.beach?.gone).length;
     if (landed && !playing && C.walkers.size - off > C.MAX + 2) {
@@ -598,11 +614,20 @@
     if (!ball) return;
     const show = B.mode !== 'club';
     if (show !== ball.on) { ball.on = show; ball.img.style.display = show ? 'block' : 'none'; if (ball.sh) ball.shImg.style.display = show ? 'block' : 'none'; }
-    if (!show) { ball.fly = null; return; }
-    const players = [...C.walkers.values()].filter((w) => w.beach?.there && w.beach.spot?.kind === 'court' && C.walkers.get(w.key) === w);
+    if (!show) { ball.fly = null; ball.pos = null; return; }
+    const ending = B.mode === 'ending' || B.mode === 'ended';
+    const players = ending ? [] : [...C.walkers.values()].filter((w) => w.beach?.there && w.beach.spot?.kind === 'court' && C.walkers.get(w.key) === w);
     let gx, gy, hgt = 0, spin = false;
     const F = ball.fly;
-    if (F && players.includes(F.to) && t < F.t0 + F.dur) {
+    if (ending) {
+      // the stream ending (8 Dec 2026, with the club-look session): the rally stops and the ball glides down to its
+      // rest spot on the sand, where the video's 'ball' anchor (if any) picks it up (buildClones)
+      const p = ball.pos || { x: ball.rest[0], y: ball.rest[1], h: 0 }, k = Math.min(1, (t - (ball.lastT || t)) / 1000 * 5);
+      ball.pos = { x: lerp(p.x, ball.rest[0], k), y: lerp(p.y, ball.rest[1], k), h: lerp(p.h, 0, k) };
+      ball.lastT = t;
+      ({ x: gx, y: gy, h: hgt } = ball.pos);
+      ball.fly = null;
+    } else if (F && players.includes(F.to) && t < F.t0 + F.dur) {
       const k = (t - F.t0) / F.dur;
       gx = lerp(F.a[0], F.to.x, k); gy = lerp(F.a[1], F.to.y, k);
       hgt = lerp(F.h0, 46, k) + 4 * F.peak * k * (1 - k);   // from the hitter's hands over the net to the next one's
@@ -619,11 +644,12 @@
     } else {
       ball.fly = null; [gx, gy] = ball.rest;
     }
+    if (!ending) { ball.pos = { x: gx, y: gy, h: hgt }; ball.lastT = t; }
     const f = spin ? Math.floor((t / 1000) * (ball.A.fps || 12)) % (ball.A.frames || 1) : 0;
     const bp = `${-f * ball.A.w}px 0`;
     if (ball.img.style.backgroundPosition !== bp) ball.img.style.backgroundPosition = bp;
     const half = ball.A.h / 2 - 2;   // resting: the ball's bottom on the sand
-    ball.el.style.transform = `translate(${gx.toFixed(1)}px, ${(gy - hgt - (hgt ? 0 : half)).toFixed(1)}px)`;
+    ball.el.style.transform = `translate(${gx.toFixed(1)}px, ${(gy - hgt - (hgt > 0.5 ? 0 : half)).toFixed(1)}px)`;
     ball.el.style.zIndex = String(Math.round(gy * 8) + 12);
     if (ball.sh) {
       const sc = clamp(1 - hgt / 300, 0.45, 1);
@@ -694,7 +720,7 @@
   };
   B.step = (t, dt) => {
     if (!C) return;
-    if (B.mode === 'club') { B.crossing = null; return; }
+    if (B.mode === 'club') { B.crossing = null; settleReturns(t); return; }
     const f = clamp((t - t0 - (B.mode === 'toBeach' ? HOLD_MS : 0)) / SCROLL_MS, 0, 1);
     if (B.mode === 'toBeach') { B.sun = Math.max(B.sun, band(0.12, 0.5, f));   /* done before the sunset-only beach is in view */ if (f >= 1) { B.mode = 'beach'; note('at the beach'); if (pending === 'ending') { pending = null; playEnding(); } } }
     else if (B.mode === 'toClub') { B.sun = Math.min(B.sun, 1 - band(0.3, 0.92, f)); if (f >= 1) { B.mode = 'club'; B.active = false; B.sun = 0; show(false); dropLifeguard(); B.clubHidden = false; note('in the club'); } }
@@ -715,6 +741,7 @@
   // places; then it plays (no sheep in either since beach-b)
   const FADE_MS = 1400;
   async function playEnding() {
+    const my = gen;   // (Terra QA finding 3, 8 Dec 2026: taken before the first download, so a 'club' during it wins)
     if (!video) {
       video = document.createElement('video');
       video.muted = true; video.playsInline = true; video.preload = 'auto';
@@ -727,8 +754,8 @@
       video.addEventListener('ended', () => { B.mode = 'ended'; note('ending: holding the last frame'); });
       try { anchors = await (await fetch(ENDING + 'anchors.json', { cache: 'no-store' })).json(); } catch { anchors = null; }
     }
+    if (gen !== my) return;
     B.mode = 'ending';
-    const my = gen;
     video.pause();
     try { video.currentTime = 0; } catch { /* not loaded yet */ }
     if (video.readyState < 2) await new Promise((r) => { video.addEventListener('loadeddata', r, { once: true }); setTimeout(r, 4000); });
@@ -770,11 +797,14 @@
     const list = [...C.walkers.values()].filter((w) => w.beach?.spot && w.el.isConnected).sort((a, b) => a.y - b.y);   // back to front
     // a spot the video's table doesn't know (the page's extra fire ring and wading rows, 8 Dec 2026): the nearest free
     // spot it does know
-    const f0 = anchors.frames?.[0] || {}, used = new Set(list.map((w) => String(w.beach.spot.key)).filter((k) => k in f0));
-    const known = [...P.s.spots.map((s) => [String(s.i), s.x, s.y]), ...P.s.overflow.map((p, k) => [`overflow-${k + 1}`, p[0], p[1]])].filter(([k]) => k in f0);
+    // (Terra QA finding 2, 8 Dec 2026: the current video marks bonfire-1..8 and towels-4 invisible in every frame, so
+    // their occupants vanished at the cut) a spot that isn't visible in the first frame counts as unknown too
+    const f0 = anchors.frames?.[0] || {}, seen = (k) => !!(f0[k] && f0[k][3]);
+    const used = new Set(list.map((w) => String(w.beach.spot.key)).filter(seen));
+    const known = [...P.s.spots.map((s) => [String(s.i), s.x, s.y]), ...P.s.overflow.map((p, k) => [`overflow-${k + 1}`, p[0], p[1]])].filter(([k]) => seen(k));
     for (const w of list) {
       let key = String(w.beach.spot.key);
-      if (!(key in f0)) {
+      if (!seen(key)) {
         const near = known.filter(([k]) => !used.has(k)).sort((a, b) => Math.hypot(a[1] - w.x, a[2] - w.y) - Math.hypot(b[1] - w.x, b[2] - w.y))[0];
         if (!near) continue;
         key = near[0]; used.add(key);
@@ -783,6 +813,18 @@
       d.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;will-change:transform';
       d.append(copy(w.el)); overlay.append(d);
       clones.set(d, { key });
+    }
+    // the ball at its rest spot, placed per frame from the video's 'ball' anchor (the ground point under it, as for
+    // the chatters); no such anchor: no ball over the video
+    if (ball && anchors.frames?.[0]?.ball) {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0';
+      if (ball.sh) { const sh = ball.shImg.cloneNode(true); sh.style.display = 'block'; d.append(sh); }
+      const b = ball.img.cloneNode(true);
+      b.style.display = 'block'; b.style.backgroundPosition = '0px 0px';
+      b.style.top = `${-(ball.A.anchor?.y ?? ball.A.h / 2) - (ball.A.h / 2 - 2)}px`;
+      d.append(b); overlay.append(d);
+      clones.set(d, { key: 'ball' });
     }
     if (lifeguard && anchors.frames?.[0]?.lifeguard) {
       const d = document.createElement('div');
