@@ -263,3 +263,19 @@ round above (items 1-9 plus the owner additions and the exact data format), with
    it to about the main video's bitrate (or a CRF that lands there), yuv420p TV range, and re-check the loop seam and the
    main-to-loop hand-over numbers.
 Update the manifest and the notes; end with the STATUS line.
+
+### Couple path, owner's sketch (8 Dec 2026 ~08:50), data only
+
+The owner watched the live recording and drew on a frame (`drafts/m17/final-06/owner-couple-arrows.webp`, his black
+lines; the pair was standing at about x 1240 and 1400, y ~700 in that 1817-wide capture, i.e. at the current stops).
+His words: "they should come from where the camera is ... they stay right about where they end up right now ... put them
+a little bit more far along ... they both look to the left, to the sunset ... the heart emoji, and that's it."
+
+- **`enter`**: both paths start **below the bottom edge of the frame** (from the camera, as his lines show: they rise
+  from the bottom edge at about x 1230-1250 and x 1400-1480 of his capture, i.e. roughly x 1300 and x 1560 in 1920 px),
+  walking up the sand away from the camera to the stops; scales from the held camera, so they start big and shrink as
+  they walk away. Stay on sand, clear of the foam.
+- **`stops`**: about where they are now, but **a little farther along the beach toward the sun** (farther from the camera,
+  slightly up and left of today's 1395/1495, y ~830-850 -> a bit smaller), still side by side, `stops[0]` the nearer one.
+- `walk_s`: a calm stroll for that distance. Redraw `couple-path.png`, re-run the foreground check, update anchors.json
+  in `packs/ending-b/` AND `club/art/ending/` (same bytes) and both manifests. No video changes. End with STATUS.

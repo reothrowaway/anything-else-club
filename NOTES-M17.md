@@ -140,6 +140,14 @@ ComfYEE stops at (1395, 850) and pepoComfy at (1495, 838), in the middle of the 
 
 The existing loop was re-encoded at **11.29 Mbit/s**, close to the ending's **11.54 Mbit/s**. The download fell from 44.5 MB to 15.5 MB. The decoded loop seam is 0.493 mean RGB levels and the ending-to-loop handover is 0.427. [Loop](packs/ending-b/loop.mp4) · [Correction QA](drafts/m17/final-06/follow-up/post-follow-up-corrections-qa.json) · [Manifest](packs/ending-b/checksums.json)
 
+## M17z7 (Sol): opening for beach-g
+
+The ending now uses the staged beach-g right-hand sand, with two lit parasols, five towels and the coral tower stair and gate rail. The editable scene starts from the approved ending-b Blender revision. The same draft-06 camera and 3.0-frame motion shutter carry through. The handover blends from the beach-g plate through frame 40. The decoded opening is **2.843 mean RGB levels** from beach-g lit rest. [Blender scene](blender/m17/club-m17-ending-final-06-g.blend) · [Opening comparison](drafts/m17/final-06/beach-g/opening-comparison.png)
+
+Only frames **1–405** went through Blender. The nine approved source frames from 406 to 414 were re-encoded to reach the next independent H.264 frame. Every decoded frame from **415–960** is byte-identical to ending-b. The 1080p ending is 12.81 Mbit/s, BT.709, H.264 yuv420p TV range. All changed-frame backside and unfinished-material masks cleared, and both splice checks passed. [Video QA](drafts/m17/final-06/beach-g/video-qa.json)
+
+The export has **149 spot keys** per frame, including towels 9–13. It uses all five relocated spot coordinates in the staged beach-g pack. All **135** on-screen opening spots are visible, with at most **0.0071 video px** of registration error. Grid positions are preserved and visibility is refreshed in the edited frames. The couple data, loop and mask match ending-b. [Anchor QA](drafts/m17/final-06/beach-g/anchors-qa.json) · [Staged manifest](packs/ending-c/checksums.json) · [720p share copy](drafts/m17/share/ending-g-720p.mp4)
+
 STATUS: DONE
 
 ## M17e
