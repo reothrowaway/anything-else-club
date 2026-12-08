@@ -1035,7 +1035,8 @@
         else { const dx = b[0] - a[0], dy = b[1] - a[1]; if (Math.abs(dx) > Math.abs(dy) * 0.2) c.dir = Math.sign(dx); }
         face(w, c.dir || -1);
       }
-      if (arrived >= couple.who.length && couple.state === 'walk') { couple.state = 'stand'; couple.nextHeart = t; }
+      // (owner, 8 Dec 2026) the first heart 3 s after both have turned to the sun
+      if (arrived >= couple.who.length && couple.state === 'walk') { couple.state = 'stand'; couple.nextHeart = t + 3000; }
       if (couple.state === 'stand' && t >= couple.nextHeart) { heart(); couple.nextHeart = t + rnd(8000, 10000); }
     }
   }
