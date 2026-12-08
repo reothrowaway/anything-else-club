@@ -1026,12 +1026,12 @@
         w.el.style.zIndex = '900000';
         if (f >= 1) { arrived++; if (!c.still) { c.still = true; w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 1400 + c.i)) * 0.6, tilt: Math.sin(tt / 2600 + c.i) * 2 }); } }
         c.at = p;
+        // (owner, 8 Dec 2026, after watching the ending) walking in they face where they walk (a path straight up or
+        // down keeps the last side); once they stand, both look left, at the sunset
+        if (c.still) c.dir = -1;
+        else { const dx = b[0] - a[0], dy = b[1] - a[1]; if (Math.abs(dx) > Math.abs(dy) * 0.2) c.dir = Math.sign(dx); }
+        face(w, c.dir || -1);
       }
-      // they look at each other the whole time (owner, 8 Dec 2026): each faces the other's side (the emote's own
-      // facing from emote-facing.json decides the mirroring)
-      const [a, b] = couple.who;
-      if (a?.couple?.at && b?.couple?.at) { const d = b.couple.at[0] - a.couple.at[0]; face(a, d || 1); face(b, -d || -1); }
-      else if (a?.couple?.at) face(a, -1);
       if (arrived >= couple.who.length && couple.state === 'walk') { couple.state = 'stand'; couple.nextHeart = t; }
       if (couple.state === 'stand' && t >= couple.nextHeart) { heart(); couple.nextHeart = t + rnd(8000, 10000); }
     }
