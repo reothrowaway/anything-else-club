@@ -186,11 +186,11 @@
   addEventListener('error', (e) => { if (reported++ < 6) report('error', `${e.message} @${e.filename}:${e.lineno}:${e.colno}`); });
   addEventListener('unhandledrejection', (e) => { if (reported++ < 6) report('rejection', e.reason); });
   const K = Number(q.get('k') || 0.6);
-  let MAX = Number(q.get('max') || 120);
+  let MAX = Number(q.get('max') || 40);   // (default = the owner's Test Club setup, 8 Dec 2026, as the server's)
   // chatters' names (owner, 7 Dec 2026): 'always' (default), 'auto' (as in DinkDonk: while new, followed or a janny) or
   // 'never'; the panel sets it, ?names=always|auto|never (or the old ?names=0 = auto) wins
   const NAME_MODES = ['always', 'auto', 'never'];
-  let NAMES = q.get('names') === '0' ? 'auto' : NAME_MODES.includes(q.get('names')) ? q.get('names') : 'always';
+  let NAMES = q.get('names') === '0' ? 'auto' : NAME_MODES.includes(q.get('names')) ? q.get('names') : 'auto';
   const BPM = Number(q.get('bpm') || 118);
   const PLATE = '/mm/drafts/m03/draft-04.png';
   // bubble look as in the DinkDonk lobby: ?bubstyle=0..5, default 3 (neon)
@@ -221,7 +221,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const walkers = new Map();   // key "d:nick" / "k:nick"
   const bubbles = [];
-  setBubStyle(q.get('bubstyle') ?? 3);
+  setBubStyle(q.get('bubstyle') ?? 5);
   let scene = null, box = null, pool = [], counts = { d: 0, k: 0 }, seven = {};
 
   // ---------- floor ----------
@@ -1128,8 +1128,8 @@
   const camEl = $('cam');
   const cam = { x: 960, y: 540, z: 1, vx: 0, vy: 0, vz: 0, key: '', moving: false };
   let WIDE_Z = clamp(Number(q.get('widezoom')) || 1.25, 1, 1.6);   // the wide shot's own zoom (panel "Wide shot zoom", as DinkDonk); owner, 7 Dec 2026: rests at 1.25, the director shows the rest
-  const director = { on: q.get('director') !== '0', every: clamp(Number(q.get('director')) || 150, 30, 1800),
-    zoom: clamp(Number(q.get('zoom')) || 1.85, 1.2, 3), follow: null, spot: null, wantNext: false,
+  const director = { on: q.get('director') !== '0', every: clamp(Number(q.get('director')) || 60, 30, 1800),
+    zoom: clamp(Number(q.get('zoom')) || 2.5, 1.2, 3), follow: null, spot: null, wantNext: false,
     next: performance.now() + rnd(45, 75) * 1000, turnAt: 0 };
   const PEEK_P = 0.35, PEEK_LEN = 7000;
   const CAM_WC = ['settle', 'always', 'move'].includes(q.get('camwc')) ? q.get('camwc') : 'settle';

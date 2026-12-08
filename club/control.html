@@ -209,8 +209,8 @@
     if (editing !== $('jan')) $('jan').value = values.jannies ?? 2;
     const can = true;
     $('dir').checked = values.director !== false;
-    if (editing !== $('every')) $('every').value = values.directorEvery ?? 150;
-    if (editing !== $('zoom')) $('zoom').value = values.directorZoom ?? 1.85;
+    if (editing !== $('every')) $('every').value = values.directorEvery ?? 60;
+    if (editing !== $('zoom')) $('zoom').value = values.directorZoom ?? 2.5;
     $('tev').checked = values.timedEvents !== false;
     for (const f of ['fset', 'wset', 'jset', 'pset', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset']) $(f).disabled = !can;
     for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];

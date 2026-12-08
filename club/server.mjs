@@ -271,8 +271,7 @@ const SETTINGS_FILE = path.join(STATE_DIR, 'settings.json');
 // LED-screen lines; the panel edits them, empty = back to these
 const TEXT_DEFAULTS = {
   offline1: 'SOMETHING ELSE?', offline2: 'LIVE EVERY DAY 9AM ET · EXCEPT ON SUNDAY', liveTitle: 'ANYTHING ELSE?', countLabel: 'IN THE CLUB',
-  rotate: [['DEAR VICE LEADER', 'WELCOMES YOU TO THE CLUB'], ['BY ORDER OF THE', 'DEAR VICE LEADER: DANCE'], ['DEAR LEADER APPROVED', 'ANYTHING ELSE?'],
-    ['THE DEAR VICE LEADER', 'IS WATCHING THE FLOOR'], ['NO SHEEP WERE HARMED', 'IN THE MAKING OF THIS PARTY'], ['THE CAT MIXES', 'THE SHEEP SPINS']],
+  rotate: [['DEAR VICE LEADER', 'WELCOMES YOU TO THE CLUB'], ['BY ORDER OF THE', 'DEAR VICE LEADER: DANCE'], ['DEAR LEADER APPROVED', 'ANYTHING ELSE?']],   // owner's Test Club setup, made the default 8 Dec 2026
   fight1: 'PEPE VS YEE', fight2: "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER", pepeWins1: 'PEPE WINS!', pepeWins2: 'DAN TAKES IT',
   yeeWins1: 'YEE WINS!', yeeWins2: 'THE DEAR VICE LEADER APPROVES', party1: 'DANCE PARTY', party2: 'THE SHEEP DROPS THE BEAT',
   limbo1: 'LIMBO!', limbo2: 'HOW LOW CAN YOU GO?', limboChamp2: 'LIMBO CHAMPION OF THE CLUB',
@@ -297,21 +296,24 @@ const CTL_DEFS = {
   showers: { def: true, check: (v) => typeof v === 'boolean' },
   // director camera and timed events (ported from DinkDonk, 6 Dec 2026)
   director: { def: true, check: (v) => typeof v === 'boolean' },
-  directorEvery: { def: 150, check: (v) => Number.isInteger(v) && v >= 30 && v <= 1800 },
-  directorZoom: { def: 1.85, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 3 },
+  // defaults = the owner's Test Club setup (owner, 8 Dec 2026: "get the config from [the Test Club] and apply it as a
+  // default to everything", timed shows left on): director every 60 s at zoom 2.5, bubble look 5, names automatic,
+  // 40 chatters, the first three rotating screen messages
+  directorEvery: { def: 60, check: (v) => Number.isInteger(v) && v >= 30 && v <= 1800 },
+  directorZoom: { def: 2.5, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 3 },
   timedEvents: { def: true, check: (v) => typeof v === 'boolean' },
   // DinkDonk's general scene settings (owner, 7 Dec 2026: "anything that is not specific to dinkdonk should be also
   // here"; standby/shared/settings.js): bubble look and placement, bubbles on screen, wide shot zoom, janny clock-off,
   // most chatters, who walks in, and the screen text (the club's version of the lobby marquee's letterboard)
-  bubstyle: { def: 3, check: (v) => Number.isInteger(v) && v >= 0 && v <= 5 },
+  bubstyle: { def: 5, check: (v) => Number.isInteger(v) && v >= 0 && v <= 5 },
   bubmode: { def: 'static', check: (v) => ['static', 'leash', 'stack'].includes(v) },
   bubbles: { def: 8, check: (v) => Number.isInteger(v) && v >= 2 && v <= 14 },
   widezoom: { def: 1.25, check: (v) => typeof v === 'number' && v >= 1 && v <= 1.6 },
   emoteSize: { def: 125, check: (v) => Number.isInteger(v) && v >= 50 && v <= 200 },   // % (owner, 7 Dec 2026: 25% larger by default)
   janidle: { def: 600, check: (v) => Number.isInteger(v) && v >= 20 && v <= 3600 },
   fps: { def: 30, check: (v) => [0, 30, 60].includes(v) },   // owner, 8 Dec 2026: the page's own frame rate cap: 30 (default), 60, 0 = uncapped
-  names: { def: 'always', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
-  maxChatters: { def: 120, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },
+  names: { def: 'auto', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
+  maxChatters: { def: 40, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },
   whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
   whoTag: { def: '', check: (v) => typeof v === 'string' && /^[\w-]{0,25}$/.test(v) },
   screen1: { def: '', check: (v) => typeof v === 'string' && v.length <= 40 },
