@@ -284,7 +284,10 @@
   // over them. The floor is now also painted into a 1 px mask (walk areas minus everything blocked, shrunk by 1 px so no
   // corner or diagonal leaks), and every step of a route, the straight walks included, is checked against it pixel by
   // pixel. EXTRA_AVOID: the two pillars beside the bar stairs, whose bases the art pack left walkable.
-  const EXTRA_AVOID = [[[1100, 510], [1138, 510], [1138, 544], [1100, 544]], [[1262, 510], [1300, 510], [1300, 546], [1262, 546]]];
+  const EXTRA_AVOID = [[[1100, 510], [1138, 510], [1138, 544], [1100, 544]], [[1262, 510], [1300, 510], [1300, 546], [1262, 546]],
+    // (owner, 8 Dec 2026: emotes went behind / through the cafecito cart) the cart had no footprint: its wheels and the
+    // vendor standing at its left end (measured from its animation's first frame: contact at y 1002-1024)
+    [[398, 986], [492, 986], [492, 1024], [398, 1024]]];
   let mask = null;
   function buildMask() {
     const W = 1920, H = 1080, c = document.createElement('canvas');
@@ -297,11 +300,69 @@
       g.fillStyle = style; g.fill('nonzero');
     };
     fill(scene.walk, '#fff');
-    fill([...(scene.avoid || []), ...EXTRA_AVOID, ...BOOTH_INSIDE.map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]])], '#000');
+    fill([...(scene.avoid || []), ...EXTRA_AVOID, ...postsWide(), ...BOOTH_INSIDE.map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]])], '#000');
     const d = g.getImageData(0, 0, W, H).data, a = new Uint8Array(W * H), m = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) a[i] = d[i * 4] >= 128 ? 1 : 0;
+    try { wallKeepOut(a, W, H); } catch (e) { console.warn('wall keep-out', e); }
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; m[i] = a[i] & a[i - 1] & a[i + 1] & a[i - W] & a[i + W]; }
     mask = { W, H, m };
+  }
+  // (owner, 8 Dec 2026: posts and gate pillars "clip" the emotes walking past) the pack's footprint of a pillar is only
+  // its base (about 33 x 18 px) while an emote is 60-75 px wide: small post footprints count 14 px wider on each side
+  // and 6 px deeper, so nobody's emote slides through a pillar at a gate
+  function postsWide() {
+    const out = [];
+    for (const p0 of scene.avoid || []) {
+      const p = p0.map((q) => (Array.isArray(q) ? q : [q.x, q.y]));
+      const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      if (x1 - x0 <= 40 && y1 - y0 <= 30 && x1 - x0 >= 8) out.push([[x0 - 14, y0 - 6], [x1 + 14, y0 - 6], [x1 + 14, y1 + 6], [x0 - 14, y1 + 6]]);
+    }
+    return out;
+  }
+  // the club's own floor (the room, the bar area, the lounges) as opposed to the sidewalks and the little doorways:
+  // walk areas that reach the bottom of the picture are sidewalks, tiny ones are door thresholds
+  let floorPolys = null;
+  function clubFloorPolys() {
+    if (floorPolys) return floorPolys;
+    const area = (p) => Math.abs(p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + x * y2 - x2 * y; }, 0) / 2);
+    floorPolys = (scene.walk || []).map((p) => p.map((q) => (Array.isArray(q) ? q : [q.x, q.y]))).filter((p) => !p.some((q) => q[1] >= 1040) && area(p) > 5000);
+    return floorPolys;
+  }
+  const inClubFloor = (x, y) => clubFloorPolys().some((p) => inPoly(x, y, p));
+  // (owner, 8 Dec 2026: "the left bottom wall ... still kind of clips the emotes": the wall with the windows should
+  // always be behind the emotes, and nobody inside should ever stand so close that their emote touches it) The wall's
+  // walk-behind pieces never draw over anyone (WALL_NEVER_OVER); and on the club's floor every point where a standing
+  // emote (its height from the room's perspective, as wide as tall, a little margin) would overlap one of the wall's
+  // pixels is taken out of the walkable mask, so routes and goals keep everyone inside clear of it.
+  const WALL_NEVER_OVER = /west-return|West return/i;
+  function wallKeepOut(a, W, H) {
+    if (!art?.holdouts) return;
+    const pieces = art.holdouts.filter((h) => WALL_NEVER_OVER.test(`${h.id} ${h.name || ''}`) && h.img);
+    if (!pieces.length) return;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    for (const h of pieces) g.drawImage(h.img, h.x, h.y, h.w, h.h);
+    const d = g.getImageData(0, 0, W, H).data;
+    // summed-area table of the wall's opaque pixels: any of them inside a box in O(1)
+    const S = new Uint32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += d[(y * W + x) * 4 + 3] > 60 ? 1 : 0; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row; } }
+    const any = (x0, y0, x1, y1) => {
+      x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+      if (x1 <= x0 || y1 <= y0) return false;
+      return S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] > 0;
+    };
+    let bx0 = W, by0 = H, bx1 = 0, by1 = 0;
+    for (const h of pieces) { bx0 = Math.min(bx0, h.x); by0 = Math.min(by0, h.y); bx1 = Math.max(bx1, h.x + h.w); by1 = Math.max(by1, h.y + h.h); }
+    const STEP = 3;
+    for (let y = Math.max(0, by0); y < Math.min(H, by1 + 260); y += STEP) {
+      const eh = personH(y) * K * SIZE * 1.05, hw = eh * 0.55 + 4;   // a standing emote's box, a little wider than tall
+      for (let x = Math.max(0, bx0 - 140); x < Math.min(W, bx1 + 160); x += STEP) {
+        if (!a[y * W + x] || !inClubFloor(x, y)) continue;
+        if (!any(x - hw, y - eh, x + hw, y + 2)) continue;
+        for (let yy = y; yy < Math.min(H, y + STEP); yy++) for (let xx = x; xx < Math.min(W, x + STEP); xx++) a[yy * W + xx] = 0;
+      }
+    }
   }
   const clearPx = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < mask.W && y < mask.H && mask.m[y * mask.W + x] === 1; };
   // Is the straight walk a->b clear, pixel by pixel? Someone standing on a blocked pixel (a stool, a show's mark) may walk
@@ -888,14 +949,18 @@
   // (owner, 7 Dec 2026: "the mopping emotes should not be doing the same pathing as the rest ... pretty much mopping
   // around") A janny picks any patch of floor (not the chatters' spots, not the dance floor, away from the other
   // jannies), walks there, mops it in slow back-and-forth strokes, then moves on to the next patch.
+  // (owner, 8 Dec 2026: "the mopping emotes should always stay inside of the club") a janny's next patch is always
+  // on the club's own floor, never the sidewalks
   function janTarget(w) {
     const others = activeJannies().filter((o) => o !== w);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 40; i++) {
       const p = randPoint();
+      if (!inClubFloor(p[0], p[1])) continue;
       if (onDance(p[0], p[1]) || Math.hypot(p[0] - w.x, p[1] - w.y) < 120) continue;
       if (others.some((o) => Math.hypot(o.tx - p[0], o.ty - p[1]) < personH(p[1]) * 4)) continue;
       if (reachable(w, p)) return p;
     }
+    for (let i = 0; i < 200; i++) { const p = randPoint(); if (inClubFloor(p[0], p[1]) && !onDance(p[0], p[1])) return p; }
     return newTarget(w);
   }
   // mop strokes around where the janny stands: sideways along the floor's slant, a step forward each stroke
@@ -2199,6 +2264,9 @@
       const holdFor = new Map(motion.filter((a) => a.holdout).map((a) => [a.holdout, a]));
       const holdouts = A.filter((a) => role(a) === 'walker-holdout');
       for (const h of holdouts) h.mover = holdFor.get(h.id) || null;
+      // the cart's walk-behind pieces (empty masks, drawn through the cart's own frames) had their floor line at y 968,
+      // ~40 px above where its wheels stand: walkers whose feet were behind the wheels were drawn over the cart's body
+      for (const h of holdouts) if (/mascot-vendor/.test(h.id)) h.base_y = 1010;
       holdouts.splice(0, holdouts.length, ...holdouts.flatMap(stripHoldout));
       let drinks = null;   // F2: drinks sheet and where each seat's drink stands
       if (m.drinks?.file && m.drink_spots) {
@@ -2325,7 +2393,7 @@
       let need = false;
       // pieces people stand on (the bar stairs) are floor, not something in front of them: never drawn over a chatter
       // (owner, 7 Dec 2026: "some show in front of users like these stair steps")
-      if (h.surface ?? (h.surface = WALK_ON.test(`${h.id} ${h.name || ''}`))) { if (h.need !== false) { h.need = false; h.cv.style.visibility = 'hidden'; } continue; }
+      if (h.surface ?? (h.surface = WALK_ON.test(`${h.id} ${h.name || ''}`) || WALL_NEVER_OVER.test(`${h.id} ${h.name || ''}`))) { if (h.need !== false) { h.need = false; h.cv.style.visibility = 'hidden'; } continue; }
       if (!(h.mover && (h.mover.rest ?? 1) === 0 && h.mover.level <= 0.01)) for (const b of boxes) if (b[4] < hz && b[0] < h.x + h.w && b[2] > h.x && b[1] < h.y + h.h && b[3] > h.y) { need = true; break; }
       if (need !== h.need) { h.need = need; h.cv.style.visibility = need ? '' : 'hidden'; }
       if (window.__depthAudit && need) {   // (test only) whom does this piece cover, and where are their feet
@@ -2802,8 +2870,11 @@
       }
     }
     stepTraffic(t, dt);
-    if (t < artNext) return;
-    artNext = t + 1000 / ART_FPS;
+    // (owner, 8 Dec 2026: the reflections looked jittery since the 30 fps cap) with the page at 30 and the art at 30 a
+    // frame 0.1 ms early skipped its art step, so reflections and lights moved at 15 fps now and then: 3 ms grace, and
+    // the art keeps its own beat
+    if (t < artNext - 3) return;
+    artNext = artNext + 1000 / ART_FPS > t ? artNext + 1000 / ART_FPS : t + 1000 / ART_FPS * 0.5;
     stepMotion(t);
     if (t > signDip.next) { signDip.i = 1 + Math.floor(Math.random() * 13); signDip.until = t + rnd(150, 400); signDip.next = t + rnd(25000, 70000); }
     updateTileBoost();
