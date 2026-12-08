@@ -1359,6 +1359,7 @@
     if (walkers.get(w.key) === w) { w.pause = rnd(1, 3); }
   }
   function wear(w, name) { if (!SB.emotes.names.has(name) || w.emote?.name === name) return; w.costume = w.emote; setEmote(w, { t: 'emote', name }); }
+  function unwear(w) { if (w.costume) { const c = w.costume; w.costume = null; w.emote = null; setEmote(w, c); } }
   // candidates for a manual show: in the club, then (for missing roles) chatters active in DGG chat the last 5 min
   function fillRole(test, costume, taken, near) {
     const here = [...walkers.values()].filter((w) => free(w) && !taken.includes(w));
@@ -1769,7 +1770,9 @@
     if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); }
     vipArrival(w, nick);
     w.last = Date.now();
-    setEmote(w, emoteFor(w, tokens));
+    // (8 Dec 2026) someone in a costume (a show's role, the ending's sunset couple) keeps it while they chat; their
+    // newest emote waits and comes back when the costume comes off
+    if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
     if (text.startsWith('!')) return;
     queueLine(w, tokens);
     // something to say: walking about (not seated, dancing or leaving), they may stop and talk somewhere
@@ -2930,7 +2933,7 @@
 
   // for /club/beach.js (look-02): the pieces of the club it drives
   window.__club = { walkers, people, cam, get scene() { return scene; }, go, cast, release, nearestClear, events, director, endFollow, SB,
-    K, H0, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; } };
+    K, H0, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear };
 
   async function loadScene() {
     for (const u of [...(art ? [art.from + 'scene.json'] : []), '/club/data/scene-04.json', '/mm/drafts/m03/floor-04.json']) {

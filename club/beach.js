@@ -802,7 +802,7 @@
     if (live) {   // the live figures go back to the beach
       for (const w of C.walkers.values()) {
         if (w.el.parentNode === overlay) { C.people.append(w.el); w.el.style.display = ''; w.el.style.opacity = ''; w.elT = ''; }
-        if (w.couple) { w.couple = null; w.pose = null; if (w.beach && !w.beach.back && !w.beach.gone) setOff(w, pickSpot(w), 1); }
+        if (w.couple) { w.couple = null; w.pose = null; C.unwear?.(w); if (w.beach && !w.beach.back && !w.beach.gone) setOff(w, pickSpot(w), 1); }
       }
       if (lifeguard?.holder) {
         const a = P.s.lifeguard;
@@ -944,13 +944,25 @@
     const D = couple.data, vt = B.mode === 'ending' ? video.currentTime : Infinity;
     if (couple.state === 'wait') {
       if (vt < (D.rest_s || 0)) return;
-      const pick = [...C.walkers.values()].filter((w) => w.beach?.there && !w.jan && C.walkers.get(w.key) === w).sort((a, b) => b.last - a.last).slice(0, 2);
+      // who (owner, 8 Dec 2026): the two most recently active chatters on the beach; too few there: recently active
+      // chatters from the club (their own names); only one in chat: just them. Always wearing ComfYEE and pepoComfy.
+      const ok = (w) => !w.jan && !w.leaving && C.walkers.get(w.key) === w;
+      const byLast = (a, b) => b.last - a.last;
+      const pick = [...C.walkers.values()].filter((w) => ok(w) && w.beach?.there).sort(byLast).slice(0, 2);
+      if (pick.length < 2) pick.push(...[...C.walkers.values()].filter((w) => ok(w) && !w.beach && !pick.includes(w)).sort(byLast).slice(0, 2 - pick.length));
       if (!pick.length || !D.enter?.length || !D.stops?.length) { couple.state = 'none'; return; }
+      // left to right along the stops; each walks the enter path shifted sideways by its stop's offset from the pair's
+      // middle, so they come in side by side as they will stand
+      const stops = D.stops.slice(0, pick.length).map((p, k) => ({ p, k })).sort((a, b) => a.p[0] - b.p[0]);
+      const midX = stops.reduce((a, s) => a + s.p[0], 0) / stops.length, sMid = stops.reduce((a, s) => a + (s.p[2] || 1), 0) / stops.length;
+      const LOOK = ['ComfYEE', 'pepoComfy'];
       pick.forEach((w, i) => {
-        if (w.beach.spot) release(w.beach.spot.key);
+        const stop = stops[i].p, dx = (stop[0] - midX) / sMid;
+        if (w.beach?.spot) release(w.beach.spot.key);
         unwade(w); w.zy = undefined;
+        C.wear?.(w, LOOK[i % 2]);
         const s0 = D.enter[0][2] || 1;
-        const pts = D.enter.map(([x, y, s]) => [x, y + (i ? -7 : 7) * (s || 1), s || 1]).concat([D.stops[Math.min(i, D.stops.length - 1)]]);
+        const pts = (Array.isArray(D.enter[0][0]) ? D.enter[i] : D.enter).map(([x, y, s]) => [Array.isArray(D.enter[0][0]) ? x : x + dx * (s || 1), y, s || 1]).concat([stop]);
         let len = 0; const cum = [0];
         for (let k = 1; k < pts.length; k++) { len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); cum.push(len); }
         const meanS = pts.reduce((a, p) => a + (p[2] || 1), 0) / pts.length;
@@ -959,7 +971,6 @@
         if (w.el.parentNode !== overlay) overlay.append(w.el);
         w.el.style.zIndex = '900000';
         w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 160 + i)) * 3, tilt: 0 });   // walking
-        face(w, -1);   // towards the sunset (left)
       });
       couple.who = pick; couple.state = 'walk';
       if (D.front !== false && !frontImg) {
@@ -980,9 +991,14 @@
         const p = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2] || 1, b[2] || 1, u), 1];
         putAt(w.el, p);
         w.el.style.zIndex = '900000';
-        if (f >= 1) { arrived++; if (!c.still) { c.still = true; w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 1400 + c.i)) * 0.6, tilt: Math.sin(tt / 2600 + c.i) * 2 }); face(w, -1); } }
+        if (f >= 1) { arrived++; if (!c.still) { c.still = true; w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 1400 + c.i)) * 0.6, tilt: Math.sin(tt / 2600 + c.i) * 2 }); } }
         c.at = p;
       }
+      // they look at each other the whole time (owner, 8 Dec 2026): each faces the other's side (the emote's own
+      // facing from emote-facing.json decides the mirroring)
+      const [a, b] = couple.who;
+      if (a?.couple?.at && b?.couple?.at) { const d = b.couple.at[0] - a.couple.at[0]; face(a, d || 1); face(b, -d || -1); }
+      else if (a?.couple?.at) face(a, -1);
       if (arrived >= couple.who.length && couple.state === 'walk') { couple.state = 'stand'; couple.nextHeart = t; }
       if (couple.state === 'stand' && t >= couple.nextHeart) { heart(); couple.nextHeart = t + rnd(8000, 10000); }
     }
