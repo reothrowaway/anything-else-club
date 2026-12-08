@@ -1393,7 +1393,7 @@
       start(c) {
         const off = personH(c.near[1]) * 0.85;
         cast(c.a, [c.near[0] - off, c.near[1]]); cast(c.b, [c.near[0] + off, c.near[1]]);
-        screenNote({ big: 'PEPE VS YEE', small: "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER", ms: 20_000 });
+        screenNote({ big: tx('fight1', 'PEPE VS YEE'), small: tx('fight2', "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER"), ms: 20_000 });
         return { c, t0: 0, parts: [] };
       },
       step(s, t) {
@@ -1427,7 +1427,7 @@
           s.result.animate([{ opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1.1, offset: 0.08 }, { opacity: 1, scale: 1, offset: 0.85 }, { opacity: 0, scale: 1 }], { duration: 5500, fill: 'forwards' });
           floatAt(win, '💪', '#ffe27a'); win.cheerUntil = t + 2000;
           s.lose.pose = () => ({ tilt: 90, bob: -4 });
-          screenNote({ big: yeeWins ? 'YEE WINS!' : 'PEPE WINS!', small: yeeWins ? 'THE DEAR VICE LEADER APPROVES' : 'DAN TAKES IT', ms: 9000, cls: 'live' });
+          screenNote({ big: yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small: yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT'), ms: 9000, cls: 'live' });
         }
         const tr = e - ARGUE - CLOUD;
         if (tr < 2800 && (!s.ks || tr - s.ks > 700)) { s.ks = tr || 1; floatAt(s.lose, '💫', '#ffe27a'); }
@@ -1512,7 +1512,7 @@
       cast() { return { dancers: [...walkers.values()].filter((w) => free(w) && Math.random() < 0.45).slice(0, 18) }; },
       start(c) {
         floorFlash = performance.now() + 20_000;
-        screenNote({ big: 'DANCE PARTY', small: 'THE SHEEP DROPS THE BEAT', ms: 20_000, cls: 'live' });
+        screenNote({ big: tx('party1', 'DANCE PARTY'), small: tx('party2', 'THE SHEEP DROPS THE BEAT'), ms: 20_000, cls: 'live' });
         for (const w of c.dancers) { const p = dancePoint(); if (p) { w.partyDance = true; cast(w, p); } }
         window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'party' } }));
         return { c };
@@ -1551,7 +1551,7 @@
           if (poleDist([o.x, o.y]) < 14) { [o.tx, o.ty] = offPole([o.x, o.y], [o.x, o.y]); o.path = []; o.pause = 0; continue; }   // a step off it
           go(o, [o.tx, o.ty]);
         }
-        screenNote({ big: 'LIMBO!', small: 'HOW LOW CAN YOU GO?', ms: 14_000, cls: 'live' });
+        screenNote({ big: tx('limbo1', 'LIMBO!'), small: tx('limbo2', 'HOW LOW CAN YOU GO?'), ms: 14_000, cls: 'live' });
         return { c, phase: 0 };
       },
       step(s, t) {
@@ -1573,7 +1573,7 @@
           s.phase = 4; s.tp = t; w.atMark = false; w.pause = 0; w.slow = 0.22; go(w, L.to);
         } else if (s.phase === 4 && (w.atMark || t - s.tp > 9000)) {
           s.phase = 5; s.t3 = t; w.pose = null; w.slow = 0; w.cheerUntil = t + 2500; floatAt(w, '🎉', '#ffe9a8');
-          screenNote({ big: `${String(w.nick).toUpperCase().slice(0, 16)} MADE IT!`, small: 'LIMBO CHAMPION OF THE CLUB', ms: 9000, cls: 'live' });
+          screenNote({ big: `${String(w.nick).toUpperCase().slice(0, 16)} MADE IT!`, small: tx('limboChamp2', 'LIMBO CHAMPION OF THE CLUB'), ms: 9000, cls: 'live' });
           cheer('__limbo');
         }
         return s.phase === 5 && t - s.t3 > 4500 ? 'end' : 'play';
@@ -1597,7 +1597,7 @@
         const w = c.w, door = (scene.doors || [])[1] || (scene.doors || [])[0];
         const at = door ? [door.cross[0], door.cross[1] + personH(door.cross[1]) * 1.2] : [w.x, w.y];
         if (onFloor(...at)) cast(w, at); else { w.script = true; w.pause = 9999; }
-        screenNote({ big: c.title, small: c.title === 'DEAR LEADER' ? 'HAS ARRIVED · ALL RISE' : 'HAS ARRIVED · ALL HAIL', ms: 16_000, cls: 'live' });
+        screenNote({ big: c.title, small: c.title === 'DEAR LEADER' ? tx('leaderArrive2', 'HAS ARRIVED · ALL RISE') : tx('viceArrive2', 'HAS ARRIVED · ALL HAIL'), ms: 16_000, cls: 'live' });
         return { c, at };
       },
       step(s, t) {
@@ -1831,7 +1831,7 @@
   }
   function onCtl(m) {
     if (m.type === 'settings') {
-      const was = `${ctl.screen1}|${ctl.screen2}`; applySettings(m.values, m.serverTime); if (`${ctl.screen1}|${ctl.screen2}` !== was) drawScreen();
+      const was = `${ctl.screen1}|${ctl.screen2}|${JSON.stringify(ctl.texts)}`; applySettings(m.values, m.serverTime); if (`${ctl.screen1}|${ctl.screen2}|${JSON.stringify(ctl.texts)}` !== was) drawScreen();
       if (onCtl.fresh) { onCtl.fresh = false; ack(`connected: live link to the panel open${document.hidden ? HIDDEN_NOTE : ''}`); }
       else ack(`settings applied${document.hidden ? HIDDEN_NOTE : ''}`);
       return;
@@ -1978,6 +1978,10 @@
   function screenNote(n) { note = { ...n, until: Date.now() + (n.ms || 10_000) }; drawScreen(true); }
   const VICE_LINES = [['DEAR VICE LEADER', 'WELCOMES YOU TO THE CLUB'], ['BY ORDER OF THE', 'DEAR VICE LEADER: DANCE'], ['DEAR LEADER APPROVED', 'ANYTHING ELSE?'],
     ['THE DEAR VICE LEADER', 'IS WATCHING THE FLOOR'], ['NO SHEEP WERE HARMED', 'IN THE MAKING OF THIS PARTY'], ['THE CAT MIXES', 'THE SHEEP SPINS']];
+  // the panel's screen texts (owner, 8 Dec 2026): every fixed line on the screen can be changed there (settings.texts);
+  // empty or missing = the line above / in the code
+  const tx = (k, d) => { const v = ctl.texts?.[k]; return (typeof v === 'string' && v.trim() ? v : d).toUpperCase(); };
+  const rotateLines = () => (Array.isArray(ctl.texts?.rotate) && ctl.texts.rotate.length ? ctl.texts.rotate : VICE_LINES);
   async function pollPolls() {
     try { const r = await (await fetch('/polls', { cache: 'no-store' })).json(); pollSkew = Date.now() - r.now; polls = r; } catch { /* keep the last */ }
   }
@@ -2128,14 +2132,14 @@
     const nd = here.filter((w) => w.src === 'd').length, nk = here.length - nd;
     const page = screenPage++ % 4;
     if (page === 0 || page === 2) {
-      if (status.live) { add('big live', '● LIVE ON KICK'); add('small', (status.title || 'ANYTHING ELSE?').slice(0, 70)); }
-      else { add('big', 'SOMETHING ELSE?'); add('small', 'LIVE EVERY DAY 9AM ET · EXCEPT ON SUNDAY'); }
+      if (status.live) { add('big live', '● LIVE ON KICK'); add('small', (status.title || tx('liveTitle', 'ANYTHING ELSE?')).slice(0, 70)); }
+      else { add('big', tx('offline1', 'SOMETHING ELSE?')); add('small', tx('offline2', 'LIVE EVERY DAY 9AM ET · EXCEPT ON SUNDAY')); }
     } else if (page === 1) {
-      add('big', `${here.length} IN THE CLUB`);
+      add('big', `${here.length} ${tx('countLabel', 'IN THE CLUB')}`);
       add('small', `DGG ${nd}  ·  KICK ${nk}`);
     } else {
-      const [a, b] = VICE_LINES[Math.floor(screenPage / 4) % VICE_LINES.length];
-      add('big', a); add('small', b);
+      const L = rotateLines(), [a, b] = L[Math.floor(screenPage / 4) % L.length];
+      add('big', String(a || '').toUpperCase()); add('small', String(b || '').toUpperCase());
     }
   }
 
@@ -2546,6 +2550,10 @@
       } else {
         const tk = a.clock === 'music' ? musicTick(t) : k;
         a.frame = Math.floor(tk) % n;
+        // (8 Dec 2026, owner's clip of the curb "flickering black"; the 7 Dec "street curve" glitch) frames 20 and 25
+        // of the wet-road reflection strips 2-8 (pack-h to pack-k) carry a line of opaque near-black pixels along the
+        // curb: those two frames show the one before instead (1/12 s hold, unseen) until the art is cleaned
+        if ((a.frame === 20 || a.frame === 25) && (a.badRoad ??= /^loop\.road-wet-reflections-strip-[2-8]$/.test(a.id))) a.frame -= 1;
       }
       if (a.group === 'rain' || a.group === 'ripples') a.level = weather.rain;
       else if (a.id === 'loop.jukebox-record') a.level += ((atJukebox ? 1 : 0) - a.level) * 0.2;

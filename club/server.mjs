@@ -267,7 +267,28 @@ async function sevenTvSet() {
 // for anyone, hosted too (Alt+C on the club page opens it).
 const STATE_DIR = process.env.CLUB_STATE ? path.resolve(process.env.CLUB_STATE) : path.join(HERE, 'data', 'state');
 const SETTINGS_FILE = path.join(STATE_DIR, 'settings.json');
+// the screen's texts (owner, 8 Dec 2026: "add them on the control panel so they can be changed"): the club's fixed
+// LED-screen lines; the panel edits them, empty = back to these
+const TEXT_DEFAULTS = {
+  offline1: 'SOMETHING ELSE?', offline2: 'LIVE EVERY DAY 9AM ET · EXCEPT ON SUNDAY', liveTitle: 'ANYTHING ELSE?', countLabel: 'IN THE CLUB',
+  rotate: [['DEAR VICE LEADER', 'WELCOMES YOU TO THE CLUB'], ['BY ORDER OF THE', 'DEAR VICE LEADER: DANCE'], ['DEAR LEADER APPROVED', 'ANYTHING ELSE?'],
+    ['THE DEAR VICE LEADER', 'IS WATCHING THE FLOOR'], ['NO SHEEP WERE HARMED', 'IN THE MAKING OF THIS PARTY'], ['THE CAT MIXES', 'THE SHEEP SPINS']],
+  fight1: 'PEPE VS YEE', fight2: "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER", pepeWins1: 'PEPE WINS!', pepeWins2: 'DAN TAKES IT',
+  yeeWins1: 'YEE WINS!', yeeWins2: 'THE DEAR VICE LEADER APPROVES', party1: 'DANCE PARTY', party2: 'THE SHEEP DROPS THE BEAT',
+  limbo1: 'LIMBO!', limbo2: 'HOW LOW CAN YOU GO?', limboChamp2: 'LIMBO CHAMPION OF THE CLUB',
+  leaderArrive2: 'HAS ARRIVED · ALL RISE', viceArrive2: 'HAS ARRIVED · ALL HAIL',
+};
+const textOk = (v) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  for (const [k, x] of Object.entries(v)) {
+    if (!(k in TEXT_DEFAULTS)) return false;
+    if (k === 'rotate') { if (!Array.isArray(x) || x.length > 16 || !x.every((r) => Array.isArray(r) && r.length === 2 && r.every((t) => typeof t === 'string' && t.length <= 40))) return false; }
+    else if (typeof x !== 'string' || x.length > 80) return false;
+  }
+  return true;
+};
 const CTL_DEFS = {
+  texts: { def: TEXT_DEFAULTS, check: textOk, norm: (v) => ({ ...TEXT_DEFAULTS, ...v, rotate: v.rotate?.length ? v.rotate : TEXT_DEFAULTS.rotate }) },
   // owner, 7 Dec 2026: filters off by default, the director doesn't switch them on its own
   filterDirector: { def: false, check: (v) => typeof v === 'boolean' },
   cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2])$/.test(String(v)), norm: String },
@@ -409,7 +430,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (p === '/ctl/settings' && req.method === 'GET') {
-      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, serverTime: Date.now(), pages: livePages(), connections: kickClients.size, name: CLUB_NAME })); return;
+      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, serverTime: Date.now(), pages: livePages(), connections: kickClients.size, name: CLUB_NAME, textDefaults: TEXT_DEFAULTS })); return;
     }
     // "Now" on the panel (as DinkDonk's /ctl/state): club pages inside OBS or on this PC post what they show every
     // 2 s; the panel reads the fresh ones. Small and capped (at most 20 screens, 15 s old at most, 3 kB each).
