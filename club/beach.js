@@ -468,7 +468,7 @@
   function stepWalkers(t) {
     const goingDown = B.mode === 'toBeach' || B.mode === 'beach' || B.mode === 'ending' || B.mode === 'ended';
     const landed = B.mode === 'beach' || B.mode === 'ending' || B.mode === 'ended';
-    const playing = B.mode === 'ending' || B.mode === 'ended';
+    const playing = (B.mode === 'ending' || B.mode === 'ended') && !live;   // (live ending: the beach goes on under the video)
     if (goingDown && t > janCheck) { janCheck = t + 1000; wanted = wantedJannies(); }
     for (const w of C.walkers.values()) {
       if (C.walkers.get(w.key) !== w) continue;
@@ -487,7 +487,7 @@
         continue;
       }
       const b = w.beach;
-      if (!b) continue;
+      if (!b || w.couple) continue;   // (the ending's couple walks its own path)
       if (b.gone) { if (w.atMark) { if (b.jan) janBack(w); else remove(w); } continue; }
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
@@ -504,7 +504,7 @@
     // (only while more are here than the limit, not counting those already walking off: one at a time)
     const off = [...C.walkers.values()].filter((w) => w.beach?.gone).length;
     if (landed && !playing && C.walkers.size - off > C.MAX + 2) {
-      const quiet = [...C.walkers.values()].filter((w) => w.beach?.there && !w.jan).sort((a, b) => a.last - b.last)[0];
+      const quiet = [...C.walkers.values()].filter((w) => w.beach?.there && !w.jan && !w.couple).sort((a, b) => a.last - b.last)[0];
       if (quiet) walkOff(quiet);
     }
   }
@@ -615,7 +615,7 @@
     const show = B.mode !== 'club';
     if (show !== ball.on) { ball.on = show; ball.img.style.display = show ? 'block' : 'none'; if (ball.sh) ball.shImg.style.display = show ? 'block' : 'none'; }
     if (!show) { ball.fly = null; ball.pos = null; return; }
-    const ending = B.mode === 'ending' || B.mode === 'ended';
+    const ending = (B.mode === 'ending' || B.mode === 'ended') && !live;   // (live ending: the rally goes on)
     const players = ending ? [] : [...C.walkers.values()].filter((w) => w.beach?.there && w.beach.spot?.kind === 'court' && C.walkers.get(w.key) === w);
     let gx, gy, hgt = 0, spin = false;
     const F = ball.fly;
@@ -733,33 +733,53 @@
     stepLifeguard(t);
     stepBall(t);
     if (B.mode !== 'club') draw(t);
-    if (B.mode === 'ending') stepOverlay();
+    if (B.mode === 'ending' || B.mode === 'ended') { stepOverlay(); stepCouple(t); }
   };
 
   // ---------- the stream-ending video ----------
   // the ending: the live beach fades into the video's first frame, paused, with the chatters drawn over it at the same
-  // places; then it plays (no sheep in either since beach-b)
+  // places; then it plays (no sheep in either since beach-b).
+  // (owner via the club-look session, 8 Dec 2026) With a ground grid in anchors.json the chatters over the video are
+  // the LIVE walkers, still doing what they do on the beach: each frame every beach walker, the ball and the lifeguard
+  // is placed by interpolating the grid's projected ground points (and their visibility) at its stage position. After
+  // the video, loop.mp4 (if there) keeps the final banner shot moving; anchors.couple adds two chatters walking in
+  // from the right and standing together looking at the sunset, hearts rising above them. Without a grid: the old
+  // frozen copies placed from the spot table.
   const FADE_MS = 1400;
+  let loopVideo = null, live = false, couple = null, frontImg = null;
+  const mkVideo = (src, z) => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.style.cssText = `position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:${z};display:none;background:transparent;object-fit:cover`;
+    v.src = src;
+    document.getElementById('stage').append(v);
+    return v;
+  };
   async function playEnding() {
     const my = gen;   // (Terra QA finding 3, 8 Dec 2026: taken before the first download, so a 'club' during it wins)
     if (!video) {
-      video = document.createElement('video');
-      video.muted = true; video.playsInline = true; video.preload = 'auto';
-      video.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:50;display:none;background:transparent;object-fit:cover';
-      video.src = ENDING + 'ending.mp4';
-      document.getElementById('stage').append(video);
+      video = mkVideo(ENDING + 'ending.mp4', 50);
       overlay = document.createElement('div');
       overlay.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:60;display:none;pointer-events:none;overflow:hidden';
       document.getElementById('stage').append(overlay);
-      video.addEventListener('ended', () => { B.mode = 'ended'; note('ending: holding the last frame'); });
+      video.addEventListener('ended', () => {
+        B.mode = 'ended';
+        if (!loopVideo) { note('ending: holding the last frame'); return; }
+        // the banner shot keeps moving: the loop (preloaded underneath) takes over without a dark frame
+        loopVideo.currentTime = 0; loopVideo.style.display = 'block';
+        loopVideo.play().then(() => { video.style.display = 'none'; note('ending: looping the banner shot'); }).catch((e) => note(`loop: ${e.message || e}`));
+      });
       try { anchors = await (await fetch(ENDING + 'anchors.json', { cache: 'no-store' })).json(); } catch { anchors = null; }
+      try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
     }
     if (gen !== my) return;
     B.mode = 'ending';
     video.pause();
     try { video.currentTime = 0; } catch { /* not loaded yet */ }
+    if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
     if (video.readyState < 2) await new Promise((r) => { video.addEventListener('loadeddata', r, { once: true }); setTimeout(r, 4000); });
     if (B.mode !== 'ending' || gen !== my) return;
+    live = !!(anchors?.grid && anchors.frames?.[0]?.g);
     buildClones();
     // the copies take over at once (live figures hidden), the picture under them fades from the live beach to the video
     video.style.transition = 'none'; video.style.opacity = '0'; video.style.display = 'block';
@@ -772,22 +792,47 @@
     await new Promise((r) => setTimeout(r, FADE_MS + 100));
     if (B.mode !== 'ending' || gen !== my) return;   // "club" came in during the fade
     document.getElementById('bubbles').style.visibility = 'hidden';
-    try { await video.play(); note(`ending: playing${anchors ? ' with chatters' : ''}`); }
+    try { await video.play(); note(`ending: playing${anchors ? (live ? ' with the live chatters' : ' with chatters') : ''}`); }
     catch (e) { note(`ending: ${e.message || e}`); stopEnding(); B.mode = 'beach'; }
   }
   function stopEnding() {
     if (!video) return;
     video.pause(); video.style.display = 'none'; overlay.style.display = 'none';
+    if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
+    if (live) {   // the live figures go back to the beach
+      for (const w of C.walkers.values()) {
+        if (w.el.parentNode === overlay) { C.people.append(w.el); w.el.style.display = ''; w.el.style.opacity = ''; w.elT = ''; }
+        if (w.couple) { w.couple = null; w.pose = null; if (w.beach && !w.beach.back && !w.beach.gone) setOff(w, pickSpot(w), 1); }
+      }
+      if (lifeguard?.holder) {
+        const a = P.s.lifeguard;
+        lifeguard.el.style.left = `${a[0]}px`; lifeguard.el.style.top = `${a[1]}px`;
+        C.people.append(lifeguard.el); lifeguard.holder.remove(); lifeguard.holder = null;
+      }
+      if (ball) { C.people.append(ball.el); if (ball.sh) C.people.append(ball.sh); }
+    }
+    live = false; couple = null; frontImg = null;
     overlay.replaceChildren(); clones.clear();
     C.people.style.visibility = '';
     document.getElementById('bubbles').style.visibility = '';
   }
   // each chatter at a beach spot gets one copy of their whole figure (emote, shadow, name box, as the page draws it
   // at the beach) over the video, placed per frame from the spot table; at the cut the live figures hide and the copies
-  // take over in the same places, so nobody doubles or jumps
+  // take over in the same places, so nobody doubles or jumps (without a grid)
   function buildClones() {
     overlay.replaceChildren(); clones.clear();
     if (!anchors) return;
+    if (live) {
+      if (lifeguard) {   // the lifeguard keeps scanning the sea: its element rides a holder placed by its own anchor
+        const h = document.createElement('div');
+        h.style.cssText = `position:absolute;left:0;top:0;width:0;height:0;z-index:${lifeguard.el.style.zIndex}`;
+        lifeguard.el.style.left = '0px'; lifeguard.el.style.top = '0px';
+        h.append(lifeguard.el); overlay.append(h); lifeguard.holder = h;
+      }
+      if (ball) { overlay.append(ball.el); if (ball.sh) overlay.append(ball.sh); }
+      couple = anchors.couple ? { data: anchors.couple, state: 'wait', who: [], hearts: [], nextHeart: 0 } : null;
+      return;
+    }
     const copy = (el) => {
       const c = el.cloneNode(true);
       c.style.transform = ''; c.style.transition = ''; c.style.left = '0px'; c.style.top = '0px';
@@ -833,19 +878,130 @@
       clones.set(d, { key: 'lifeguard' });
     }
   }
+  // the anchor frame on screen now: the ending's frame, the last one once it has ended, or the loop's own frames
+  function frameNow() {
+    const L = anchors.loop;
+    if (B.mode === 'ended' && loopVideo && loopVideo.style.display !== 'none' && L?.frames?.length) return L.frames[Math.floor(loopVideo.currentTime * (L.fps || 30)) % L.frames.length] || {};
+    const n = anchors.frames?.length || 1, fps = anchors.fps || 30;
+    return anchors.frames?.[B.mode === 'ended' ? n - 1 : Math.min(n - 1, Math.floor(video.currentTime * fps))] || {};
+  }
+  // a stage ground point -> [x, y, scale, visible] in video px, from the 4 grid points around it (visibility of the
+  // nearest); outside the grid: not visible
+  function project(fr, x, y) {
+    const G = anchors.grid, g = fr.g;
+    if (!G || !g) return null;
+    const fx = (x - G.x0) / G.step, fy = (y - G.y0) / G.step;
+    if (fx < 0 || fy < 0 || fx > G.cols - 1 || fy > G.rows - 1) return null;
+    const i = Math.min(G.cols - 2, Math.floor(fx)), j = Math.min(G.rows - 2, Math.floor(fy)), u = fx - i, v = fy - j;
+    const p00 = g[j * G.cols + i], p10 = g[j * G.cols + i + 1], p01 = g[(j + 1) * G.cols + i], p11 = g[(j + 1) * G.cols + i + 1];
+    if (!p00 || !p10 || !p01 || !p11) return null;
+    const bl = (k) => (p00[k] * (1 - u) + p10[k] * u) * (1 - v) + (p01[k] * (1 - u) + p11[k] * u) * v;
+    const near = u < 0.5 ? (v < 0.5 ? p00 : p01) : (v < 0.5 ? p10 : p11);
+    return [bl(0), bl(1), bl(2), near[3]];
+  }
+  // close to the camera a chatter would fill the screen: they fade out from 1.6x their beach size, gone at 2.4x
+  const fadeAt = (a) => (a && a[3] ? clamp((2.4 - a[2]) / 0.8, 0, 1) : 0);
+  function putAt(el, a, extraY = 0) {
+    const fade = fadeAt(a);
+    if (fade <= 0) { if (el.style.display !== 'none') el.style.display = 'none'; return null; }
+    if (el.style.display === 'none') el.style.display = '';
+    el.style.opacity = fade < 1 ? fade.toFixed(2) : '';
+    const k = Math.min(a[2], 2.4) * C.cam.z;
+    const tr = `translate(${a[0].toFixed(1)}px, ${(a[1] + extraY * k).toFixed(1)}px) scale(${k.toFixed(3)})`;
+    el.style.transform = tr;
+    return tr;
+  }
   function stepOverlay() {
     if (!anchors || !video) return;
-    const fps = anchors.fps || 30, f = Math.min((anchors.frames?.length || 1) - 1, Math.floor(video.currentTime * fps));
-    const fr = anchors.frames?.[f] || {};
-    for (const [d, c] of clones) {
-      const a = fr[c.key];   // [x, y, scale, visible] in 1920x1080 video px; scale = 1 at the live landing view
-      // close to the camera a chatter would fill the screen: they fade out from 1.6x their beach size, gone at 2.4x
-      const fade = a && a[3] ? clamp((2.4 - a[2]) / 0.8, 0, 1) : 0;
-      if (fade <= 0) { d.style.display = 'none'; continue; }
-      d.style.display = 'block'; d.style.opacity = fade.toFixed(2);
-      // the copies keep their own stage-px size (the walker's scale is inside them); the camera's zoom times the table's
-      d.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) scale(${(Math.min(a[2], 2.4) * C.cam.z).toFixed(3)})`;
+    const fr = frameNow();
+    if (!live) {
+      for (const [d, c] of clones) {
+        const a = fr[c.key];   // [x, y, scale, visible] in 1920x1080 video px; scale = 1 at the live landing view
+        const fade = fadeAt(a);
+        if (fade <= 0) { d.style.display = 'none'; continue; }
+        d.style.display = 'block'; d.style.opacity = fade.toFixed(2);
+        // the copies keep their own stage-px size (the walker's scale is inside them); the camera's zoom times the table's
+        d.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) scale(${(Math.min(a[2], 2.4) * C.cam.z).toFixed(3)})`;
+      }
+      return;
     }
+    for (const w of C.walkers.values()) {
+      if (!w.beach || w.couple) continue;   // (chatters in the club stay hidden with the people layer)
+      if (w.el.parentNode !== overlay) overlay.append(w.el);
+      const tr = putAt(w.el, project(fr, w.x, w.y));
+      if (tr) w.elT = tr;   // (so the club's own place() doesn't skip its next write and leave a stale frame)
+    }
+    if (lifeguard?.holder) putAt(lifeguard.holder, fr.lifeguard || null);
+    if (ball?.pos) {
+      const a = project(fr, ball.pos.x, ball.pos.y), half = ball.A.h / 2 - 2;
+      putAt(ball.el, a, -(ball.pos.h > 0.5 ? ball.pos.h : half));
+      if (ball.sh) { const s = putAt(ball.sh, a); if (s) ball.sh.style.transform = `${s} scale(${clamp(1 - ball.pos.h / 300, 0.45, 1).toFixed(2)})`; }
+    }
+  }
+  // two chatters walk in from the right along the sand and stand together looking at the sunset, hearts rising
+  function stepCouple(t) {
+    if (!live || !couple) return;
+    const D = couple.data, vt = B.mode === 'ending' ? video.currentTime : Infinity;
+    if (couple.state === 'wait') {
+      if (vt < (D.rest_s || 0)) return;
+      const pick = [...C.walkers.values()].filter((w) => w.beach?.there && !w.jan && C.walkers.get(w.key) === w).sort((a, b) => b.last - a.last).slice(0, 2);
+      if (!pick.length || !D.enter?.length || !D.stops?.length) { couple.state = 'none'; return; }
+      pick.forEach((w, i) => {
+        if (w.beach.spot) release(w.beach.spot.key);
+        unwade(w); w.zy = undefined;
+        const s0 = D.enter[0][2] || 1;
+        const pts = D.enter.map(([x, y, s]) => [x, y + (i ? -7 : 7) * (s || 1), s || 1]).concat([D.stops[Math.min(i, D.stops.length - 1)]]);
+        let len = 0; const cum = [0];
+        for (let k = 1; k < pts.length; k++) { len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); cum.push(len); }
+        const meanS = pts.reduce((a, p) => a + (p[2] || 1), 0) / pts.length;
+        const dur = (D.walk_s ? D.walk_s * 1000 : (len / (70 * meanS * C.cam.z)) * 1000) + i * 350;
+        w.couple = { i, pts, cum, len, t0: t + i * 350, dur, s0 };
+        if (w.el.parentNode !== overlay) overlay.append(w.el);
+        w.el.style.zIndex = '900000';
+        w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 160 + i)) * 3, tilt: 0 });   // walking
+        face(w, -1);   // towards the sunset (left)
+      });
+      couple.who = pick; couple.state = 'walk';
+      if (D.front !== false && !frontImg) {
+        frontImg = new Image(); frontImg.src = ENDING + 'couple-front.png';
+        frontImg.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:950000;pointer-events:none';
+        frontImg.onerror = () => frontImg?.remove();
+        overlay.append(frontImg);
+      }
+    }
+    if (couple.state === 'walk' || couple.state === 'stand') {
+      let arrived = 0;
+      for (const w of couple.who) {
+        const c = w.couple;
+        if (!c || C.walkers.get(w.key) !== w) { arrived++; continue; }
+        const f = clamp((t - c.t0) / c.dur, 0, 1), at = f * c.len;
+        let k = 1; while (k < c.cum.length - 1 && c.cum[k] < at) k++;
+        const a = c.pts[k - 1], b = c.pts[k], seg = (c.cum[k] - c.cum[k - 1]) || 1, u = clamp((at - c.cum[k - 1]) / seg, 0, 1);
+        const p = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2] || 1, b[2] || 1, u), 1];
+        putAt(w.el, p);
+        w.el.style.zIndex = '900000';
+        if (f >= 1) { arrived++; if (!c.still) { c.still = true; w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 1400 + c.i)) * 0.6, tilt: Math.sin(tt / 2600 + c.i) * 2 }); face(w, -1); } }
+        c.at = p;
+      }
+      if (arrived >= couple.who.length && couple.state === 'walk') { couple.state = 'stand'; couple.nextHeart = t; }
+      if (couple.state === 'stand' && t >= couple.nextHeart) { heart(); couple.nextHeart = t + rnd(8000, 10000); }
+    }
+  }
+  function heart() {
+    const ps = couple.who.map((w) => w.couple?.at).filter(Boolean);
+    if (!ps.length) return;
+    const x = ps.reduce((a, p) => a + p[0], 0) / ps.length, s = ps.reduce((a, p) => a + p[2], 0) / ps.length * C.cam.z;
+    const top = Math.min(...couple.who.map((w, k) => ps[k] ? ps[k][1] - (w.emH || 64) * C.SIZE * s : 1e9));
+    const h = document.createElement('div');
+    h.textContent = '❤️';
+    h.style.cssText = `position:absolute;left:${x.toFixed(0)}px;top:${(top - 14 * s).toFixed(0)}px;font-size:${Math.round(30 * s)}px;line-height:1;transform:translate(-50%,-50%) scale(0);z-index:960000;pointer-events:none;filter:drop-shadow(0 0 6px rgba(255,120,160,.8))`;
+    overlay.append(h);
+    h.animate([
+      { transform: 'translate(-50%,-50%) scale(0)', opacity: 0 },
+      { transform: 'translate(-50%,-60%) scale(1.25)', opacity: 1, offset: 0.12 },
+      { transform: 'translate(-50%,-75%) scale(1)', opacity: 1, offset: 0.3 },
+      { transform: 'translate(-50%,-260%) scale(0.9)', opacity: 0 },
+    ], { duration: 3200, easing: 'ease-out' }).finished.then(() => h.remove(), () => h.remove());
   }
 
   // ---------- start ----------
