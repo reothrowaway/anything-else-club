@@ -768,7 +768,7 @@
     stepLifeguard(t);
     stepBall(t);
     if (B.mode !== 'club') draw(t);
-    if (B.mode === 'ending' || B.mode === 'ended') { stepOverlay(); stepCouple(t); }
+    if (B.mode === 'ending' || B.mode === 'ended') { stepOverlay(); stepCouple(t); stepTitle(); }
   };
 
   // ---------- the stream-ending video ----------
@@ -808,7 +808,7 @@
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
     }
     if (gen !== my) return;
-    B.mode = 'ending';
+    B.mode = 'ending'; hideTitle();
     video.pause();
     try { video.currentTime = 0; } catch { /* not loaded yet */ }
     if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
@@ -832,6 +832,7 @@
   }
   function stopEnding() {
     if (!video) return;
+    hideTitle();
     video.pause(); video.style.display = 'none'; overlay.style.display = 'none';
     if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
     if (live) {   // the live figures go back to the beach
@@ -1037,6 +1038,37 @@
       if (arrived >= couple.who.length && couple.state === 'walk') { couple.state = 'stand'; couple.nextHeart = t; }
       if (couple.state === 'stand' && t >= couple.nextHeart) { heart(); couple.nextHeart = t + rnd(8000, 10000); }
     }
+  }
+  // "Stream ending" in the club sign's neon script, top left just above the sun (owner, 8 Dec 2026): drawn by the page,
+  // not in the video. Native club pixels shown at 2x (tools/stream-ending-title.py); it lights up with a neon flicker
+  // once the camera has settled and stays on, softly buzzing, over the loop.
+  const TITLE_SRC = '/club/assets/stream-ending.png', TITLE_AT = [120, 200], TITLE_LEAD_S = 4.5;
+  let title = null;
+  function stepTitle() {
+    if (!title) {
+      title = new Image(); title.src = TITLE_SRC; title.alt = '';
+      title.style.cssText = `position:absolute;left:${TITLE_AT[0]}px;top:${TITLE_AT[1]}px;z-index:61;display:none;pointer-events:none;image-rendering:pixelated`;
+      document.getElementById('stage').append(title);
+    }
+    if (title.style.display !== 'none' || !title.naturalWidth) return;
+    const settled = B.mode === 'ended' || (video && video.duration > 0 && video.currentTime >= video.duration - TITLE_LEAD_S);
+    if (!settled) return;
+    title.style.width = `${title.naturalWidth * 2}px`; title.style.height = `${title.naturalHeight * 2}px`;
+    title.style.display = 'block';
+    title.animate([   // the tube strikes: a few stutters, then on
+      { opacity: 0 }, { opacity: 0.9, offset: 0.08 }, { opacity: 0.1, offset: 0.13 }, { opacity: 1, offset: 0.2 },
+      { opacity: 0.25, offset: 0.25 }, { opacity: 0.25, offset: 0.33 }, { opacity: 1, offset: 0.4 }, { opacity: 1 },
+    ], { duration: 1600, easing: 'steps(1, end)' }).finished.then(() => {
+      if (title.style.display === 'none') return;
+      title.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.12)' }, { filter: 'brightness(0.96)' }, { filter: 'brightness(1)' }],
+        { duration: 3100, iterations: Infinity });
+    }, () => {});
+    note('ending: title on');
+  }
+  function hideTitle() {
+    if (!title) return;
+    for (const a of title.getAnimations()) a.cancel();
+    title.style.display = 'none';
   }
   function heart() {
     const ps = couple.who.map((w) => w.couple?.at).filter(Boolean);
