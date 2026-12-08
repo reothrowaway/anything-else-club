@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anything Else? club · control</title>
+<style>
+  :root { color-scheme: dark; --bg: #120d1f; --card: #1d1630; --line: #3a2d5c; --text: #efe9ff; --dim: #a99cc9;
+    --pink: #ff4fd8; --cyan: #3de0ff; --ok: #3dff8a; --bad: #ff5d6c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 14px 18px;
+    border-bottom: 1px solid var(--line); background: linear-gradient(90deg, #2a1240, #10213a); }
+  h1 { margin: 0; font-size: 19px; } h1 b { color: var(--pink); }
+  #status { color: var(--dim); font-size: 13px; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; padding: 16px 18px; max-width: 1100px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    box-shadow: inset 0 3px 0 var(--cyan); }
+  section.filters { box-shadow: inset 0 3px 0 var(--pink); }
+  section.camera { box-shadow: inset 0 3px 0 #ffd27a; } section.events { box-shadow: inset 0 3px 0 var(--ok); } section.tests { box-shadow: inset 0 3px 0 #ff9d3d; } section.look { box-shadow: inset 0 3px 0 #b45cff; } section.people { box-shadow: inset 0 3px 0 #3dff8a; }
+  .now-card { grid-column: 1 / -1; } .now-card .scr { margin: 4px 0; } .now-card b { color: var(--cyan); }
+  input:not([type]) { background: #0f0b1a; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: .02em; }
+  label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  select, input[type=number], input[type=password] { background: #0f0b1a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 8px; font: inherit; }
+  input[type=number] { width: 80px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--pink); }
+  button { background: #2b2050; color: var(--text); border: 1px solid #5a47a0; border-radius: 99px; padding: 6px 14px;
+    font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--cyan); }
+  button:disabled, fieldset:disabled { opacity: .5; cursor: default; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .note { color: var(--dim); font-size: 13px; margin: 6px 0 0; }
+  .now { font-weight: 600; color: var(--cyan); }
+  #toast { position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; border-radius: 8px; background: #241a40;
+    border: 1px solid var(--line); opacity: 0; transition: opacity .2s; }
+  #toast.on { opacity: 1; } #toast.bad { border-color: var(--bad); }
+  a { color: var(--cyan); }
+  #where { color: var(--text); font-size: 13px; } #where b { color: var(--cyan); }
+  #warn { margin: 12px 18px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--bad); background: #3a1424; max-width: 1064px; }
+  #warn.ok { border-color: #2f7d55; background: #10291e; }
+  .logcard { grid-column: 1 / -1; box-shadow: inset 0 3px 0 #8fa3ff; }
+  #log { font: 12.5px/1.45 ui-monospace, Consolas, monospace; max-height: 300px; overflow-y: auto; background: #0d0918; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  #log div { white-space: pre-wrap; word-break: break-word; } #log .tm { color: #7d70a3; }
+  #log .cmd { color: var(--cyan); } #log .ack { color: var(--ok); } #log .bad { color: var(--bad); } #log .show { color: var(--pink); } #log .page { color: #ffd27a; } #log .you { color: var(--text); }
+</style>
+</head>
+<body>
+<header><h1><b>Anything Else?</b> club · control</h1><span id="where"></span><span id="status">connecting…</span></header>
+<div id="warn" hidden></div>
+<main>
+  <section id="nowbox" class="now-card">
+    <h2>Now</h2>
+    <div id="nowlist" class="note">no club page is open</div>
+  </section>
+  <section class="logcard">
+    <h2>Log <span class="note">what you sent, how many club pages got it and what each page did with it (newest on top)</span></h2>
+    <div id="log"></div>
+  </section>
+  <section class="filters">
+    <h2>Cinema filters</h2>
+    <fieldset id="fset" disabled>
+      <label>Look <select id="look"></select></label>
+      <label><input type="checkbox" id="auto"> Auto (change the look every interval)</label>
+      <label>Interval (seconds) <input type="number" id="secs" min="5" max="600" step="1"></label>
+    </fieldset>
+    <p class="note">Now on screen: <span class="now" id="now">…</span></p>
+    <p class="note">Off by default (no filter, Auto off). Picking a look turns Auto off, as in the DinkDonk rooms.</p>
+    <label>Frame rate <select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option><option value="0">Uncapped</option></select></label>
+    <p class="note">How often the club page draws itself (30 by default). Uncapped = as often as the screen or OBS asks. Each page's measured rate shows under Now.</p>
+  </section>
+  <section class="camera">
+    <h2>Camera (director)</h2>
+    <fieldset id="cset" disabled>
+      <label><input type="checkbox" id="dir"> Auto director (follows arrivals, looks at busy spots)</label>
+      <label>A shot every (seconds) <input type="number" id="every" min="30" max="1800" step="10"></label>
+      <label>Zoom <input type="number" id="zoom" min="1.2" max="3" step="0.05"></label>
+      <div class="row"><button data-cmd="next">Follow next arrival</button><button data-cmd="random">Someone now</button><button data-cmd="wide">Wide</button></div>
+      <div class="row"><span class="note">Look at:</span><button data-peek="dance">Dance floor</button><button data-peek="dj">DJ</button><button data-peek="bar">Bar</button><button data-peek="jukebox">Jukebox</button><button data-peek="talk">Busiest group</button><button data-peek="screen">Screen</button></div>
+      <div class="row"><input id="nick" placeholder="chatter name" size="16" autocomplete="off"><button id="follow">Follow</button></div>
+    </fieldset>
+    <p class="note">On the club page: F follow the next arrival · R someone now · W / Esc wide · D director on/off · T stop the show.</p>
+  </section>
+  <section class="beach">
+    <h2>Beach</h2>
+    <fieldset id="bset" disabled>
+      <div class="row"><button data-cmd="beach">Go to the beach</button><button data-cmd="club">Back to the club</button></div>
+      <div class="row"><button data-cmd="ending">End the stream (sunset)</button></div>
+    </fieldset>
+    <p class="note">The camera scrolls down to the beach (about 17 s) while every chatter walks there; night turns to sunset on the way. "End the stream" plays the sunset ending from the beach (from the club it goes to the beach first). "Back to the club" returns from either.</p>
+  </section>
+  <section class="events">
+    <h2>Events</h2>
+    <fieldset id="eset" disabled>
+      <label><input type="checkbox" id="tev"> Auto events (a small show every 3-6 min, a dance party every 12-20 min)</label>
+      <div class="row"><select id="evsel"></select><button id="evrun">Run event</button></div>
+    </fieldset>
+    <p class="note">Run plays the show now, with Auto off too. Missing roles are filled by chatters in a costume. The Dear Vice Leader arrival also plays by itself when MrMouton chats (Dear Leader for Destiny).</p>
+  </section>
+  <section class="tests">
+    <h2>Test</h2>
+    <fieldset id="tset" disabled>
+      <label>As if from <select id="tsrc"><option value="d">DGG chat</option><option value="k">Kick chat</option></select></label>
+      <div class="row"><span class="note">Support:</span><button data-test="sub">Sub</button><button data-test="gift">Gift sub</button><button data-test="massgift">10 gifted</button><button data-test="donation">Donation</button></div>
+      <div class="row"><span class="note">Poll:</span><button data-test="poll">Start a test poll</button><button data-test="pollend">End it</button></div>
+      <div class="row"><span class="note">Chat:</span><button data-test="combo">Emote combo</button><button data-test="janny">A mod chats (janny)</button></div>
+      <div class="row"><span class="note">Arrivals:</span><button data-test="vice">Dear Vice Leader</button><button data-test="leader">Dear Leader</button></div>
+    </fieldset>
+    <p class="note">Plays it now on every open club page (the hosted one too), with "Test" names. A test poll runs 40 s with votes ticking in; "End it" shows the result.</p>
+  </section>
+  <section>
+    <h2>Weather</h2>
+    <fieldset id="wset" disabled>
+      <label><input type="checkbox" id="showers"> Rain showers now and then (every 8-20 min)</label>
+      <div class="row"><button data-cmd="shower">Start a shower</button><button data-cmd="dry">Stop the rain</button></div>
+    </fieldset>
+  </section>
+  <section>
+    <h2>Jannies</h2>
+    <fieldset id="jset" disabled>
+      <label>Mopping penguins on duty, at least <input type="number" id="jan" min="0" max="6" step="1"></label>
+    </fieldset>
+    <p class="note">Mods who chat always mop. When fewer are chatting, other mods stand in so this many are on duty (0 = only mods who chat).</p>
+  </section>
+  <section class="look">
+    <h2>Look</h2>
+    <fieldset id="lset" disabled>
+      <label>Bubble look <select id="bubstyle"><option value="0">Old dialog box</option><option value="1">Marquee</option><option value="2">Ticket stub</option><option value="3">Neon</option><option value="4">Comic</option><option value="5">RPG window</option></select></label>
+      <label>Bubble placement <select id="bubmode"><option value="static">Above the chatter (may overlap)</option><option value="leash">Kept free, on a short leash</option><option value="stack">Stacked free layout</option></select></label>
+      <label>Bubbles on screen at most <input type="number" id="bubbles" min="2" max="14" step="1"></label>
+      <label>Wide shot zoom <input type="number" id="widezoom" min="1" max="1.6" step="0.01"></label>
+      <p class="note">The camera's resting view: 1 = the whole club, 1.25 = the default (owner, 7 Dec 2026); the director still zooms to the parts outside it.</p>
+      <label>Screen line 1 <input id="screen1" maxlength="40" placeholder="empty = automatic" size="22"></label>
+      <label>Screen line 2 <input id="screen2" maxlength="60" placeholder="empty = automatic" size="22"></label>
+      <p class="note">Text on the big screen instead of its rotation (polls and thank-yous still come first). Empty both for the automatic screen.</p>
+      <h2 style="margin-top:14px">Club life (look-01)</h2>
+      <label><input type="checkbox" id="reflections"> Chatters reflect in the floor</label>
+      <label><input type="checkbox" id="ledScreen"> LED dot-matrix screen</label>
+      <label><input type="checkbox" id="mirrorBall"> Mirror ball light dots on the floor</label>
+      <label><input type="checkbox" id="drinks"> Drinks in front of seated chatters</label>
+      <label><input type="checkbox" id="vipBottle"> Sparkler bottle at a booth for a gifted sub</label>
+      <label><input type="checkbox" id="doorQueue"> Arrivals queue at the rope, the bouncer waves them in</label>
+      <label><input type="checkbox" id="vendor"> The cafecito vendor serves passers-by</label>
+    </fieldset>
+  </section>
+  <section class="people">
+    <h2>People</h2>
+    <fieldset id="peset" disabled>
+      <label>Chatters' names <select id="names"><option value="always">Always</option><option value="auto">Automatic</option><option value="never">Never</option></select></label>
+      <p class="note">Automatic: as in DinkDonk, a name shows while the chatter is new (6 s), followed by the camera, or a janny. Never: no name tags at all. A speech bubble always carries the name.</p>
+      <label>Emote size (%) <input type="number" id="emoteSize" min="50" max="200" step="5"></label>
+      <p class="note">125 = the default (25% larger than the first club); 100 = the old size.</p>
+      <label>Most chatters in the club <input type="number" id="maxChatters" min="20" max="250" step="5"></label>
+      <label>Janny clocks off after (s quiet) <input type="number" id="janidle" min="20" max="3600" step="10"></label>
+      <label>Who walks in <select id="whoWalks"><option value="everyone">Everyone who chats</option><option value="tag">Only chatters who tag a name</option></select>
+        <input id="whoTag" placeholder="name" maxlength="25" size="12"></label>
+      <p class="note">Chatters already in the club keep talking; mods' jannies always come.</p>
+      <h2 style="margin-top:14px">Add a chatter / make someone talk</h2>
+      <div class="row"><input id="saynick" placeholder="nick" maxlength="25" size="12"><select id="saysrc"><option value="d">DGG</option><option value="k">Kick</option></select>
+        <input id="sayemote" list="emotelist" placeholder="looks like (emote, optional)" maxlength="40" size="18"></div>
+      <div class="row"><input id="saytext" placeholder="message (emote names work, e.g. PEPE hi)" maxlength="200" size="36"><button id="saygo">Walk in / say it</button></div>
+      <datalist id="emotelist"></datalist>
+    </fieldset>
+  </section>
+  <section>
+    <h2>Pages</h2>
+    <fieldset id="pset" disabled>
+      <div class="row"><button data-cmd="reload">Reload open pages</button><button id="emptyclub">Empty the club</button><button id="resetall">Reset all settings</button></div>
+    </fieldset>
+    <p class="note"><a href="/" target="_blank">Club page</a> · <a href="/club/index-qa.html" target="_blank">QA copy</a></p>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/club/look-director.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const D = window.ClubLookDirector;
+  // (owner, 7 Dec 2026: "remove the whole password thing") no key, no private address: the panel is /control.html
+  try { localStorage.removeItem('clubKey'); localStorage.removeItem('clubPanel'); } catch { /* storage off */ }
+  let values = {}, epoch = 0, busy = 0;
+  const LIFE = ['reflections', 'ledScreen', 'mirrorBall', 'drinks', 'vipBottle', 'doorQueue', 'vendor'];   // look-01 switches (7 Dec 2026)
+
+  const look = $('look');
+  const autoOpt = new Option('Auto (rotating)', '', false, false); autoOpt.disabled = true;
+  look.append(autoOpt, new Option('Off', 'off'), ...D.presets.map((n, i) => new Option(n, String(i))));
+
+  function toast(text, bad) {
+    const t = $('toast'); t.textContent = text; t.className = 'on' + (bad ? ' bad' : '');
+    clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 2500);
+  }
+  function render() {
+    const editing = document.activeElement;
+    $('auto').checked = values.filterDirector === true;
+    if (editing !== look) look.value = values.filterDirector === true ? '' : values.cinemaFilter ?? 'off';
+    if (editing !== $('secs')) $('secs').value = values.filterSeconds ?? 30;
+    $('showers').checked = values.showers !== false;
+    if (editing !== $('jan')) $('jan').value = values.jannies ?? 2;
+    const can = true;
+    $('dir').checked = values.director !== false;
+    if (editing !== $('every')) $('every').value = values.directorEvery ?? 150;
+    if (editing !== $('zoom')) $('zoom').value = values.directorZoom ?? 1.85;
+    $('tev').checked = values.timedEvents !== false;
+    for (const f of ['fset', 'wset', 'jset', 'pset', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset']) $(f).disabled = !can;
+    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
+    $('whoTag').hidden = $('whoWalks').value !== 'tag';
+    if (editing !== $('names') && values.names) $('names').value = values.names;
+    if (editing !== $('fps') && values.fps !== undefined) $('fps').value = String(values.fps);
+    for (const k of LIFE) $(k).checked = values[k] !== false;
+    showNow();
+  }
+  function showNow() {
+    const now = Date.now() - epoch;
+    const p = D.choosePreset('club', values, '', now);
+    const name = p === 'off' ? 'no filter' : D.presets[p];
+    const auto = values.filterDirector === true;
+    $('now').textContent = auto ? `${name} (next in ${Math.ceil(D.untilNextPreset('club', values, '', now) / 1000)} s)` : name;
+  }
+  async function load() {
+    try {
+      const r = await (await fetch('/ctl/settings', { cache: 'no-store' })).json();
+      if (!busy) values = r.values;
+      epoch = Date.now() - r.serverTime;
+      if (r.name && !load.named) { load.named = true; document.title = `${r.name} · control`; document.querySelector('h1').innerHTML = `<b>Anything Else?</b> ${r.name.replace(/[<>&]/g, '')} · control`; }
+      load.ok = true;
+      render();
+    } catch { load.ok = false; $('status').textContent = 'server not answering'; showWarn(); }
+  }
+  async function post(path, body) {
+    busy++;
+    try {
+      const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) { const t = await r.text(); toast(t, true); addLog(`the server refused it: ${t}`, 'bad'); return null; }
+      setTimeout(loadLog, 300); setTimeout(loadLog, 1200);
+      return await r.json();
+    } catch (e) { toast('Server not answering', true); addLog(`could not reach the server (${e.message || e}): check this PC's internet`, 'bad'); return null; } finally { busy--; }
+  }
+  async function save(change) {
+    const r = await post('/ctl/settings', change);
+    if (r) { values = r.values; epoch = Date.now() - r.serverTime; render(); toast(`Saved · ${told(r)}`); }
+    else load();
+  }
+  look.onchange = () => save({ cinemaFilter: look.value, filterDirector: false });
+  $('auto').onchange = () => save({ filterDirector: $('auto').checked });
+  $('secs').onchange = () => { const v = $('secs').valueAsNumber; if (Number.isInteger(v) && v >= 5 && v <= 600) save({ filterSeconds: v }); else render(); };
+  $('showers').onchange = () => save({ showers: $('showers').checked });
+  $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
+  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'Dear Vice Leader arrives', limbo: 'Limbo on the dance floor' };
+  for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
+  $('dir').onchange = () => save({ director: $('dir').checked });
+  $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
+  $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 3) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
+  $('tev').onchange = () => save({ timedEvents: $('tev').checked });
+  $('evrun').onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: $('evsel').value }); if (r) toast(`${EVENTS[$('evsel').value]} · ${told(r)}`); };
+  // DinkDonk's general settings, live (7 Dec 2026)
+  const intIn = (k, lo, hi) => { $(k).onchange = () => { const v = $(k).valueAsNumber; if (Number.isInteger(v) && v >= lo && v <= hi) save({ [k]: v }); else render(); }; };
+  intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('janidle', 20, 3600);
+  $('names').onchange = () => save({ names: $('names').value });
+  $('fps').onchange = () => save({ fps: Number($('fps').value) });
+  for (const k of LIFE) $(k).onchange = () => save({ [k]: $(k).checked });
+  $('bubstyle').onchange = () => save({ bubstyle: Number($('bubstyle').value) });
+  $('bubmode').onchange = () => save({ bubmode: $('bubmode').value });
+  $('widezoom').onchange = () => { const v = $('widezoom').valueAsNumber; if (v >= 1 && v <= 1.6) save({ widezoom: Math.round(v * 100) / 100 }); else render(); };
+  $('screen1').onchange = () => save({ screen1: $('screen1').value.slice(0, 40) });
+  $('screen2').onchange = () => save({ screen2: $('screen2').value.slice(0, 60) });
+  $('whoWalks').onchange = () => { $('whoTag').hidden = $('whoWalks').value !== 'tag'; save({ whoWalks: $('whoWalks').value }); };
+  $('whoTag').onchange = () => { const v = $('whoTag').value.trim(); if (/^[\w-]{0,25}$/.test(v)) save({ whoTag: v }); else toast('Letters, digits, _ and - only', true); };
+  $('saygo').onclick = async () => {
+    const nick = $('saynick').value.trim();
+    if (!/^[\w-]{1,25}$/.test(nick)) { toast('A nick first (letters, digits, _ and -)', true); return; }
+    const r = await post('/ctl/cmd', { cmd: 'say', nick, src: $('saysrc').value, emote: $('sayemote').value.trim(), text: $('saytext').value });
+    if (r) { toast(`${nick} · ${told(r)}`); $('saytext').value = ''; }
+  };
+  $('emptyclub').onclick = async () => { if (!confirm('Empty the club on every open page? Everyone in it is gone (chat fills it again).')) return; const r = await post('/ctl/cmd', { cmd: 'reset' }); if (r) toast(`Club emptied · ${told(r)}`); };
+  $('resetall').onclick = async () => { if (!confirm('Put every setting back to its default?')) return; const r = await post('/ctl/cmd', { cmd: 'settingsReset' }); if (r) { values = r.values; render(); toast('Settings back to defaults'); } };
+  fetch('/dgg/emotes.json').then((r) => r.json()).then((list) => { for (const e of list.slice(0, 600)) $('emotelist').append(new Option(e.prefix)); }).catch(() => {});
+  // "Now": what the club pages in OBS / on this PC show (they post it every 2 s)
+  let screensNow = [], conns = null;
+  async function loadNow() {
+    try {
+      const r = await (await fetch('/ctl/state', { cache: 'no-store' })).json();
+      const screens = r.screens; screensNow = screens; conns = r.connections ?? null;
+      const box = $('nowlist'); box.textContent = '';
+      showWarn();
+      if (!screens.length) { box.textContent = 'no club page is open on this club'; return; }
+      for (const s of screens.sort((a, b) => (b.obs - a.obs) || a.id.localeCompare(b.id))) {
+        const d = document.createElement('div'); d.className = 'scr';
+        const look = s.look === 'off' ? 'no filter' : (D.presets[Number(s.look)] || s.look || '?');
+        d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${s.chatters.dgg} DGG + ${s.chatters.kick} Kick chatters, ${s.jannies} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${s.fps ? ` · ${s.fps} fps` : ''}${s.age > 6000 ? ` · last heard ${Math.round(s.age / 1000)} s ago` : ''}`;
+        d.querySelector('b').textContent = s.label || (s.obs ? 'OBS' : s.path === '/club/index-qa.html' ? 'QA page' : 'page');
+        if (s.scene) d.querySelector('.sc').textContent = s.scene;
+        d.querySelector('.c').textContent = s.camera;
+        d.querySelector('.l').textContent = look;
+        if (s.event) d.querySelector('.e').textContent = s.event;
+        if (d.querySelector('.v')) d.querySelector('.v').textContent = s.evstatus;
+        box.append(d);
+      }
+    } catch { /* keep */ }
+  }
+  setInterval(loadNow, 2000); loadNow();
+  // "Is it working?": which club this panel drives, and a plain warning when no page will show what you press
+  const told = (r) => (r.connections === undefined ? `${r.pages} page${r.pages === 1 ? '' : 's'} told` : r.connections ? `sent to ${r.connections} page${r.connections === 1 ? '' : 's'}${r.background ? ` (${r.background} in the background)` : ''}` : 'NO club page is open on this club');
+  function showWarn() {
+    const w = $('warn'), front = screensNow.filter((s) => !s.hidden).length, back = screensNow.length - front;
+    $('where').innerHTML = `controls <b></b>`; $('where').querySelector('b').textContent = `${document.title.replace(/ · control$/, '').replace(/^Anything Else\? club$/, 'the club')} (${location.host})`;
+    $('status').textContent = load.ok === false ? 'server not answering' : `${front} page${front === 1 ? '' : 's'} showing${back ? `, ${back} in the background` : ''}${conns !== null ? ` · ${conns} connected` : ''}`;
+    let msg = '';
+    if (load.ok === false) msg = 'This panel cannot reach the club server. Check the internet connection of this device; the panel keeps trying.';
+    else if (!screensNow.length || conns === 0) msg = `No club page is open on <b>${location.host}</b>, so nothing you press here shows anywhere. Open <a href="/" target="_blank">${location.host}/</a> in a browser or OBS (the panel of the other club does not drive this one).`;
+    else if (!front) msg = 'Every club page of this club is in the background (minimized, covered or another tab in front). Browsers pause pages there: what you press waits until the page is in front again.';
+    w.hidden = !msg; w.innerHTML = msg;
+  }
+  // the log: the server keeps the last 300 lines (what the panel sent, each page's answer, pages coming and going)
+  let logSeq = 0;
+  const tm = (t) => new Date(t).toTimeString().slice(0, 8);
+  function addLog(text, kind, t = Date.now()) {
+    const d = document.createElement('div'); d.className = kind || 'info';
+    const a = document.createElement('span'); a.className = 'tm'; a.textContent = tm(t) + '  ';
+    d.append(a, text); $('log').prepend(d);
+    while ($('log').childElementCount > 250) $('log').lastElementChild.remove();
+  }
+  async function loadLog() {
+    if (loadLog.busy) return; loadLog.busy = true;
+    try {
+      const r = await (await fetch(`/ctl/log?since=${logSeq}`, { cache: 'no-store' })).json();
+      if (r.seq < logSeq) { logSeq = 0; return; }   // the server restarted
+      const skew = Date.now() - r.serverTime;
+      for (const e of r.entries) addLog(e.text, e.kind, e.t + skew);
+      logSeq = r.seq;
+      if (!loadLog.started) { loadLog.started = true; if (!r.entries.length) addLog('nothing happened yet since the server started', 'info'); }
+    } catch { /* load() shows "server not answering" */ } finally { loadLog.busy = false; }
+  }
+  setInterval(loadLog, 1500); loadLog();
+  for (const b of document.querySelectorAll('[data-test]')) b.onclick = async () => {
+    const r = await post('/ctl/cmd', { cmd: 'test', what: b.dataset.test, src: $('tsrc').value });
+    if (r) toast(`Test: ${b.textContent} · ${told(r)}`);
+  };
+  for (const b of document.querySelectorAll('[data-peek]')) b.onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'peek', spot: b.dataset.peek }); if (r) toast(`Looking at: ${b.textContent}`); };
+  $('follow').onclick = async () => { const nick = $('nick').value.trim(); if (!nick) return; const r = await post('/ctl/cmd', { cmd: 'follow', nick }); if (r) toast(`Following ${nick} (if they're in the club)`); };
+  for (const b of document.querySelectorAll('[data-cmd]')) b.onclick = async () => {
+    const r = await post('/ctl/cmd', { cmd: b.dataset.cmd });
+    if (r) toast(`${b.textContent} · ${told(r)}`);
+  };
+  (async () => { await load(); setInterval(load, 5000); setInterval(showNow, 1000); })();
+})();
+</script>
+</body>
+</html>

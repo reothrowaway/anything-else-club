@@ -1,0 +1,544 @@
+// Anything Else? club: prototype server (6 Dec 2026). Binds 127.0.0.1 only.
+//   node club/server.mjs [port]           default 18772 (Claude's test range 18771-18779)
+// One process does everything the page needs, no relay or packages:
+//   /                      -> club/index.html
+//   /club/...              -> club/ (page files, scene data)
+//   /mm/...                -> the project folder (the chosen draft picture)
+//   /shared/...            -> shared/ (the club's own copy of DinkDonk's core.js: DGG chat, emotes, tokens; base.css;
+//                             emote-facing.json, emote-sleep.json); separate from DinkDonk since 8 Dec 2026
+//   /dgg/emotes.json|css, /dgg/flairs.json, /dgg/emote-img?u=   -> DGG's CDN (cached), as standby-server.js does
+//   /__dgg_chat_ws         -> DGG chat frames (one upstream connection to chat.destiny.gg shared by all pages)
+//   /kick/events           -> Kick chat of the channel as server-sent events (Pusher, no login)
+//   /kick/status           -> { live, title, viewers } of the channel (polled every 60 s)
+//   /kick/emote/<id>       -> a Kick emote image (files.kick.com), same-origin
+//   /7tv/set.json          -> the channel's 7TV emote set { name: id }
+//   /7tv/img/<id>          -> a 7TV emote image, same-origin
+//   /control.html          -> the club's control panel (club/control.html), open: no key, no secret address
+//   /ctl/settings          -> GET room settings; POST changes them
+//   /ctl/cmd               -> POST a one-off command to every open page (shower, dry, reload)
+// Settings and commands reach open pages as `event: ctl` on /kick/events (no extra connection per page).
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT = path.resolve(HERE, '..');
+// SHARED_DIR: the hosted copy keeps core.js, base.css, emote-facing.json and emote-sleep.json next to the server (club/deploy/deploy.sh)
+const SHARED = process.env.SHARED_DIR ? path.resolve(process.env.SHARED_DIR) : path.resolve(PROJECT, 'shared');
+const PORT = Number(process.argv[2] || process.env.PORT || 18772);
+const CHANNEL = process.env.KICK_CHANNEL || 'anythingelse';
+const DGG_CDN = 'https://r2cdn.destiny.gg';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.mp4': 'video/mp4' };
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+// the deploy's version: open pages poll /version and reload themselves when a new deploy lands
+let VERSION = String(Date.now());
+try { VERSION = crypto.createHash('sha256').update(await readFile(path.join(PROJECT, 'SHA256SUMS'))).digest('hex').slice(0, 12); } catch { /* local run: start time */ }
+
+// ---------- small caches ----------
+const cache = new Map();   // key -> { at, type, body }
+async function cached(key, ttl, load) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit;
+  const entry = { at: Date.now(), ...(await load()) };
+  cache.set(key, entry);
+  if (cache.size > 1500) cache.delete(cache.keys().next().value);
+  return entry;
+}
+async function fetchBody(url, opts = {}) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000), ...opts, headers: { 'user-agent': UA, ...(opts.headers || {}) } });
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  return { type: res.headers.get('content-type') || 'application/octet-stream', body: Buffer.from(await res.arrayBuffer()) };
+}
+
+// ---------- DGG assets ----------
+const DGG_FILES = { 'emotes.json': '/emotes/emotes.json', 'emotes.css': '/emotes/emotes.css', 'flairs.json': '/flairs/flairs.json' };
+const EMOTE_IMG = /^https:\/\/(?:r2cdn\.destiny\.gg|cdn\.destiny\.gg\/[0-9.]+)\/emotes\/[A-Za-z0-9_-]+\.(png|gif|webp|avif)$/;
+async function dggAsset(name) {
+  return cached(`dgg:${name}`, 600_000, async () => {
+    const r = await fetchBody(DGG_CDN + DGG_FILES[name]);
+    let body = r.body.toString('utf8');
+    if (name === 'emotes.css') body = body.replace(/url\(\s*["']?(?!https?:|data:)([^"')]+)["']?\s*\)/g, (_, f) => `url("${DGG_CDN}/emotes/${f}")`);
+    return { type: TYPES[path.extname(name)], body };
+  });
+}
+
+// ---------- DGG chat: one upstream, fanned out to the pages' WebSockets ----------
+const dggClients = new Set();
+let dggUp = null, dggRetry = 0;
+function dggConnect() {
+  let ws;
+  try { ws = new WebSocket('wss://chat.destiny.gg/ws', { headers: { Origin: 'https://www.destiny.gg', 'User-Agent': UA } }); } catch (e) {
+    log('dgg connect failed', e.message); setTimeout(dggConnect, 5000); return;
+  }
+  dggUp = ws;
+  ws.onopen = () => { dggRetry = 0; log('dgg chat connected'); };
+  ws.onmessage = (ev) => { const s = String(ev.data); noteDggMods(s); notePoll(s); for (const c of dggClients) wsSend(c, s); };
+  ws.onclose = () => { dggUp = null; const wait = Math.min(30_000, 1000 * 2 ** dggRetry++); log(`dgg chat closed, retry in ${wait / 1000}s`); setTimeout(dggConnect, wait); };
+  ws.onerror = () => {};
+}
+
+// mods online in DGG chat (NAMES on connect, then JOIN/QUIT/MSG) and Kick mods seen in chat, for the club's jannies
+const dggMods = new Map(), kickMods = new Map();   // lower case -> nick
+const isDggMod = (u) => Array.isArray(u?.features) && u.features.includes('moderator') && !u.features.includes('admin') && !u.features.includes('bot');
+function noteDggMods(frame) {
+  const sp = frame.indexOf(' ');
+  const type = frame.slice(0, sp);
+  if (!['NAMES', 'JOIN', 'QUIT', 'MSG'].includes(type)) return;
+  let d; try { d = JSON.parse(frame.slice(sp + 1)); } catch { return; }
+  if (type === 'NAMES') { dggMods.clear(); for (const u of d?.users || []) if (isDggMod(u)) dggMods.set(String(u.nick).toLowerCase(), String(u.nick)); }
+  else if (type === 'QUIT') dggMods.delete(String(d?.nick || '').toLowerCase());
+  else if (isDggMod(d) && d.nick) dggMods.set(String(d.nick).toLowerCase(), String(d.nick));
+}
+
+// minimal WebSocket server side: handshake + unmasked text frames out; the page never needs to send anything
+function wsAccept(req, socket) {
+  const key = req.headers['sec-websocket-key'];
+  if (!key) { socket.destroy(); return null; }
+  const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  socket.setNoDelay(true);
+  socket.on('data', (buf) => {   // the only client frames we act on: close (opcode 8) and ping (9)
+    const op = buf[0] & 0x0f;
+    if (op === 8) socket.end(Buffer.from([0x88, 0]));
+    else if (op === 9) socket.write(Buffer.from([0x8a, 0]));
+  });
+  return socket;
+}
+function wsSend(socket, text) {
+  if (socket.destroyed) return;
+  const data = Buffer.from(text, 'utf8');
+  const n = data.length;
+  const head = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255])
+    : (() => { const h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2); return h; })();
+  socket.write(Buffer.concat([head, data]));
+}
+
+// ---------- polls for the club's screen (6 Dec 2026): DGG chat polls (POLLSTART / VOTECAST / POLLSTOP, as chat-gui
+// reads them) and Kick polls (PollUpdateEvent); the page reads /polls every few seconds ----------
+const polls = { dgg: null, kick: null };
+function notePoll(frame) {
+  const sp = frame.indexOf(' ');
+  const type = frame.slice(0, sp);
+  if (!['POLLSTART', 'POLLSTOP', 'VOTECAST'].includes(type)) return;
+  let d; try { d = JSON.parse(frame.slice(sp + 1)); } catch { return; }
+  if (type === 'POLLSTART' && Array.isArray(d?.options)) {
+    const totals = Array.isArray(d.totals) ? d.totals.map(Number) : d.options.map(() => 0);
+    polls.dgg = { src: 'dgg', question: String(d.question || '').slice(0, 140), options: d.options.slice(0, 8).map((o) => String(o).slice(0, 60)),
+      totals, hidden: !!d.hidden, open: true, started: Date.now(), ends: Date.now() + (Number(d.time) || 30_000), by: String(d.nick || '') };
+    log('dgg poll:', polls.dgg.question);
+  } else if (type === 'VOTECAST' && polls.dgg?.open) {
+    const i = Number(d?.vote) - 1;
+    if (i >= 0 && i < polls.dgg.totals.length) polls.dgg.totals[i] += Number(d.quantity) || 1;
+  } else if (type === 'POLLSTOP' && polls.dgg) {
+    if (Array.isArray(d?.totals)) polls.dgg.totals = d.totals.map(Number);
+    polls.dgg.open = false; polls.dgg.ends = Date.now();
+  }
+}
+// a test poll from the panel: a question, three options and votes ticking in for 40 s, then the result
+let testPollTimer = null;
+function testPoll(src) {
+  const key = src === 'k' ? 'kick' : 'dgg';
+  polls[key] = { src: key, question: 'TEST POLL: best club snack?', options: ['Wings', 'Cubano', 'Grass (sheep)'],
+    totals: [0, 0, 0], hidden: false, open: true, started: Date.now(), ends: Date.now() + 40_000, by: 'test', test: true };
+  clearInterval(testPollTimer);
+  testPollTimer = setInterval(() => {
+    const pl = polls[key];
+    if (!pl?.test || !pl.open || Date.now() > pl.ends) { if (pl?.test) pl.open = false; clearInterval(testPollTimer); return; }
+    pl.totals[Math.floor(Math.random() * 3)] += 1 + Math.floor(Math.random() * 4);
+  }, 1000);
+}
+function noteKickPoll(d) {
+  const p = d?.poll || d;
+  if (!p || !Array.isArray(p.options)) return;
+  const remaining = Number(p.remaining ?? p.duration ?? 30);
+  polls.kick = { src: 'kick', question: String(p.title || '').slice(0, 140), options: p.options.slice(0, 8).map((o) => String(o.label ?? o.title ?? o).slice(0, 60)),
+    totals: p.options.slice(0, 8).map((o) => Number(o.votes) || 0), hidden: false, open: remaining > 0, started: polls.kick?.question === String(p.title || '') ? polls.kick.started : Date.now(),
+    ends: Date.now() + remaining * 1000 };
+}
+
+// ---------- Kick: channel info, chat (Pusher), emotes ----------
+const kick = { chatroom: 49301716, channelId: 49590063, userId: 50706807, live: false, title: '', viewers: 0, checked: 0 };
+const kickClients = new Set();
+const kickSeen = new Set();   // other Kick event names, logged once each (to learn what else the channel sends)
+async function kickChannel() {
+  try {
+    const r = await fetch(`https://kick.com/api/v2/channels/${CHANNEL}`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new Error(`kick answered ${r.status}`);
+    const j = await r.json();
+    kick.chatroom = j.chatroom?.id || kick.chatroom;
+    kick.channelId = j.id || kick.channelId;
+    kick.userId = j.user_id || kick.userId;
+    kick.live = !!j.livestream;
+    kick.title = j.livestream?.session_title || '';
+    kick.viewers = j.livestream?.viewer_count || 0;
+    kick.checked = Date.now();
+  } catch (e) { log('kick channel:', e.message); }
+}
+let kickRetry = 0;
+async function kickConnect() {
+  let key = '34bf7a0ff419a2a775b9', cluster = 'us2';
+  try {   // Kick hands out the current Pusher key here (the old public key was retired in Oct 2026)
+    const r = await fetch('https://web.kick.com/api/v1/realtime/connection', { method: 'POST', signal: AbortSignal.timeout(15_000),
+      headers: { 'content-type': 'application/json', 'user-agent': UA, accept: 'application/json' },
+      body: JSON.stringify({ client: { id: crypto.randomUUID(), type: 'web' }, capabilities: { accepted_providers: [{ provider: 'pusher' }] } }) });
+    const c = (await r.json())?.data?.connections?.find((x) => x.provider === 'pusher');
+    if (c?.credentials?.app_key) { key = c.credentials.app_key; cluster = c.credentials.cluster || cluster; }
+  } catch (e) { log('kick realtime key:', e.message, '(using the last known key)'); }
+  // KICK_WS_URL: tests only (a local mock of Kick's Pusher socket); never set on the hosted server
+  const ws = new WebSocket(process.env.KICK_WS_URL || `wss://ws-${cluster}.pusher.com/app/${key}?protocol=7&client=js&version=8.4.0&flash=false`);
+  let pingTimer = null;
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.event === 'pusher:connection_established') {
+      kickRetry = 0;
+      ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `chatrooms.${kick.chatroom}.v2` } }));
+      // live/offline events too: Kick's channel API answers 403 to datacenter servers, so the hosted copy learns it here
+      ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `channel.${kick.channelId}` } }));
+      pingTimer = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ event: 'pusher:ping', data: {} })), 60_000);
+    } else if (m.event === 'pusher_internal:subscription_succeeded') {
+      log(`kick chat subscribed (chatroom ${kick.chatroom})`);
+    } else if (m.event === 'pusher:ping') {
+      ws.send(JSON.stringify({ event: 'pusher:pong', data: {} }));
+    } else if (m.event === 'App\\Events\\ChatMessageEvent') {
+      let d; try { d = JSON.parse(m.data); } catch { return; }
+      const out = {
+        nick: String(d.sender?.username || ''), text: String(d.content || ''), color: String(d.sender?.identity?.color || ''),
+        badges: (d.sender?.identity?.badges || []).map((b) => b.type).filter(Boolean), type: d.type || 'message',
+      };
+      if (!out.nick || !out.text) return;
+      if (out.badges.includes('moderator')) { kickMods.delete(out.nick.toLowerCase()); kickMods.set(out.nick.toLowerCase(), out.nick); if (kickMods.size > 60) kickMods.delete(kickMods.keys().next().value); }
+      const line = `data: ${JSON.stringify(out)}\n\n`;
+      for (const c of kickClients) c.write(line);
+    } else if (m.event === 'App\\Events\\StreamerIsLive') {
+      let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
+      kick.live = true; kick.title = String(d.livestream?.session_title || kick.title || ''); kick.checked = Date.now();
+      log('kick: live', kick.title);
+    } else if (m.event === 'App\\Events\\StopStreamBroadcast') {
+      kick.live = false; kick.checked = Date.now(); log('kick: offline');
+    } else if (m.event === 'pusher:error') {
+      log('kick pusher error', JSON.stringify(m.data));
+    } else if (/PollUpdate/i.test(m.event)) {
+      let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
+      noteKickPoll(d);
+    } else if (/PollDelete/i.test(m.event)) {
+      if (polls.kick) { polls.kick.open = false; polls.kick.ends = Date.now(); }
+    } else if (/Subscription|Gift|Kicks/i.test(m.event) && !/Leaderboard|Update/i.test(m.event)) {   // (GiftsLeaderboardUpdated is a tally, not a gift)
+      // subs and gifts: the club celebrates (confetti, the mascots cheer); the field names vary by event, so read the usual ones
+      let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
+      const nick = String(d.gifter_username || d.username || d.sender?.username || d.user?.username || d.gifter?.username || 'someone').slice(0, 40);
+      const n = Array.isArray(d.gifted_usernames) ? d.gifted_usernames.length : Number(d.quantity || d.gift_count || 1) || 1;
+      const kind = /Gift/i.test(m.event) ? 'GIFTSUB' : /Kicks/i.test(m.event) ? 'KICKS' : 'SUBSCRIPTION';
+      log('kick support:', m.event, nick, n);
+      const line = `event: support
+data: ${JSON.stringify({ kind, nick, n, src: 'k' })}
+
+`;
+      for (const c of kickClients) c.write(line);
+    } else if (m.event && !kickSeen.has(m.event) && kickSeen.size < 60) {
+      kickSeen.add(m.event); log('kick event (not used):', m.event);
+    }
+  };
+  ws.onclose = () => {
+    clearInterval(pingTimer);
+    const wait = Math.min(60_000, 2000 * 2 ** kickRetry++);
+    log(`kick chat closed, retry in ${wait / 1000}s`);
+    setTimeout(kickConnect, wait);
+  };
+  ws.onerror = () => {};
+}
+async function sevenTvSet() {
+  return cached('7tv:set', 1_800_000, async () => {
+    const r = await fetchBody(`https://7tv.io/v3/users/kick/${kick.userId}`);
+    const j = JSON.parse(r.body.toString('utf8'));
+    const map = {};
+    for (const e of j.emote_set?.emotes || []) if (e?.name && /^[0-9A-Za-z]+$/.test(e.id || '')) map[e.name] = e.id;
+    return { type: TYPES['.json'], body: JSON.stringify(map) };
+  });
+}
+
+// ---------- control panel: room settings and commands (6 Dec 2026) ----------
+// Settings live in CLUB_STATE/settings.json (hosted: /var/lib/mrmouton-club; local: club/data/state).
+// Owner, 7 Dec 2026: "remove the whole password thing": no admin key, no private address; the panel is /control.html
+// for anyone, hosted too (Alt+C on the club page opens it).
+const STATE_DIR = process.env.CLUB_STATE ? path.resolve(process.env.CLUB_STATE) : path.join(HERE, 'data', 'state');
+const SETTINGS_FILE = path.join(STATE_DIR, 'settings.json');
+const CTL_DEFS = {
+  // owner, 7 Dec 2026: filters off by default, the director doesn't switch them on its own
+  filterDirector: { def: false, check: (v) => typeof v === 'boolean' },
+  cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2])$/.test(String(v)), norm: String },
+  filterSeconds: { def: 30, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },
+  jannies: { def: 2, check: (v) => Number.isInteger(v) && v >= 0 && v <= 6 },
+  showers: { def: true, check: (v) => typeof v === 'boolean' },
+  // director camera and timed events (ported from DinkDonk, 6 Dec 2026)
+  director: { def: true, check: (v) => typeof v === 'boolean' },
+  directorEvery: { def: 150, check: (v) => Number.isInteger(v) && v >= 30 && v <= 1800 },
+  directorZoom: { def: 1.85, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 3 },
+  timedEvents: { def: true, check: (v) => typeof v === 'boolean' },
+  // DinkDonk's general scene settings (owner, 7 Dec 2026: "anything that is not specific to dinkdonk should be also
+  // here"; standby/shared/settings.js): bubble look and placement, bubbles on screen, wide shot zoom, janny clock-off,
+  // most chatters, who walks in, and the screen text (the club's version of the lobby marquee's letterboard)
+  bubstyle: { def: 3, check: (v) => Number.isInteger(v) && v >= 0 && v <= 5 },
+  bubmode: { def: 'static', check: (v) => ['static', 'leash', 'stack'].includes(v) },
+  bubbles: { def: 8, check: (v) => Number.isInteger(v) && v >= 2 && v <= 14 },
+  widezoom: { def: 1.25, check: (v) => typeof v === 'number' && v >= 1 && v <= 1.6 },
+  emoteSize: { def: 125, check: (v) => Number.isInteger(v) && v >= 50 && v <= 200 },   // % (owner, 7 Dec 2026: 25% larger by default)
+  janidle: { def: 600, check: (v) => Number.isInteger(v) && v >= 20 && v <= 3600 },
+  fps: { def: 30, check: (v) => [0, 30, 60].includes(v) },   // owner, 8 Dec 2026: the page's own frame rate cap: 30 (default), 60, 0 = uncapped
+  names: { def: 'always', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
+  maxChatters: { def: 120, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },
+  whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
+  whoTag: { def: '', check: (v) => typeof v === 'string' && /^[\w-]{0,25}$/.test(v) },
+  screen1: { def: '', check: (v) => typeof v === 'string' && v.length <= 40 },
+  screen2: { def: '', check: (v) => typeof v === 'string' && v.length <= 60 },
+  // look-01 (owner, 7 Dec 2026: "implement them all"): one switch per new piece, all on by default
+  reflections: { def: true, check: (v) => typeof v === 'boolean' },   // F1 chatters reflect in the floor
+  ledScreen: { def: true, check: (v) => typeof v === 'boolean' },     // F4 the screen as an LED dot matrix
+  mirrorBall: { def: true, check: (v) => typeof v === 'boolean' },    // F6 the mirror ball's light dots
+  drinks: { def: true, check: (v) => typeof v === 'boolean' },        // F2 a drink in front of every seated chatter
+  vipBottle: { def: true, check: (v) => typeof v === 'boolean' },     // F5 a sparkler bottle at a booth for a gifted sub
+  doorQueue: { def: true, check: (v) => typeof v === 'boolean' },     // F3 arrivals queue at the rope, the bouncer waves them in
+  vendor: { def: true, check: (v) => typeof v === 'boolean' },        // A1 the cafecito vendor serves passers-by
+};
+const ctlDefaults = () => Object.fromEntries(Object.entries(CTL_DEFS).map(([k, d]) => [k, d.def]));
+const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', 'follow', 'peek', 'runEvent', 'test', 'say', 'reset', 'settingsReset',
+  'beach', 'club', 'ending']);   // the beach below the club and the stream-ending video (look-02, 7 Dec 2026)
+// panel 'Test' card (owner, 7 Dec 2026: test what chat or the stream would trigger, without waiting for it)
+const CTL_TESTS = new Set(['sub', 'gift', 'massgift', 'donation', 'poll', 'pollend', 'combo', 'janny', 'vice', 'leader']);
+const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'limbo']);
+const CTL_PEEKS = new Set(['dance', 'dj', 'bar', 'jukebox', 'talk', 'screen']);
+const ctlScreens = new Map();
+let cmdSeq = 0;
+const closedPages = new Set();
+let ctlValues = Object.fromEntries(Object.entries(CTL_DEFS).map(([k, d]) => [k, d.def]));
+try {
+  const saved = JSON.parse(await readFile(SETTINGS_FILE, 'utf8'));
+  for (const [k, d] of Object.entries(CTL_DEFS)) if (k in saved && d.check(saved[k])) ctlValues[k] = d.norm ? d.norm(saved[k]) : saved[k];
+  if (!('names' in saved) && saved.showNames === false) ctlValues.names = 'auto';   // the old "always show names" box, unticked
+} catch { /* first run: defaults */ }
+const CLUB_NAME = String(process.env.CLUB_NAME || '').slice(0, 30);   // "Test Club" on the second hosted copy (owner, 7 Dec 2026)
+function readJson(req, limit = 4000) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > limit) { reject(new Error('too large')); req.destroy(); } });
+    req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch { reject(new Error('bad json')); } });
+    req.on('error', reject);
+  });
+}
+let saveChain = Promise.resolve();
+function saveSettings() {
+  saveChain = saveChain.then(async () => {
+    await mkdir(STATE_DIR, { recursive: true });
+    const tmp = SETTINGS_FILE + '.tmp';
+    await writeFile(tmp, JSON.stringify(ctlValues, null, 1));
+    await rename(tmp, SETTINGS_FILE);
+  }).catch((e) => log('settings save:', e.message));
+  return saveChain;
+}
+const ctlFrame = (o) => `event: ctl\ndata: ${JSON.stringify(o)}\n\n`;
+const settingsFrame = () => ctlFrame({ type: 'settings', values: ctlValues, serverTime: Date.now() });
+// pages = club pages that reported in the last 15 s (/ctl/state) and are in front, not open connections: background
+// tabs and dropped connections kept the old count too high (owner, 7 Dec 2026: "6 pages open" with one page)
+function livePages() { const now = Date.now(); let n = 0; for (const v of ctlScreens.values()) if (now - v.at < 15_000 && !v.hidden) n++; return n; }
+function ctlBroadcast(text) { for (const c of kickClients) c.write(text); }
+// The panel's log (owner, 8 Dec 2026: "add some logs or status text so I can see what's happening"): what the panel
+// sent, how many pages were connected, each page's answer (/ctl/ack), pages opening, closing, going to the background
+// and their shows starting and ending. Kept in memory, the last 300 lines.
+const ctlLog = []; let ctlSeq = 0;
+function clog(text, kind = 'info') { ctlLog.push({ n: ++ctlSeq, t: Date.now(), kind, text: String(text).slice(0, 300) }); if (ctlLog.length > 300) ctlLog.shift(); }
+// a background tab's timers may run only once a minute (Chrome), so a hidden page still counts as open for 90 s
+const screenFresh = (v, now = Date.now()) => now - v.at < (v.hidden ? 90_000 : 15_000);
+function pageLabel(v) {
+  const ua = String(v.ua || '');
+  const br = v.obs || /OBS\//.test(ua) ? 'OBS' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  return `${br}${os && br !== 'OBS' ? ' on ' + os : ''}${v.path === '/club/index-qa.html' ? ' (QA page)' : ''} #${String(v.id).slice(-4)}`;
+}
+function pruneScreens() {
+  const now = Date.now();
+  for (const [k, v] of ctlScreens) if (!screenFresh(v, now)) { ctlScreens.delete(k); clog(`${pageLabel(v)} closed or stopped answering`, 'page'); }
+}
+setInterval(pruneScreens, 5000).unref();
+const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'Dear Vice Leader arrives', limbo: 'Limbo' };
+const CMD_NAMES = { shower: 'Rain shower', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow',
+  peek: 'Camera: look at', runEvent: 'Run event', test: 'Test', say: 'Make someone talk', reset: 'Empty the club', settingsReset: 'Settings back to defaults', beach: 'Go to the beach', club: 'Back to the club', ending: 'Stream ending' };
+
+// ---------- files ----------
+function send(res, status, type, body, extra = {}) {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra });
+  res.end(body);
+}
+async function fileFrom(root, rel) {
+  const file = path.resolve(root, rel);
+  if (!file.startsWith(root + path.sep)) return null;
+  try { if ((await stat(file)).isFile()) return file; } catch { /* missing */ }
+  return null;
+}
+
+const clientLog = { t: 0, n: 0 };
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+    const p = decodeURIComponent(url.pathname);
+    let m;
+    // page errors from viewers' browsers (6 Dec 2026: a black screen we couldn't reproduce); short, rate-limited, logged
+    if (p === '/client-log' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { if (body.length < 3000) body += c; });
+      req.on('end', () => {
+        const now = Date.now();
+        if (now - clientLog.t > 60_000) { clientLog.t = now; clientLog.n = 0; }
+        if (++clientLog.n <= 60) log('client:', body.slice(0, 1500).replace(/[\r\n]+/g, ' '));
+      });
+      res.writeHead(204); res.end(); return;
+    }
+    if (p === '/kick/events') {
+      // Content-Encoding identity: Caddy's encode compressed this stream for browsers and held every frame in its buffer,
+      // so panel commands and Kick chat never reached hosted pages (8 Dec 2026; curl asks for no compression and got
+      // them). Caddy 2.6 leaves a response alone that already names its encoding (it ignores no-transform).
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'Content-Encoding': 'identity', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+      res.write(': hi\n\n');
+      res.write(settingsFrame());
+      kickClients.add(res);
+      const beat = setInterval(() => res.write(': beat\n\n'), 25_000);
+      req.on('close', () => { clearInterval(beat); kickClients.delete(res); });
+      return;
+    }
+    if (p === '/ctl/settings' && req.method === 'GET') {
+      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, serverTime: Date.now(), pages: livePages(), connections: kickClients.size, name: CLUB_NAME })); return;
+    }
+    // "Now" on the panel (as DinkDonk's /ctl/state): club pages inside OBS or on this PC post what they show every
+    // 2 s; the panel reads the fresh ones. Small and capped (at most 20 screens, 15 s old at most, 3 kB each).
+    if (p === '/ctl/state' && req.method === 'POST') {
+      let b; try { b = await readJson(req, 3000); } catch { send(res, 400, 'text/plain', 'bad'); return; }
+      const id = String(b.id || '').slice(0, 40);
+      if (!/^[\w-]{4,40}$/.test(id)) { send(res, 400, 'text/plain', 'bad id'); return; }
+      if (closedPages.has(id)) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }   // a late report after closing
+      if (b.closed) { closedPages.add(id); setTimeout(() => closedPages.delete(id), 120_000).unref(); const v = ctlScreens.get(id); if (v) { ctlScreens.delete(id); clog(`${pageLabel(v)} was closed`, 'page'); } res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
+      const prev = ctlScreens.get(id), cur = { ...b, id, at: Date.now(), ua: req.headers['user-agent'] }, lab = pageLabel(cur);
+      ctlScreens.set(id, cur);
+      if (!prev) clog(`${lab} is open${cur.hidden ? ' (in the background)' : ''}: ${cur.chatters?.dgg ?? 0} DGG + ${cur.chatters?.kick ?? 0} Kick chatters`, 'page');
+      else {
+        if (!!prev.hidden !== !!cur.hidden) clog(cur.hidden ? `${lab} went to the background (minimized, covered or another tab in front): it draws nothing, shows wait until it is in front` : `${lab} is in front again`, cur.hidden ? 'bad' : 'page');
+        if (prev.evstatus !== cur.evstatus && cur.evstatus && cur.evstatus !== 'idle') clog(`${lab}: ${cur.evstatus}`, 'show');
+        if (prev.scene !== cur.scene && cur.scene) clog(`${lab}: ${cur.scene}`, 'show');
+      }
+      if (ctlScreens.size > 20) for (const k of ctlScreens.keys()) { if (k !== id) { ctlScreens.delete(k); break; } }
+      res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;
+    }
+    if (p === '/ctl/state') {
+      const now = Date.now();
+      send(res, 200, TYPES['.json'], JSON.stringify({ screens: [...ctlScreens.values()].filter((v) => screenFresh(v, now)).map((v) => ({ ...v, label: pageLabel(v), ua: undefined, age: now - v.at })), connections: kickClients.size, serverTime: now })); return;
+    }
+    // a page's answer to a panel command or setting: what it did with it (owner, 8 Dec 2026)
+    if (p === '/ctl/ack' && req.method === 'POST') {
+      let b; try { b = await readJson(req, 1500); } catch { send(res, 400, 'text/plain', 'bad'); return; }
+      const id = String(b.id || '').slice(0, 40);
+      if (!/^[\w-]{4,40}$/.test(id)) { send(res, 400, 'text/plain', 'bad id'); return; }
+      const v = ctlScreens.get(id) || { id, obs: /^obs-/.test(id), ua: req.headers['user-agent'], path: String(b.path || '') };
+      clog(`${pageLabel(v)}: ${String(b.text || '').slice(0, 200)}`, b.bad ? 'bad' : 'ack');
+      res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;
+    }
+    if (p === '/ctl/log') {
+      const since = Number(new URL(req.url, 'http://x').searchParams.get('since')) || 0;
+      send(res, 200, TYPES['.json'], JSON.stringify({ seq: ctlSeq, entries: ctlLog.filter((e) => e.n > since), serverTime: Date.now() })); return;
+    }
+    if ((p === '/ctl/settings' || p === '/ctl/cmd') && req.method === 'POST') {
+      let body;
+      try { body = await readJson(req); } catch (e) { send(res, 400, 'text/plain', e.message); return; }
+      if (p === '/ctl/cmd') {
+        if (!CTL_CMDS.has(body.cmd)) { send(res, 400, 'text/plain', 'Unknown command'); return; }
+        log('ctl cmd:', body.cmd);
+        const extra = {};
+        if (body.cmd === 'follow' && typeof body.nick === 'string' && /^[\w.-]{1,40}$/.test(body.nick)) extra.nick = body.nick;
+        if (body.cmd === 'peek' && CTL_PEEKS.has(body.spot)) extra.spot = body.spot;
+        if (body.cmd === 'settingsReset') {   // every setting back to its default (as DinkDonk's panel)
+          ctlValues = ctlDefaults(); log('ctl settings reset'); clog('panel put every setting back to its default', 'cmd'); await saveSettings(); ctlBroadcast(settingsFrame());
+          send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, values: ctlValues, serverTime: Date.now(), pages: livePages() })); return;
+        }
+        if (body.cmd === 'say') {   // DinkDonk's "Add a chatter / make someone talk"
+          if (typeof body.nick !== 'string' || !/^[\w-]{1,25}$/.test(body.nick)) { send(res, 400, 'text/plain', 'Bad nick'); return; }
+          extra.nick = body.nick; extra.text = String(body.text || '').slice(0, 200); extra.emote = String(body.emote || '').slice(0, 40);
+          extra.src = body.src === 'k' ? 'k' : 'd';
+        }
+        if (body.cmd === 'test') {
+          if (!CTL_TESTS.has(body.what)) { send(res, 400, 'text/plain', 'Unknown test'); return; }
+          extra.what = body.what; extra.src = body.src === 'k' ? 'k' : 'd';
+          if (body.what === 'poll') testPoll(extra.src);
+          if (body.what === 'pollend') { const pl = polls[extra.src === 'k' ? 'kick' : 'dgg']; if (pl?.open) { pl.open = false; pl.ends = Date.now(); } }
+        }
+        if (body.cmd === 'runEvent') { if (!CTL_EVENTS.has(body.event)) { send(res, 400, 'text/plain', 'Unknown event'); return; } extra.event = body.event; }
+        const seq = ++cmdSeq;
+        ctlBroadcast(ctlFrame({ type: 'cmd', cmd: body.cmd, at: Date.now(), seq, ...extra }));
+        const what = `${CMD_NAMES[body.cmd] || body.cmd}${extra.event ? ': ' + (EVENT_LABELS[extra.event] || extra.event) : extra.what ? ': ' + extra.what : extra.nick ? ': ' + extra.nick : extra.spot ? ': ' + extra.spot : ''}`;
+        pruneScreens();
+        const n = kickClients.size, back = [...ctlScreens.values()].filter((v) => v.hidden).length;
+        clog(`panel sent "${what}" (#${seq}) to ${n} connected page${n === 1 ? '' : 's'}${n ? '' : ': NO club page is connected to this club, nothing will happen'}${back ? ` (${back} in the background)` : ''}`, n ? 'cmd' : 'bad');
+        send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, pages: livePages(), connections: n, background: back, seq })); return;
+      }
+      const next = { ...ctlValues };
+      for (const [k, v] of Object.entries(body || {})) {
+        const d = CTL_DEFS[k];
+        if (!d || !d.check(v)) { send(res, 400, 'text/plain', `Bad value for ${k}`); return; }
+        next[k] = d.norm ? d.norm(v) : v;
+      }
+      ctlValues = next;
+      log('ctl settings:', JSON.stringify(body));
+      clog(`panel changed ${Object.entries(body || {}).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ').slice(0, 200)} (sent to ${kickClients.size} connected page${kickClients.size === 1 ? '' : 's'})`, 'cmd');
+      await saveSettings();
+      ctlBroadcast(settingsFrame());
+      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, serverTime: Date.now(), pages: livePages() })); return;
+    }
+    if (p === '/version') { send(res, 200, TYPES['.json'], JSON.stringify({ version: VERSION })); return; }
+    if (p === '/polls') { send(res, 200, TYPES['.json'], JSON.stringify({ ...polls, now: Date.now() })); return; }
+    if (p === '/mods') { send(res, 200, TYPES['.json'], JSON.stringify({ dgg: [...dggMods.values()], kick: [...kickMods.values()] })); return; }
+    if (p === '/kick/status') { send(res, 200, TYPES['.json'], JSON.stringify({ live: kick.live, title: kick.title, viewers: kick.viewers, checked: kick.checked, dgg: !!dggUp && dggUp.readyState === 1 })); return; }
+    if ((m = /^\/kick\/emote\/(\d{1,12})$/.exec(p))) {
+      const e = await cached(`kick:${m[1]}`, 86_400_000, () => fetchBody(`https://files.kick.com/emotes/${m[1]}/fullsize`));
+      send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
+    }
+    if (p === '/7tv/set.json') { const s = await sevenTvSet(); send(res, 200, s.type, s.body); return; }
+    if ((m = /^\/7tv\/img\/([0-9A-Za-z]{10,40})$/.exec(p))) {
+      const e = await cached(`7tv:${m[1]}`, 86_400_000, () => fetchBody(`https://cdn.7tv.app/emote/${m[1]}/2x.webp`));
+      send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
+    }
+    if (p === '/dgg/emote-img') {
+      const u = url.searchParams.get('u') || '';
+      if (!EMOTE_IMG.test(u)) { send(res, 400, 'text/plain', 'Not an emote image'); return; }
+      const e = await cached(`dggimg:${u}`, 86_400_000, () => fetchBody(u));
+      send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
+    }
+    if ((m = /^\/dgg\/(emotes\.json|emotes\.css|flairs\.json)$/.exec(p))) { const a = await dggAsset(m[1]); send(res, 200, a.type, a.body); return; }
+    let file = null;
+    if (p === '/' || p === '/index.html') file = path.join(HERE, 'index.html');
+    else if (p === '/control.html' || p === '/club/control.html') file = path.join(HERE, 'control.html');
+    else if (p.startsWith('/club/shared/')) file = await fileFrom(SHARED, p.slice(13));   // core.js fetches shared/... relative to the page (QA copy lives in /club/)
+    else if (p.startsWith('/club/')) file = await fileFrom(HERE, p.slice(6));
+    else if (p.startsWith('/mm/')) file = await fileFrom(PROJECT, p.slice(4));
+    else if (p.startsWith('/shared/')) file = await fileFrom(SHARED, p.slice(8));
+    const type = file && TYPES[path.extname(file).toLowerCase()];
+    if (!file || !type) { send(res, 404, 'text/plain', 'Not found'); return; }
+    send(res, 200, type, await readFile(file));
+  } catch (error) {
+    if (!res.headersSent) send(res, 502, 'text/plain', String(error.message || error));
+  }
+});
+server.on('upgrade', (req, socket) => {
+  if (new URL(req.url, 'http://x').pathname !== '/__dgg_chat_ws') { socket.destroy(); return; }
+  const s = wsAccept(req, socket);
+  if (!s) return;
+  dggClients.add(s);
+  s.on('close', () => dggClients.delete(s));
+  s.on('error', () => dggClients.delete(s));
+});
+server.listen(PORT, '127.0.0.1', async () => {
+  log(`club prototype on http://127.0.0.1:${PORT}/  (Kick channel ${CHANNEL})`);
+  dggConnect();
+  await kickChannel();
+  setInterval(kickChannel, 60_000);
+  kickConnect();
+});

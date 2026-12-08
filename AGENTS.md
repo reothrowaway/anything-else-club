@@ -1,0 +1,73 @@
+# mrmouton: instructions for AI agents
+
+A new project, separate from DinkDonk Cinema (`../standby/`). A fan of the DinkDonk lobby wants a custom isometric
+"hang out" scene for the **Anything Else?** stream on Kick (https://kick.com/anythingelse, hosts Dan and MrMouton).
+Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, maybe a beach club. Research is in
+`research/RESEARCH.md`.
+
+- **Chat from both DGG and Kick** (owner, 5 Dec 2026): the walkers come from DGG chat and from the stream's own
+  Kick chat (kick.com/anythingelse, chatroom 49301716), like the merged chat on their overlay. Design, layout and
+  code must work for both. How to read Kick chat: `research/RESEARCH.md`, "Kick chat".
+- **Its own public GitHub repo** (owner, 8 Dec 2026: "separated from DinkDonk ... its own GitHub repo"; owner picked
+  public): https://github.com/reothrowaway/anything-else-club. The club no longer loads anything from `../standby/`:
+  `shared/` holds its own copy of DinkDonk's chat/emote code, `tools/edgeguard.mjs` and `tools/recguard.mjs` its own
+  copies of the helpers. `.gitignore` is an allow-list: logs, drafts, Blender scenes, old packs, QA runs stay local.
+  Write only inside `mrmouton/`. Never edit `../standby/` or other folders.
+- **Public repo rules** (as DinkDonk's): no passwords, tokens, API keys, stream keys, account IDs or billing details in
+  code or docs; README screenshots blur chat bubbles (real people's usernames). A finished, checked change goes to the
+  local files, both hosted clubs and the repo (commit your own files only, push) in the same turn.
+- The owner's standing rules in `../standby/AGENTS.md` apply here too (art workflow, one question at a time, American
+  English, dates like "5 Dec 2026", no computer use, no secrets in files, check Codex weekly usage and pause at 95%).
+- Design and visual work is GPT-6.2 Astra's (high effort, normal speed); Claude Opus 5.5 orchestrates and reviews.
+  **8 Dec 2026 only** (owner): all of Astra's work is done by **GPT-6.2 Sol** instead (`-m gpt-6.2-sol`, high effort,
+  normal speed). From 9 Dec it goes back to Astra.
+  **Exception, the stream-ending camera move** (owner, 8 Dec 2026, after Astra's draft 2b came out jerky: "the camera
+  movements are now fucked ... have Fable 5.2 high do it"): Claude Fable 5.2 at high effort builds that move
+  (`briefs/FABLE-M17z4-ending-camera.md`), run by Claude as a subagent.
+  After 2c was rejected the owner moved it again (8 Dec 2026, "don't make Fable do this"; "6.2 sol xhigh"): the ten
+  fresh ending drafts (`briefs/SOL-M17z5-ten-drafts.md`) are GPT-6.2 Sol's at **xhigh** effort.
+- No likeness of real people (hosts, guests). The show's own mascots are fine: the fluffy sheep and the black cat.
+- **Make it alive** (owner, 6 Dec 2026): be thorough with animation, from common sense things (doors open when
+  people pass, palms sway in the wind) to everything else a real club on a Miami night would show. The full list is in
+  `club/PLAN.md` ("Animation"); every moving part is built as its own animatable piece.
+- **Titles** (owner, 6 Dec 2026): MrMouton is **"Dear Vice Leader"** and Destiny is **"Dear Leader"**; use those
+  names in signs, screen text and events.
+- **"The Cringe Crew" is outdated** (owner, 6 Dec 2026): don't use that name or its old pixel-art GIF's cast in
+  art, signs or lore. The GIF (`research/cringe-crew/`) only showed the club idea behind the M03 drafts.
+- **Pixel size 960x540** (owner, 6 Dec 2026): the club's art renders at 960x540 native (2x pixel blocks) and is
+  scaled to the 1920x1080 stage with nearest-neighbor only, never smoothed. Render-03 (`drafts/m06/render-03-960.png`)
+  is the accepted look the art pack starts from.
+- **Jannies, as in DinkDonk** (owner, 6 Dec 2026, "remember always"): moderators never walk in as ordinary
+  chatters. A mod's message (DGG `moderator` feature, Kick `moderator` badge) brings in a cpMOP penguin wearing their
+  name that mops around the club and says their messages. Even with no mod in chat, mopping jannies are always there:
+  mods picked from the ones online in DGG chat, then those seen in chat, then DinkDonk's mod list. Keep this in every
+  version of the club.
+- **Look: exaggerated reflections everywhere** (owner, 6 Dec 2026, from floor draft M08 #3 "Afterglow"): pixel art
+  with over-the-top ray-traced reflections all over the club, not only the floor: "it looks like pixel art but with a
+  lot of raytraced reflections and that look is amazing ... we should really have this over exagerated reflections
+  all over the place". Every new draft and render of the club keeps this look.
+- **Which chat a chatter is from** (owner, 6 Dec 2026): the name under each chatter sits in a rounded box with a
+  green outline for Kick and blue for DGG. Speech bubbles stay exactly as in the DinkDonk lobby (no chat colours). Overlapping name boxes and bubbles are fine, as in DinkDonk; don't "fix" them (owner,
+  6 Dec 2026).
+- **Take it from DinkDonk** (owner, 6 Dec 2026: "a lot of this stuff you should take from there"): for any club
+  feature DinkDonk already has (control panel, Alt+C shortcut and hint, filters, director keys and camera, events,
+  jannies, bubbles, settings), port DinkDonk's own code and behaviour from `../standby/` first and change only what
+  the club needs. Don't reinvent it, and don't leave out parts DinkDonk users rely on.
+  **Everything DinkDonk has that isn't DinkDonk-specific belongs in the club too** (owner, 7 Dec 2026: "anything that
+  is not specific to dinkdonk should be also here"): panel settings, panel tools, keys, test/debug helpers. Only
+  DinkDonk's own things stay out (the auditorium and film, dinkdonk.mov polls and suggestions, the ticket line,
+  marquee, fly-through). When DinkDonk gains a general feature, add it here as well.
+- **Two hosted clubs** (owner, 7 Dec 2026): the club (https://club.2-29-56-208.sslip.io/) and a separate **Test Club**
+  (https://testclub.2-29-56-208.sslip.io/, `INSTANCE=testclub bash club/deploy/deploy.sh`), so Mouton and the owner
+  don't share one room and one panel. Ship to both.
+- **The panel is open, no password** (owner, 7 Dec 2026: "remove the whole password thing"): on both clubs the panel
+  is `/control.html` with no key or secret address, as in DinkDonk; Alt+C and the 10 s hint on the club page open it
+  for anyone (never shown inside OBS), in its own window beside the club (a hidden club tab plays nothing).
+- Log what changed and why in `PROGRESS.md` (newest at the bottom, with the date and the Codex session id).
+- **Camera moves are rebuilt, not patched** (owner, 7 Dec 2026): when a transition's camera move needs changes, build
+  the whole move fresh (new camera, new action, no keys copied from the old one) instead of editing the old keys.
+  Mixing old and new camera keys made jerky moves that were a pain to fix. Check every new move per frame for speed and
+  turn-rate jumps before showing it.
+- **Camera and motion drafts use draft graphics** (owner, 8 Dec 2026): render them with a fast draft renderer
+  (EEVEE at low settings, or Workbench/solid with scene colours) so they come back quickly; the motion is what gets
+  judged. The final look (Cycles, the club pixel pipeline) is rendered only after the owner approves the move.

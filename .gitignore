@@ -1,0 +1,38 @@
+# Allow-list: this folder also holds ~7 GB of working files (logs, drafts, Blender scenes, old art packs, QA runs)
+# that stay on the build PC. Only what is listed below goes into the repo.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/AGENTS.md
+!/PROGRESS.md
+!/NOTES-*.md
+!/docs/
+!/shared/
+!/tools/
+!/briefs/
+
+# the club: code, deploy script and the art the page loads (live + one rollback)
+!/club/
+/club/art/*
+!/club/art/pack-j/
+!/club/art/pack-k/
+!/club/art/beach-d/
+!/club/art/beach-e/
+!/club/art/ending/
+/club/data/state/
+
+# the fallback floor the page uses when an art pack has no scene (deploy.sh ships it)
+!/drafts/
+/drafts/*
+!/drafts/m03/
+/drafts/m03/*
+!/drafts/m03/draft-04.png
+!/drafts/m03/floor-04.json
+
+# never
+*.bak*
+*.log
+node_modules/
+.DS_Store
+Thumbs.db
