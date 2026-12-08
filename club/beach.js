@@ -218,10 +218,15 @@
   const inSand = (x, y) => (P.s.sand ? inPoly(x, y, P.s.sand) : true);
   // where the water starts, per 8 stage px column (8 Dec 2026): the first height from which the beach picture stays
   // water (blue over red, or blue well over green: the sunset's magenta shallows) for the next 40 px; single pixels
-  // lie (shadows, torch reflections)
+  // lie (shadows, torch reflections). (owner, 8 Dec 2026: chatters waded on dry sand mid-screen and at the top) The
+  // water is the block that reaches the picture's bottom edge, counted upwards until it stops: the topmost blue-ish
+  // patch anywhere in a column (the lifeguard tower's glass and shade) had made x 990-1140 "sea" from y ~1930 down,
+  // the bonfire included. Then a median over 13 columns irons out the tower's legs and the foam.
   let shore = null;
   function findShore() {
-    const a = P.assets.find((x) => x.kind === 'base' && x.state === 'sunset' && x.y >= CLUB_H && x.h > 400);
+    // the beach's own picture, the lowest sunset base (the park's sunset picture also lies below the club and was taken
+    // first: the "sea" came from the park's blue paths and lawns)
+    const a = P.assets.filter((x) => x.kind === 'base' && x.state === 'sunset' && x.y >= CLUB_H && x.h > 400).sort((p, q) => q.y - p.y)[0];
     if (!a) return;
     const W = a.im.width, H = a.im.height, c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(a.im, 0, 0);
@@ -231,9 +236,15 @@
       const wet = new Uint8Array(H);
       for (let y = 0; y < H; y++) { const i = (y * W + cx) * 4, r = d[i], gg = d[i + 1], b = d[i + 2]; wet[y] = b > r || b > gg + 25 ? 1 : 0; }
       let run = 0, at = null;
-      for (let y = H - 1; y >= 0; y--) { run += wet[y]; if (y + win < H) run -= wet[y + win]; if (y + win <= H && run >= win * 0.85) at = y; }
+      for (let y = H - 1; y >= 0; y--) {
+        run += wet[y]; if (y + win < H) run -= wet[y + win];
+        if (y + win > H) continue;
+        if (run >= win * 0.85) at = y; else if (at != null) break;
+      }
       shore.cols.push(at == null ? Infinity : a.y + at * sy);
     }
+    const raw = shore.cols.slice();
+    shore.cols = raw.map((_, k) => { const v = raw.slice(Math.max(0, k - 6), k + 7).sort((p, q) => p - q); return v[v.length >> 1]; });
   }
   const isWater = (x, y) => { if (!shore) return false; const k = clamp(Math.round((x - shore.x0) / shore.sx / 4), 0, shore.cols.length - 1); return y >= shore.cols[k] + 4; };
   // onto the sand: from off screen at either end of the beach, or down the timber ladder from the park
@@ -308,6 +319,19 @@
     spotsTaken.set(key, w);
     return { key, x: p[0], y: p[1], kind: 'rake' };
   }
+  // (owner, 8 Dec 2026: "when emotes are on the water, they just stand there ... they should move around the water a
+  // little bit ... from 10 seconds to 1 minute") a wader's next point: somewhere near where they went in, still in the
+  // water, not on top of someone
+  function wadeStep(w) {
+    const b = w.beach, [hx, hy] = b.home;
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2, r = rnd(35, 130), x = hx + Math.cos(a) * r, y = hy + Math.sin(a) * r * 0.45;
+      if (Math.hypot(x - w.x, y - w.y) < 30 || !isWater(x, y) || !isWater(x, y - 10)) continue;
+      if ([...C.walkers.values()].some((o) => o !== w && Math.hypot(o.x - x, o.y - y) < 34)) continue;
+      return [x, y];
+    }
+    return null;
+  }
   // where on the route a chatter outside the club is (the nearest route point)
   const routeIndex = (w) => { let bi = 0, bd = Infinity; P.s.route.forEach((p, i) => { const d = Math.hypot(p[0] - w.x, p[1] - w.y); if (d < bd) { bd = d; bi = i; } }); return bi; };
   const inClub = (w) => w.y < CLUB_H - 30;
@@ -329,7 +353,7 @@
     return (t) => {
       const sp = w.beach?.spot;
       const d = sp ? Math.hypot(sp.x - w.x, sp.y - w.y) : 99;
-      const k = WADE * clamp(1 - d / 70, 0, 1);
+      const k = WADE * (w.beach?.wet && isWater(w.x, w.y) ? 1 : clamp(1 - d / 70, 0, 1));
       setWade(w, k);
       return { bob: -k * (w.emH || 64) + (k > 0.3 ? Math.sin(t / 650 + ph) * 1.2 : 0), tilt: Math.sin(t / 1300 + ph) * 2.5 };
     };
@@ -366,7 +390,7 @@
     const b = w.beach; b.there = true; w.slow = 1;
     const sp = b.spot;
     b.until = t + (w.jan ? rnd(7, 15) : rnd(70, 180)) * 1000;   // how long before they may move on
-    if (sp.kind === 'wading') return;   // (its pose is on since they set off)
+    if (sp.kind === 'wading') { b.wet = true; b.home = [sp.x, sp.y]; b.wander = t + rnd(10, 60) * 1000; return; }   // (its pose is on since they set off)
     w.pose = (POSES[sp.kind] || POSES.open)(Math.random() * 6.3, w);
     if (sp.kind === 'bonfire') { face(w, FIRE[0] - sp.x); if (!/outer/.test(sp.i)) w.zy = sp.y + 18; }   // on the stump: in front of it, not buried behind
     else if (sp.facing === 'left' || sp.facing === 'right') face(w, sp.facing === 'left' ? -1 : 1);
@@ -493,6 +517,14 @@
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
       if (!landed || playing || !b.there) continue;
+      // (8 Dec 2026 test: a chatter stood in the club for minutes while holding a wading spot on the beach; a club
+      // routine had moved them) whoever is "on the beach" but in the club walks down again
+      if (inClub(w) && !w.script && !w.performer && !w.couple) { toBeach(w); continue; }
+      if (b.wet && t > b.wander && w.atMark && t < b.until) {
+        b.wander = t + rnd(10, 60) * 1000;
+        const p = wadeStep(w);
+        if (p) { b.spot.x = p[0]; b.spot.y = p[1]; w.atMark = false; w.pause = 0; w.slow = 0.6; w.path = []; w.tx = p[0]; w.ty = p[1]; }
+      }
       // a janny the beach doesn't need now: off the end of the beach, then back in the club (out of sight)
       if (w.jan && !wanted.has(w)) { walkOff(w); w.beach = { gone: true, jan: true }; continue; }
       if (t > b.until) {
@@ -1037,5 +1069,5 @@
     onBeach: C ? [...C.walkers.values()].filter((w) => w.beach?.there).length : 0,
     walking: C ? [...C.walkers.values()].filter((w) => w.beach && !w.beach.there).length : 0,
     spots: spotsTaken.size, lifeguard: lifeguard?.name || null, video: video ? { t: +video.currentTime.toFixed(2), paused: video.paused } : null,
-    anchors: !!anchors, log: B.log.slice(-8) });
+    anchors: !!anchors, log: B.log.slice(-8), water: (x, y) => isWater(x, y) });
 })();
