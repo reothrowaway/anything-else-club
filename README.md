@@ -123,7 +123,7 @@ club/
   server.mjs        the one server: page files, DGG + Kick chat, emotes, panel settings and commands
   control.html      the control panel
   look.js, look-director.js, filter-menu.js, loading.js, panel-key.js
-  art/              art packs: pack-l (club, live), pack-k (rollback), beach-f (beach, live), beach-e, ending
+  art/              art packs: pack-l (club, live), pack-k (rollback), beach-g (beach, live), beach-f, ending
   deploy/deploy.sh  hosting
 shared/             the club's copy of DinkDonk's chat and emote code (core.js, base.css, emote data)
 tools/              test and measuring scripts (headless Edge, real chat)

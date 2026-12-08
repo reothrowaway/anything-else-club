@@ -5111,6 +5111,124 @@
         492.71,
         1978.0
       ]
+    ],
+    [
+      [
+        1051.89501953125,
+        2090.637939453125
+      ],
+      [
+        1080.8260498046875,
+        2125.48291015625
+      ],
+      [
+        1038.68994140625,
+        2132.2060546875
+      ],
+      [
+        1009.7589721679688,
+        2097.361083984375
+      ]
+    ],
+    [
+      [
+        1447.0,
+        2161.0
+      ],
+      [
+        1445.79,
+        2164.0
+      ],
+      [
+        1442.5,
+        2166.2
+      ],
+      [
+        1438.0,
+        2167.0
+      ],
+      [
+        1433.5,
+        2166.2
+      ],
+      [
+        1430.21,
+        2164.0
+      ],
+      [
+        1429.0,
+        2161.0
+      ],
+      [
+        1430.21,
+        2158.0
+      ],
+      [
+        1433.5,
+        2155.8
+      ],
+      [
+        1438.0,
+        2155.0
+      ],
+      [
+        1442.5,
+        2155.8
+      ],
+      [
+        1445.79,
+        2158.0
+      ]
+    ],
+    [
+      [
+        1685.0,
+        2168.0
+      ],
+      [
+        1683.79,
+        2171.0
+      ],
+      [
+        1680.5,
+        2173.2
+      ],
+      [
+        1676.0,
+        2174.0
+      ],
+      [
+        1671.5,
+        2173.2
+      ],
+      [
+        1668.21,
+        2171.0
+      ],
+      [
+        1667.0,
+        2168.0
+      ],
+      [
+        1668.21,
+        2165.0
+      ],
+      [
+        1671.5,
+        2162.8
+      ],
+      [
+        1676.0,
+        2162.0
+      ],
+      [
+        1680.5,
+        2162.8
+      ],
+      [
+        1683.79,
+        2165.0
+      ]
     ]
   ],
   "avoid_regions": [
@@ -7066,6 +7184,133 @@
           1978.0
         ]
       ]
+    },
+    {
+      "name": "M23_TowerStair",
+      "polygon": [
+        [
+          1051.89501953125,
+          2090.637939453125
+        ],
+        [
+          1080.8260498046875,
+          2125.48291015625
+        ],
+        [
+          1038.68994140625,
+          2132.2060546875
+        ],
+        [
+          1009.7589721679688,
+          2097.361083984375
+        ]
+      ]
+    },
+    {
+      "name": "M23_Umbrella_R1",
+      "polygon": [
+        [
+          1447.0,
+          2161.0
+        ],
+        [
+          1445.79,
+          2164.0
+        ],
+        [
+          1442.5,
+          2166.2
+        ],
+        [
+          1438.0,
+          2167.0
+        ],
+        [
+          1433.5,
+          2166.2
+        ],
+        [
+          1430.21,
+          2164.0
+        ],
+        [
+          1429.0,
+          2161.0
+        ],
+        [
+          1430.21,
+          2158.0
+        ],
+        [
+          1433.5,
+          2155.8
+        ],
+        [
+          1438.0,
+          2155.0
+        ],
+        [
+          1442.5,
+          2155.8
+        ],
+        [
+          1445.79,
+          2158.0
+        ]
+      ]
+    },
+    {
+      "name": "M23_Umbrella_R2",
+      "polygon": [
+        [
+          1685.0,
+          2168.0
+        ],
+        [
+          1683.79,
+          2171.0
+        ],
+        [
+          1680.5,
+          2173.2
+        ],
+        [
+          1676.0,
+          2174.0
+        ],
+        [
+          1671.5,
+          2173.2
+        ],
+        [
+          1668.21,
+          2171.0
+        ],
+        [
+          1667.0,
+          2168.0
+        ],
+        [
+          1668.21,
+          2165.0
+        ],
+        [
+          1671.5,
+          2162.8
+        ],
+        [
+          1676.0,
+          2162.0
+        ],
+        [
+          1680.5,
+          2162.8
+        ],
+        [
+          1683.79,
+          2165.0
+        ]
+      ]
     }
   ],
   "doors": [],
@@ -7881,12 +8126,57 @@
       "kind": "open sand",
       "activity": "open sand",
       "facing": "down"
+    },
+    {
+      "name": "Towel guest 9",
+      "id": "towels-9",
+      "x": 1374,
+      "y": 2210.27,
+      "kind": "towels",
+      "activity": "towels",
+      "facing": "down"
+    },
+    {
+      "name": "Towel guest 10",
+      "id": "towels-10",
+      "x": 1491,
+      "y": 2178.27,
+      "kind": "towels",
+      "activity": "towels",
+      "facing": "down"
+    },
+    {
+      "name": "Towel guest 11",
+      "id": "towels-11",
+      "x": 1599,
+      "y": 2220.27,
+      "kind": "towels",
+      "activity": "towels",
+      "facing": "down"
+    },
+    {
+      "name": "Towel guest 12",
+      "id": "towels-12",
+      "x": 1742,
+      "y": 2208.27,
+      "kind": "towels",
+      "activity": "towels",
+      "facing": "down"
+    },
+    {
+      "name": "Towel guest 13",
+      "id": "towels-13",
+      "x": 1471,
+      "y": 2267.27,
+      "kind": "towels",
+      "activity": "towels",
+      "facing": "down"
     }
   ],
   "janny_spots": [
     {
       "name": "Raking janny 1",
-      "x": 1469.81,
+      "x": 1445.81,
       "y": 2185.84,
       "facing": "right",
       "kind": "janny-rake"
@@ -7894,7 +8184,7 @@
     {
       "name": "Raking janny 2",
       "x": 1606.19,
-      "y": 2194.16,
+      "y": 2174.16,
       "facing": "left",
       "kind": "janny-rake"
     }
@@ -8399,7 +8689,7 @@
     {
       "name": "Overflow 63",
       "x": 1392.0,
-      "y": 2210.0,
+      "y": 2166.0,
       "kind": "overflow",
       "activity": "open sand",
       "facing": "down"
@@ -8415,7 +8705,7 @@
     {
       "name": "Overflow 65",
       "x": 1764.0,
-      "y": 2210.0,
+      "y": 2166.0,
       "kind": "overflow",
       "activity": "open sand",
       "facing": "down"
@@ -8463,7 +8753,7 @@
     {
       "name": "Overflow 71",
       "x": 1478.0,
-      "y": 2276.0,
+      "y": 2300.0,
       "kind": "overflow",
       "activity": "open sand",
       "facing": "down"
@@ -8970,6 +9260,28 @@
       "kind": "lamp",
       "state": "sunset",
       "group": "park-lamp-4",
+      "source_linked": true
+    },
+    {
+      "id": "light.sunset.umbrella-4",
+      "x": 1438.0,
+      "y": 2109.0,
+      "r": 15,
+      "color": "#ffdfaa",
+      "kind": "lamp",
+      "state": "sunset",
+      "group": "umbrella-4",
+      "source_linked": true
+    },
+    {
+      "id": "light.sunset.umbrella-5",
+      "x": 1676.0,
+      "y": 2116.0,
+      "r": 15,
+      "color": "#ffdfaa",
+      "kind": "lamp",
+      "state": "sunset",
+      "group": "umbrella-5",
       "source_linked": true
     }
   ],
@@ -10217,13 +10529,18 @@
     {
       "id": "depth.sunset.tower-pier-31",
       "file": "depth/depth.sunset.tower-pier-31.png",
-      "x": 992,
-      "y": 2034,
-      "w": 6,
-      "h": 12,
+      "x": 988,
+      "y": 2030,
+      "w": 10,
+      "h": 20,
       "base_y": 2075,
       "state": "sunset",
-      "group": "tower-pier-31"
+      "group": "tower-pier-31",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
     },
     {
       "id": "depth.sunset.tower-pier-32",
@@ -10256,29 +10573,44 @@
       "h": 44,
       "base_y": 2067,
       "state": "sunset",
-      "group": "tower-pier-35"
+      "group": "tower-pier-35",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
     },
     {
       "id": "depth.sunset.tower-rail",
       "file": "depth/depth.sunset.tower-rail.png",
-      "x": 964,
+      "x": 956,
       "y": 1960,
-      "w": 196,
-      "h": 74,
+      "w": 212,
+      "h": 86,
       "base_y": 2060,
       "state": "sunset",
-      "group": "tower-rail"
+      "group": "tower-rail",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
     },
     {
       "id": "depth.sunset.tower-stair",
       "file": "depth/depth.sunset.tower-stair.png",
-      "x": 944,
-      "y": 1986,
-      "w": 68,
-      "h": 118,
-      "base_y": 2075,
+      "x": 1012,
+      "y": 2030,
+      "w": 66,
+      "h": 100,
+      "base_y": 2132,
       "state": "sunset",
-      "group": "tower-stair"
+      "group": "tower-stair",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
     },
     {
       "id": "depth.sunset.umbrella-1",
@@ -10351,6 +10683,88 @@
         112,
         84
       ]
+    },
+    {
+      "id": "depth.sunset.tower-stair-rail",
+      "file": "depth/depth.sunset.tower-stair-rail.png",
+      "x": 1010,
+      "y": 2014,
+      "w": 70,
+      "h": 106,
+      "base_y": 2133,
+      "state": "sunset",
+      "group": "tower-stair-rail",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
+    },
+    {
+      "id": "depth.sunset.umbrella-4",
+      "file": "depth/depth.sunset.umbrella-4.png",
+      "x": 1378,
+      "y": 2072,
+      "w": 120,
+      "h": 68,
+      "base_y": 2161,
+      "state": "sunset",
+      "group": "umbrella-4",
+      "frames": 48,
+      "fps": 12,
+      "cols": 8,
+      "rows": 6,
+      "clock": "beach-wind",
+      "rgb_source": "composited-stage"
+    },
+    {
+      "id": "depth.sunset.umbrella-4-pole",
+      "file": "depth/depth.sunset.umbrella-4-pole.png",
+      "x": 1432,
+      "y": 2092,
+      "w": 12,
+      "h": 70,
+      "base_y": 2161,
+      "state": "sunset",
+      "group": "umbrella-4-pole",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
+    },
+    {
+      "id": "depth.sunset.umbrella-5",
+      "file": "depth/depth.sunset.umbrella-5.png",
+      "x": 1616,
+      "y": 2078,
+      "w": 120,
+      "h": 70,
+      "base_y": 2168,
+      "state": "sunset",
+      "group": "umbrella-5",
+      "frames": 48,
+      "fps": 12,
+      "cols": 8,
+      "rows": 6,
+      "clock": "beach-wind",
+      "rgb_source": "composited-stage"
+    },
+    {
+      "id": "depth.sunset.umbrella-5-pole",
+      "file": "depth/depth.sunset.umbrella-5-pole.png",
+      "x": 1670,
+      "y": 2098,
+      "w": 12,
+      "h": 70,
+      "base_y": 2168,
+      "state": "sunset",
+      "group": "umbrella-5-pole",
+      "frames": 1,
+      "fps": 0,
+      "cols": 1,
+      "rows": 1,
+      "rgb_source": "composited-stage"
     }
   ]
 }
