@@ -134,6 +134,12 @@ The pan passes the palm lawn, sea oats, winding Beach Walk and coral Promenade w
 **Differences from draft-02.** The page supplies the chatters, name boxes and jannies, so more of the towels, court and seats are visible in the Blender still. The modeled roof and stair have straighter edges, the sand has fewer red-violet patches, and the water has more regular wave crests and a narrower shoulder around the fire reflection. The surf sheep uses the existing M11 model.
 
 **Coordination and usage.** I checked the shared activity board, process list and GPU before rendering. The final check showed a concurrent headless Edge depth audit. Rendering and denoising both ran on CPU. The board is outside the authorized write paths, so the coordination check was read-only. Weekly Codex usage was 77% at entry, 77% before the final render and 77% at handoff.
+### Corrections after the follow-up
+
+ComfYEE stops at (1395, 850) and pepoComfy at (1495, 838), in the middle of the right-hand sand. They enter from off the right edge on two nine-second paths. The foreground check cleared both paths, and they stay at least 40 px from the foam across all 330 decoded loop frames. The projected sizes are calibrated to the overlay's visibility range. [Revised couple paths](drafts/m17/final-06/couple-path.png) · [Anchors](packs/ending-b/anchors.json)
+
+The existing loop was re-encoded at **11.29 Mbit/s**, close to the ending's **11.54 Mbit/s**. The download fell from 44.5 MB to 15.5 MB. The decoded loop seam is 0.493 mean RGB levels and the ending-to-loop handover is 0.427. [Loop](packs/ending-b/loop.mp4) · [Correction QA](drafts/m17/final-06/follow-up/post-follow-up-corrections-qa.json) · [Manifest](packs/ending-b/checksums.json)
+
 STATUS: DONE
 
 ## M17e
@@ -816,4 +822,18 @@ The registered opening remains 0.887 RGB levels from beach-b lit rest and exact 
 
 All 24 checkpoint masks count zero flagged pixels. The camera check covered 960 poses with 0.01040 stage px maximum error. The foam clearance check sampled 63,596 triangle centers across 26 frames. RunPod balance decreased by $0.1305 across Stills 2 and closed at $5.67, with zero pods and volumes. Full-length temporal QA follows approval. [Stills 2 QA](drafts/m17/final-06/stills-qa-2.json) · [Spend](drafts/m17/final-06/spend.json)
 
-STATUS: PAUSED - stills 2 ready
+### Final delivery
+
+The 32.0 s ending from draft 06 uses a centered 3.0-frame shutter during motion and sharp exposures during the opening and end hold. The live continuity zone ends at frame 574, 19.10 s. The lawn uses the live beach-b park pigments again. Beyond the continuity zone, the cove has two animated foam edges, gradual sun shafts and a sharp, moving glitter pattern during the banner hold. The pale sand tip at 19 s and the held water edge passed the decoded flicker checks. [Lawn comparison](drafts/m17/final-06/stills-2/lawn-comparison.png) · [Final frame sheet](drafts/m17/final-06/final-contact.jpg)
+
+The registered opening is exact to the beach-b phase-zero source before encoding. The decoded 1080p opening is 2.831 RGB levels from lit rest. The revised preview and assembled 960-frame final both passed the black-frame, flash and flicker checks, with zero visible unfinished or backside pixels. The repaired terrain uses exterior camera shading on the closed cove and hammock surfaces, and the 31 s glitter visibly shimmers. All 137,280 anchor records verify, with 0.0112 stage px maximum serialized opening error. [Final QA](drafts/m17/final-06/final-qa.json) · [Decoded checks](drafts/m17/final-06/final-decoded-qa.json)
+
+The staged ending-b pack includes the 1080p H.264 faststart video, anchors and verified checksums. The 720p share copy is also ready. RunPod balance decreased by $1.0029 from the lawn revision through final delivery, leaving $4.67. Confirmed zero pods and volumes. [Staged video](packs/ending-b/ending.mp4) · [Anchors](packs/ending-b/anchors.json) · [SHA-256 manifest](packs/ending-b/checksums.json) · [720p share copy](drafts/m17/share/ending-final-06-720p.mp4) · [Final report](logs/m17/sol-m17z6-final.md)
+
+## M17z6 follow-up
+
+The staged ending uses beach-f and the M22 sidewalk planters. The baked-in ball is gone, and the page has its own ball anchor. The 32 s ending and the 11 s held loop are 30 fps H.264, yuv420p TV range. The loop camera is completely still while the water, wind, glitter, and sky rays continue. The decoded opening is 2.552 mean RGB levels from beach-f lit rest. [Ending](packs/ending-b/ending.mp4) · [Loop](packs/ending-b/loop.mp4) · [720p share copy](drafts/m17/share/ending-final-06-720p.mp4)
+
+Anchors add the 80 px ground lattice and two side-by-side paths for ComfYEE and pepoComfy. All 48 required landing anchors are visible in the opening. The walk clears foreground geometry, so the mask is transparent. All four staged hashes verify. [Anchor data](packs/ending-b/anchors.json) · [Couple path](drafts/m17/final-06/couple-path.png) · [Manifest](packs/ending-b/checksums.json) · [Follow-up report and QA](logs/m17/sol-m17z6-final.md)
+
+STATUS: DONE

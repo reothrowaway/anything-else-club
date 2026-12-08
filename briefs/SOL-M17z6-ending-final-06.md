@@ -157,3 +157,109 @@ Speckle, palms, water seam, shore slab, foam, hand-over, buildings and small mar
 **Then go on without another stop**: the cheap full-length preview with the automated motion, flash, black-frame,
 ID/back-side and flicker checks; if they pass, the full final render, the anchors, the staged `packs/ending-b/`, the
 720p share copy, notes, spend and cleanup, as in "Deliver". If a check fails, fix it and say what it was.
+
+## Follow-up round (8 Dec 2026 ~06:40): the live beach moved on while you rendered
+
+While M17z6 rendered, another session shipped new beach art, so the ending must match it. Do this as one more round
+after your current DONE, re-rendering only the frames that change (keep every other frame byte-identical):
+
+1. **Register the opening against `club/art/beach-e/`** (not beach-b): `beach-sunset.png` no longer has the painted-in
+   volleyball (the page now draws the ball as a sprite), and `club-sunset.png` has the front high tables and palm-18
+   moved onto the sidewalk. Frame 1 and the plate-to-render hand-over (frames 1-40) use beach-e; report the frame-1
+   difference against the beach-e lit rest as before.
+2. **No ball in the video.** Remove the volleyball from the 3D scene (it shows over the court in the opening seconds).
+   The page draws its own resting ball over the video from a new anchor.
+3. **New anchor key `ball`** in every anchors.json frame: `[x, y, scale, visible]` in 1920x1080 video px, same
+   convention as the chatter anchors; x,y = the ball's ground point, stage px **(583.4, 2097.9)** in the beach pack's stage
+   coordinates (the court spots' centre + (30, 52)); scale 1 at the live landing view; `visible` with the same occlusion
+   test as the other anchors. That makes 144 keys per frame.
+4. **The club as it is now**: add the front high tables and palm-18 on the sidewalk to the ending scene's club, from
+   `blender/m21/club-m21-palm-18.blend` (built on the M20 tables scene; check it has the `HighTable.N` / `HighStool`
+   objects; the final table sets are in `blender/m18/club-m18-tables-05.blend`). Compare the club in your 6 s frame with
+   `club/art/beach-e/club-sunset.png`.
+5. Re-run the checks on the changed frames (ID/back-side, flicker, motion, the anchors' opening match against beach-e
+   stage coordinates), re-encode, update `packs/ending-b/` (manifest), the 720p share copy, notes and spend. Same RunPod
+   budget and cleanup.
+
+### Owner additions for the same follow-up round (8 Dec 2026 ~06:50)
+
+The owner: like DinkDonk's transitions, the live emotes are drawn over the video and "should keep moving, doing the
+things they do on the normal beach"; the final banner shot "should stay there with some animation that constantly keeps
+playing, so it's not a static image (wave ripples, palms moving, whatever the video does now)"; and an event every time:
+"two emotes go together on the right side on the sand and stop in the middle of the beach, walking towards the sunset,
+and just stay there looking at it, with a heart emoji popping out and floating and fading away above them." The page
+side is the club panel session's (it owns `club/beach.js`); you deliver the video and data it needs:
+
+6. **A seamless end loop** `packs/ending-b/loop.mp4`: the held banner view, same camera and look as the end of
+   `ending.mp4`, 10-12 s, looping without a seam (swash cycle, palm/grass sway, glitter shimmer and god rays all periodic
+   over the loop length; its first frame continues the main video's last frame without a jump). Same encode settings.
+   Check: the difference between the loop's last and first frame is as small as between two neighbouring frames.
+7. **A ground grid** so the page can keep chatters moving between and around their spots: in `anchors.json` a top-level
+   `grid` (the stage-px ground points: a regular grid over the walkable beach landing, about every 120 stage px, plus
+   the shallow water strip) and per frame `g`: for each grid point `[x, y, scale, visible]` in video px, same convention
+   and occlusion test as the anchors (round to 0.1 px). The page interpolates between grid points.
+8. **The sunset walk for the end shot** (static camera from the end of the move and in the loop): top-level `couple` in
+   `anchors.json`: `enter` = a path in video px from off the right edge along the sand on the right toward the sunset,
+   as points `[x, y, scale]` (scale = emote size relative to the landing view), two `stops` side by side in the middle of
+   that beach `[x, y, scale]` (shoulder to shoulder, facing the sun at the left), the time the camera comes to rest
+   (`rest_s`), and any palm trunk or plant that should be drawn in front of them as a mask PNG in video px
+   (`packs/ending-b/couple-front.png`, empty if none). Put a still with the path and stops drawn on it in
+   `drafts/m17/final-06/couple-path.png`.
+9. **Anchor visibility bug (from the club's QA, qa/terra-1/REPORT.md finding 2)**: the current live `anchors.json` (M17y)
+   marks `bonfire-1`..`8` and `towels-4` `visible=0` on all frames, including frame 0, although they are plainly in the
+   picture (the occlusion ray probably hits the stump the chatter sits on, the towel, or the fire itself). In the new
+   anchors, a spot is `visible=1` wherever its occupant would really be seen; the occlusion test must ignore the spot's
+   own seat/towel/ground props and the flames, and only real occluders in front (tower, umbrellas, palms, a passing
+   torch) may hide it. Check: every spot visible in frame 0 that the live landing shows (all 44 named + the ball +
+   lifeguard + jannies on screen), and list per key the frame ranges where it is hidden, with the occluder's name.
+
+### Exact data format for items 6-8 (agreed with the club panel session, which writes the page side; this supersedes the wording above)
+
+- **loop.mp4: the camera is completely still** (the held banner pose). Say so in the notes. No per-frame loop data needed.
+- **`grid`** is a regular lattice, not a point list: `"grid": {"x0": <stage px>, "y0": <stage px>, "step": 80, "cols": C,
+  "rows": R}` covering at least stage x -240..2160 and y 1800..2700 (the whole landing box plus margin: off-screen sand
+  and deep water, since walkers walk in and off the ends). All lattice points lie on the beach ground plane (sand or
+  water surface height), walkable or not. Per frame `"g"`: a flat row-major array of C*R entries `[x, y, scale, visible]`
+  in 1920x1080 video px (same convention as the spot anchors; `visible` 0 = occluded or out of frame). Round to 0.1 px.
+  Keep the per-spot keys, including `lifeguard` (tower deck height) and `ball`.
+- **`couple`**: `{"rest_s": <s>, "walk_s": <s from rest_s to reaching the stops, at a calm stroll>, "enter": [[x, y, scale],
+  ...], "stops": [[x, y, scale], [x, y, scale]]}`; `enter` points are the feet on the ground, video px; `stops[0]` is the one
+  nearer the camera. `couple-front.png` is 1920x1080 RGBA aligned to the video frame, valid from `rest_s` on and for the
+  whole loop.
+- **Couple stops (owner, 8 Dec 2026 ~07:10)**: the couple is always ComfYEE and pepoComfy, and "they should always be
+  looking at each other". So the two `stops` sit side by side **across the screen** (clearly different x, about the same
+  y and scale, about one emote width apart), not one behind the other, so the page can turn them to face each other.
+  The `enter` path should let them walk in side by side the same way.
+- **Moving target (~07:20)**: the club keeps changing (Sol M22 is moving palm-19, maybe palm-20, into pack-l + beach-f).
+  When Claude resumes you for this round, the message names the club scene and beach pack to use (newest live one);
+  until then use `club-m21-palm-18.blend` and `beach-e`.
+- **Couple page details (live, commit bce65fb)**: ComfYEE takes the left stop, pepoComfy the right (by stop x). `enter` may
+  be one path (each member offset sideways by its stop's offset from the pair's middle, scaled by the point's scale) or
+  two paths `[[...], [...]]` in stop order; prefer two paths so each one walks on real sand. Grid step 80 is read from the data.
+
+### Start of the follow-up round (Claude, 8 Dec 2026 ~07:30)
+
+Your M17z6 delivery (`packs/ending-b/`, 32 s, 143 anchors) is checked and was sent to the owner. Now do the follow-up
+round above (items 1-9 plus the owner additions and the exact data format), with these targets:
+- **Live beach pack: `club/art/beach-f/`** (not beach-e): `beach-sunset.png` without the ball; `club-sunset.png` with the
+  front tables and palms 18, 19, 20 moved onto the sidewalk in planters.
+- **Club scene: `blender/m22/club-m22-palms-19-20.blend`** (built on m21 palm-18 and the M20 tables; see `NOTES-M22.md`).
+- **Encode** `ending.mp4` and `loop.mp4` as `yuv420p` limited (TV) range, like the current live ending (your file is
+  `yuvj420p` full range; browsers can shift its colours against the live page at the crossfade). Recheck frame 1 against
+  the beach-f lit rest after decoding.
+- Deliver into `packs/ending-b/` again (ending.mp4, loop.mp4, anchors.json with the ball key, grid/g, couple,
+  couple-front.png, manifest), the 720p share copy, a short NOTES section "M17z6 follow-up", spend and cleanup.
+  RunPod budget: the remaining credit (keep ~$0.25). End with the STATUS line.
+
+### Two small corrections after the follow-up (Claude, 8 Dec 2026 ~08:15), data and encode only, no new renders
+
+1. **The couple stops are too far back.** They sit at the dune foot at the back edge of the sand (x 1540-1624, y ~660-670),
+   small and off to the side. The owner: they walk toward the sunset and "stop in the middle of the beach". Move both
+   stops to the middle of the right-hand sand, roughly x 1300-1500, y 800-860 (on dry sand, clear of the foam line, still
+   side by side across the screen about one emote width apart, `stops[0]` the nearer one), with both `enter` paths coming
+   in from off the right edge across the sand toward the sun. Recompute their scales from the held camera, keep `walk_s`
+   a calm stroll (about 8-10 s), redraw `couple-path.png`, and re-run the foreground check.
+2. **loop.mp4 is 32 Mbit/s** (44 MB for 11 s) against 11.5 Mbit/s for ending.mp4; the hosted clubs download it. Re-encode
+   it to about the main video's bitrate (or a CRF that lands there), yuv420p TV range, and re-check the loop seam and the
+   main-to-loop hand-over numbers.
+Update the manifest and the notes; end with the STATUS line.
