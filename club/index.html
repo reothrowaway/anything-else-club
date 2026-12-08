@@ -2147,7 +2147,7 @@
   // One 960x540 canvas shown at 2x: base, props at rest, the six door leaves at their frame, then the 215 additive light
   // pieces at the levels the light director sets (on the beat). Walk-behind pieces are small canvases cut from that
   // canvas through each piece's alpha, so a prop in front of a chatter shows the same lights as the room behind it.
-  const PACK = q.get('pack') === '0' ? null : (q.get('pack') || '/club/art/pack-k/');   // pack-k = pack-j (front high tables, Sol M20) with palm-18 moved onto the sidewalk (Sol M21, 8 Dec 2026); pack-j for rollback
+  const PACK = q.get('pack') === '0' ? null : (q.get('pack') || '/club/art/pack-l/');   // pack-l = the front high tables (Sol M20), palms 18-20 in planters on the sidewalk (M21, M22) and the curb line cleaned from the road reflections (8 Dec 2026); pack-k for rollback
   const ART_FPS = clamp(Number(q.get('artfps')) || 30, 5, 60);
   const bgc = $('bgc'), bctx = bgc.getContext('2d');
   let art = null;
@@ -2552,8 +2552,9 @@
         a.frame = Math.floor(tk) % n;
         // (8 Dec 2026, owner's clip of the curb "flickering black"; the 7 Dec "street curve" glitch) frames 20 and 25
         // of the wet-road reflection strips 2-8 (pack-h to pack-k) carry a line of opaque near-black pixels along the
-        // curb: those two frames show the one before instead (1/12 s hold, unseen) until the art is cleaned
-        if ((a.frame === 20 || a.frame === 25) && (a.badRoad ??= /^loop\.road-wet-reflections-strip-[2-8]$/.test(a.id))) a.frame -= 1;
+        // curb: those two frames show the one before instead (1/12 s hold, unseen). pack-l has strips 2-8 cleaned (Sol
+        // M22); strip 1 still has 8 such pixels, and the skip stays as a safety net for older packs
+        if ((a.frame === 20 || a.frame === 25) && (a.badRoad ??= /^loop\.road-wet-reflections-strip-[1-8]$/.test(a.id))) a.frame -= 1;
       }
       if (a.group === 'rain' || a.group === 'ripples') a.level = weather.rain;
       else if (a.id === 'loop.jukebox-record') a.level += ((atJukebox ? 1 : 0) - a.level) * 0.2;

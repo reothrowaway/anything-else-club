@@ -31,9 +31,9 @@ OUT="$MM/dist/club-web"
 rm -rf "$OUT"
 mkdir -p "$OUT/club/data" "$OUT/club/assets" "$OUT/drafts/m03" "$OUT/shared"
 cp "$CLUB/server.mjs" "$CLUB/index.html" "$CLUB/index-qa.html" "$CLUB/control.html" "$CLUB/look.js" "$CLUB/look-director.js" "$CLUB/panel-key.js" "$CLUB/filter-menu.js" "$CLUB/loading.js" "$CLUB/beach.js" "$OUT/club/"
-# live: pack-k (club) + beach-e (beach) + ending; rollback: pack-j (?pack=/club/art/pack-j/) + beach-d (?beachpack=/club/art/beach-d/)
+# live: pack-l (club) + beach-f (beach) + ending; rollback: pack-k (?pack=/club/art/pack-k/) + beach-e (?beachpack=/club/art/beach-e/)
 # (8 Dec 2026: the repo holds only these; older packs stay on the build PC)
-mkdir -p "$OUT/club/art" && cp -r "$CLUB/art/pack-j" "$CLUB/art/pack-k" "$CLUB/art/beach-d" "$CLUB/art/beach-e" "$CLUB/art/ending" "$OUT/club/art/"
+mkdir -p "$OUT/club/art" && cp -r "$CLUB/art/pack-k" "$CLUB/art/pack-l" "$CLUB/art/beach-e" "$CLUB/art/beach-f" "$CLUB/art/ending" "$OUT/club/art/"
 cp "$CLUB"/data/*.json "$OUT/club/data/" 2>/dev/null || true   # (data/state/ is the local server's saved settings: not shipped)
 cp -r "$CLUB"/assets/* "$OUT/club/assets/"
 cp "$MM/drafts/m03/draft-04.png" "$MM/drafts/m03/floor-04.json" "$OUT/drafts/m03/"

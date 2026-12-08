@@ -23,7 +23,8 @@
   // ball, plus the ball and binocular sprites the page draws; beach-b and beach-a stay as fallbacks
   // beach-d (Sol M20) = beach-c with the front high tables in the club-at-sunset picture
   // beach-e (Sol M21) = beach-d with palm-18 on the sidewalk in the club-at-sunset picture
-  const PACKS = [q.get('beachpack'), '/club/art/beach-e/', '/club/art/beach-d/'].filter(Boolean);   // (older packs: build PC only)
+  // beach-f (Sol M22) = palms 19-20 in planters in the club-at-sunset picture; beach-e rollback
+  const PACKS = [q.get('beachpack'), '/club/art/beach-f/', '/club/art/beach-e/'].filter(Boolean);   // (older packs: build PC only)
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // the camera rests on the club while the first chatters set off

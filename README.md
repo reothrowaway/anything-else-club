@@ -78,7 +78,7 @@ Options go on the page's address, for example `?everyone=1&names=never`. A value
 | `max=120` | most chatters in the room |
 | `jan=2` | jannies always on duty |
 | `rain=1` | keep it raining |
-| `pack=/club/art/pack-j/` | another art pack (rollback) |
+| `pack=/club/art/pack-k/` | another art pack (rollback) |
 | `beach=0`, `beachpack=`, `beachsecs=15` | no beach / another beach pack / length of the scroll |
 | `label=0`, `hint=0` | hide the page label / the "Alt+C opens the control panel" hint |
 | `state=0` | don't report to the panel |
@@ -123,7 +123,7 @@ club/
   server.mjs        the one server: page files, DGG + Kick chat, emotes, panel settings and commands
   control.html      the control panel
   look.js, look-director.js, filter-menu.js, loading.js, panel-key.js
-  art/              art packs: pack-k (club, live), pack-j (rollback), beach-e (beach, live), beach-d, ending
+  art/              art packs: pack-l (club, live), pack-k (rollback), beach-f (beach, live), beach-e, ending
   deploy/deploy.sh  hosting
 shared/             the club's copy of DinkDonk's chat and emote code (core.js, base.css, emote data)
 tools/              test and measuring scripts (headless Edge, real chat)

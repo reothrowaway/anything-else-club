@@ -15,10 +15,10 @@
 # the club: code, deploy script and the art the page loads (live + one rollback)
 !/club/
 /club/art/*
-!/club/art/pack-j/
 !/club/art/pack-k/
-!/club/art/beach-d/
+!/club/art/pack-l/
 !/club/art/beach-e/
+!/club/art/beach-f/
 !/club/art/ending/
 /club/data/state/
 
