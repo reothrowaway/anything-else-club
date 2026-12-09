@@ -35,9 +35,9 @@ cp "$CLUB/server.mjs" "$CLUB/index.html" "$CLUB/control.html" "$CLUB/look.js" "$
 # /club/index-qa.html on the hosted clubs is the live page (the local QA copy holds unpromoted work and its own scripts,
 # such as beach-qa.js, that never ship)
 cp "$CLUB/index.html" "$OUT/club/index-qa.html"
-# live: pack-l (club) + beach-g (beach) + ending; rollback: pack-k (?pack=/club/art/pack-k/) + beach-f (?beachpack=/club/art/beach-f/)
+# live: pack-l (club) + beach-h (beach) + ending; rollback: pack-k (?pack=/club/art/pack-k/) + beach-g (?beachpack=/club/art/beach-g/)
 # (8 Dec 2026: the repo holds only these; older packs stay on the build PC)
-mkdir -p "$OUT/club/art" && cp -r "$CLUB/art/pack-k" "$CLUB/art/pack-l" "$CLUB/art/beach-f" "$CLUB/art/beach-g" "$CLUB/art/ending" "$OUT/club/art/"
+mkdir -p "$OUT/club/art" && cp -r "$CLUB/art/pack-k" "$CLUB/art/pack-l" "$CLUB/art/beach-g" "$CLUB/art/beach-h" "$CLUB/art/ending" "$OUT/club/art/"
 cp "$CLUB"/data/*.json "$OUT/club/data/" 2>/dev/null || true   # (data/state/ is the local server's saved settings: not shipped)
 cp -r "$CLUB"/assets/* "$OUT/club/assets/"
 cp "$MM/drafts/m03/draft-04.png" "$MM/drafts/m03/floor-04.json" "$OUT/drafts/m03/"

@@ -1,7 +1,7 @@
 // The beach below the club (look-02, owner 7 Dec 2026). One tall scene: the club (pack-i, stage y 0-1079) and, below
 // it, the park strip and the beach (the beach pack, stage y 1080-2687). Panel commands:
-//   beach   the first chatters set off while the camera still rests on the club (5 s); then it scrolls down to the beach
-//           in ~15 s, passing them on the way (it doesn't wait); the rest keep leaving a few at a time and trickle onto
+//   beach   the first chatters set off while the camera rests on the club for 10 s; the two scroll legs take ~15 s
+//           with a 2 s hold at the monument between them; the rest keep leaving a few at a time and trickle onto
 //           the sand long after the camera is there (owner: walk, not run, not all at once); night turns to the banner
 //           sunset during the scroll (a crossfade)
 //   club    the same back up; chatters walk back into the club
@@ -26,12 +26,13 @@
   // beach-f (Sol M22) = palms 19-20 in planters in the club-at-sunset picture; beach-e rollback
   // beach-g (Sol M23, owner 8 Dec 2026) = umbrellas and towels on the right-hand sand instead of the raked patch, the
   // lifeguard stair up to the deck; beach-f rollback
-  const PACKS = [q.get('beachpack'), '/club/art/beach-g/', '/club/art/beach-f/'].filter(Boolean);   // (older packs: build PC only)
+  // beach-h (Astra M25, Sol QA1 25-26, 9 Dec 2026) = the frisbee as its own sprite (flies between the disc players), the
+  // bonfire's reflection broken up by the waves instead of a hard column; beach-g rollback
+  const PACKS = [q.get('beachpack'), '/club/art/beach-h/', '/club/art/beach-g/'].filter(Boolean);   // (older packs: build PC only)
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
-  const HOLD_MS = 5000;   // the camera rests on the club while the first chatters set off
-  // (owner, 9 Dec 2026) the camera rests 5 s longer than that, and on the way down it stops at the Dear Leader Park
-  // monument: it settles 3 s, zooms in 25 %, back out to the same framing, then goes on to the beach
+  const HOLD_MS = 5000;   // first group of walkers sets off during this window
+  // (owner, 9 Dec 2026) the camera stays with the club for five more seconds.
   const CAM_HOLD_MS = HOLD_MS + 5000;
   const STATUE = [906, 1345];   // the monument's middle, stage px (beach-g park picture)
   // (owner, 9 Dec 2026) the camera zooms in 37.5% (first 25%, then "50% more") while it slows into the monument, holds 2 s,
@@ -43,13 +44,13 @@
   const departDelay = () => Math.random() < 0.32 ? rnd(300, HOLD_MS) : HOLD_MS + 55_000 * Math.pow(Math.random(), 1.4);
   const CLUB_H = 1080;
 
-  const B = { active: false, mode: 'club', ready: false, sun: 0, ph: 0, clubHidden: false, pack: null, log: [] };
+  const B = { active: false, mode: 'club', ready: false, sun: 0, ph: 0, clubHidden: false, pack: null, log: [], logCount: 0 };
   window.Beach = B;
   let C = null, P = null, cv = null, ctx = null, clubSun = null, occl = [], lifeguard = null;
   let props = {};
   let camFrom = null, t0 = 0, landing = null, spotsTaken = new Map(), pending = null;
   let video = null, overlay = null, anchors = null, clones = new Map();
-  const note = (s) => { B.log.push(`${new Date().toTimeString().slice(0, 8)} ${s}`); if (B.log.length > 30) B.log.shift(); };
+  const note = (s) => { B.logCount++; B.log.push(`${new Date().toTimeString().slice(0, 8)} ${s}`); if (B.log.length > 30) B.log.shift(); };
 
   // ---------- the pack ----------
   const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -81,7 +82,7 @@
     const ri = (b.walk_regions || []).findIndex((r) => /sand/.test(r?.name || r?.id || ''));
     const sand = (ri >= 0 ? b.walk?.[ri] : (b.walk || []).at(-1))?.map(pt) || null;
     return {
-      landing: box, sand,
+      landing: box, sand, crosswalk: b.walk_regions?.find((r) => r.id === 'crosswalk')?.polygon?.map(pt),
       route: (b.crossing_route || b.route || b.crossing || []).map(pt),
       spots: spots.map((p, i) => ({ i: p.id || i, x: pt(p)[0], y: pt(p)[1], kind: KIND[p.activity || p.kind] || 'open', facing: p.facing || null })),
       rake: (b.janny_spots || b.rake || b.rake_spots || []).map(pt),
@@ -118,11 +119,13 @@
       occl.push({ a, c, g }); a.dom = true;
     }
     B.ph = C.scene?.person?.hBottom || 70;
+    removedActors.observe(C.people, { childList: true });
     moreSpots();
     addRippleStyle();
     landing = P.s.landing;
+    crossingBox = roadCrossing(P.s.route);
     props = Object.fromEntries(P.assets.filter((x) => x.draw === 'page').map((x) => [x.id, x]));
-    makeBall();
+    makeBall(); makeFrisbee();
     B.ready = true;
     setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(() => loadAnchors(), { timeout: 4000 }); else loadAnchors(); }, 4000);   // (see prepEnding)
     note(`ready: ${P.s.spots.length} spots, route ${P.s.route.length} points, ${occl.length} walk-behind pieces`);
@@ -180,7 +183,7 @@
     const cam = C.cam, hw = 960 / cam.z + 40, hh = 540 / cam.z + 40;
     const vx0 = cam.x - hw, vx1 = cam.x + hw, vy0 = cam.y - hh, vy1 = cam.y + hh;
     if (vy1 <= CLUB_H) return;
-    lastDraw = t;
+    lastDraw = t - (t - lastDraw) % (1000 / 24);
     const seen = (a) => a.x < vx1 && a.x + a.w > vx0 && a.y < vy1 && a.y + a.h > vy0;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     const cy0 = Math.max(0, Math.floor((vy0 - CLUB_H) / 2)), cy1 = Math.min(cv.height, Math.ceil((vy1 - CLUB_H) / 2));
@@ -271,19 +274,42 @@
   }
   // the big things on the sand a straight walk must go round (the fire ring, the lifeguard tower's piers)
   const ROUND = [[1053, 2238, 78], [1059, 1998, 96]];
+  // A segment touching an occupied activity spot may enter its obstacle on the final
+  // approach (or leave it on return). It must travel away from the center on exit.
+  function clearSandPath(a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], length2 = dx * dx + dy * dy;
+    if (!length2) return true;
+    return ROUND.every(([cx, cy, r]) => {
+      const t = ((cx - a[0]) * dx + (cy - a[1]) * dy) / length2;
+      if (t <= 0 || t >= 1) return true;
+      return Math.hypot(a[0] + t * dx - cx, a[1] + t * dy - cy) >= r;
+    });
+  }
+  // Neighboring points on each ring have enough clearance for the whole chord.
+  const corners = ROUND.flatMap(([x, y, r]) => Array.from({ length: 12 }, (_, i) => {
+    const angle = i * Math.PI / 6;
+    return [x + (r + 10) * Math.cos(angle), y + (r + 10) * Math.sin(angle)];
+  }));
   function detour(x0, y0, x1, y1) {
-    const pts = [];
-    for (const [cx, cy, r] of ROUND) {
-      if (Math.hypot(x1 - cx, y1 - cy) < r + 4) continue;   // going to the fire itself
-      const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1;
-      const k = clamp(((cx - x0) * dx + (cy - y0) * dy) / L2, 0, 1), px = x0 + dx * k, py = y0 + dy * k;
-      const d = Math.hypot(px - cx, py - cy);
-      if (d >= r || k <= 0 || k >= 1) continue;
-      let ux = (px - cx) / (d || 1), uy = (py - cy) / (d || 1);
-      if (!d) { ux = -dy / Math.sqrt(L2); uy = dx / Math.sqrt(L2); }
-      pts.push([k, cx + ux * (r + 26), cy + uy * (r + 26) * 0.8]);
+    const from = [x0, y0], to = [x1, y1];
+    if (clearSandPath(from, to)) return [];
+    const points = [from, ...corners, to], end = points.length - 1;
+    const dist = points.map(() => Infinity), prev = [], visited = new Set();
+    dist[0] = 0;
+    for (;;) {
+      let i = -1;
+      for (let j = 0; j <= end; j++) if (!visited.has(j) && (i < 0 || dist[j] < dist[i])) i = j;
+      if (i === end || i < 0 || !Number.isFinite(dist[i])) break;
+      visited.add(i);
+      for (let j = 1; j <= end; j++) {
+        if (visited.has(j) || !clearSandPath(points[i], points[j])) continue;
+        const d = dist[i] + Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]);
+        if (d < dist[j]) { dist[j] = d; prev[j] = i; }
+      }
     }
-    return pts.sort((a, b) => a[0] - b[0]).map(([, x, y]) => [x, y]);
+    const via = [];
+    for (let i = prev[end]; i > 0; i = prev[i]) via.unshift(points[i]);
+    return via;
   }
   function walkTo(w, x, y, slow = 1, via = []) {
     w.atMark = false; w.pause = 0; w.slow = slow;
@@ -346,9 +372,20 @@
     }
     return null;
   }
-  // where on the route a chatter outside the club is (the nearest route point)
-  const routeIndex = (w) => { let bi = 0, bd = Infinity; P.s.route.forEach((p, i) => { const d = Math.hypot(p[0] - w.x, p[1] - w.y); if (d < bd) { bd = d; bi = i; } }); return bi; };
-  const inClub = (w) => w.y < CLUB_H - 30;
+  // Join the current lane segment when a transfer changes direction. On the sand
+  // everyone returns through the foot of the ladder, including people far off to one side.
+  function routeSegment(w, route) {
+    if (P.s.sand && inSand(w.x, w.y)) return route.length - 1;
+    let nearest = 0, best = Infinity;
+    for (let i = 0; i < route.length - 1; i++) {
+      const a = route[i], b = route[i + 1], dx = b[0] - a[0], dy = b[1] - a[1];
+      const u = clamp(((w.x - a[0]) * dx + (w.y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const d = Math.hypot(w.x - a[0] - dx * u, w.y - a[1] - dy * u);
+      if (d < best) { best = d; nearest = i; }
+    }
+    return nearest;
+  }
+  const inClub = (w) => w.y < CLUB_H - 30 && !(P.s.crosswalk && inPoly(w.x, w.y, P.s.crosswalk));
   const FIRE = [1053, 2238];
   const POSES = {
     // ready stance, a jump as they hit the ball (stepBall sets cheerUntil)
@@ -418,9 +455,10 @@
   // send one chatter down to the beach: out of the club by its own routes, then the crossing (from where they are if
   // already outside); instant = straight onto their spot (a page reloaded at the beach)
   function toBeach(w, instant = false) {
+    actorElements.set(w.el, w);
     if (w.queued) w.queued = false;
     const old = w.beach?.spot?.key;
-    if (old != null) release(old);
+    if (old != null) release(old, w);
     const spot = w.jan ? (rakeSpot(w) || pickSpot(w)) : pickSpot(w);
     w.lane = w.lane ?? rnd(-1, 1);
     if (instant) {
@@ -430,15 +468,23 @@
       arrive(w); return;
     }
     const route = spread(P.s.route, w.lane);
-    if (inClub(w)) { C.cast(w, clubExit()); w.path = (w.path || []).concat(route); }
-    else { C.cast(w, [w.x, w.y]); w.path = route.slice(routeIndex(w) + 1); }
-    w.tx = spot.x; w.ty = spot.y; w.atMark = false; w.pause = 0;
-    w.slow = TRIP; w.beach = { spot, there: false };
+    let via;
+    if (inClub(w)) {
+      const exit = clubExit();
+      C.cast(w, exit);
+      via = [...w.path, exit, ...route];
+    } else {
+      C.cast(w, [w.x, w.y]);
+      via = route.slice(routeSegment(w, route) + 1);
+    }
+    walkTo(w, spot.x, spot.y, TRIP, via);
+    w.beach = { spot, there: false };
     w.pose = spot.kind === 'wading' ? wadePose(w) : null;
   }
   // someone who comes into chat while the stream is at the beach: onto the sand at once (owner, 8 Dec 2026), not out
   // of the club and down the park
   function arriveDirect(w) {
+    actorElements.set(w.el, w);
     if (w.queued) w.queued = false;
     const e = beachEntry(), spot = w.jan ? (rakeSpot(w) || pickSpot(w)) : pickSpot(w);
     C.cast(w, e.at);
@@ -447,42 +493,66 @@
   }
   // full beach: the quietest walks off the nearer end of the beach and is gone there (instead of fading on the spot)
   function walkOff(w) {
-    if (w.beach?.spot) release(w.beach.spot.key);
+    if (w.beach?.spot) release(w.beach.spot.key, w);
     unwade(w); w.pose = null; w.zy = undefined;
     const x = w.x < 960 ? -40 : 1960;
     w.beach = { gone: true };
     walkTo(w, x, clamp(w.y, 1960, 2330), 1.15);
   }
+  // Club removals detach the element and delete its map entry in the same turn.
+  // Moving an actor between the people and ending layers keeps the entry intact.
+  const actorElements = new WeakMap();
+  const removedActors = new MutationObserver((changes) => {
+    for (const change of changes) for (const el of change.removedNodes) {
+      const w = actorElements.get(el);
+      if (w && C.walkers.get(w.key) !== w) forgetWalker(w);
+    }
+  });
+  function forgetWalker(w) {
+    if (w.beach?.spot) release(w.beach.spot.key, w);
+    w.beach = null; w.upAt = 0; w.departAt = null;
+    wanted.delete(w);
+    if (ball?.fly?.to === w) ball.fly = null;
+    if (couple?.who.includes(w)) couple.who = couple.who.filter((actor) => actor !== w);
+    w.couple = null; w.headOn = null;
+    actorElements.delete(w.el);
+  }
+  B.forgetWalker = forgetWalker;
   function remove(w) {
+    forgetWalker(w);
     C.walkers.delete(w.key);
     w.el.style.transition = 'opacity 0.6s'; w.el.style.opacity = '0';
     setTimeout(() => w.el.remove(), 700);
   }
   function toClub(w) {
     if (!w.beach) return;
-    if (w.beach.gone) { remove(w); return; }
-    if (w.beach.spot) release(w.beach.spot.key);
+    if (w.beach.gone) { finishExit(w); return; }
+    if (w.beach.spot) release(w.beach.spot.key, w);
     unwade(w); w.zy = undefined;
     w.pose = null; w.atMark = false; w.pause = 0;
     if (inClub(w)) { w.beach = null; w.slow = 1; w.path = []; w.tx = w.x; w.ty = w.y; C.release(w); return; }   // never left
-    const lane = w.lane ?? rnd(-1, 1), route = spread(P.s.route, lane), i = routeIndex(w);
-    w.path = route.slice(1, i + 1).reverse(); [w.tx, w.ty] = clubExit(lane); w.slow = TRIP;
+    const lane = w.lane ??= rnd(-1, 1), route = spread(P.s.route, lane);
+    const via = route.slice(0, routeSegment(w, route) + 1).reverse();
+    const exit = clubExit(lane);
+    w.path = via.length ? [...detour(w.x, w.y, ...via[0]), ...via] : [];
+    [w.tx, w.ty] = exit; w.slow = TRIP;
     w.beach = { back: true };
   }
-  function release(key) { spotsTaken.delete(key); }
-  // a crowd, not a conga line: each chatter keeps their own side of the path (lane -1..1): narrow on the crosswalk,
-  // wide (up to ~120 px) through the park and on the sand
+  function release(key, w) { if (spotsTaken.get(key) === w) spotsTaken.delete(key); }
+  // The crosswalk is 46 px wide; the park path and ladder are about 60 px wide.
+  // Keep the lane continuous at their joins. The first point lies on the crosswalk's end cap.
   function spread(route, lane) {
     return route.map((p, i) => {
       const a = route[Math.max(0, i - 1)], b = route[Math.min(route.length - 1, i + 1)];
       const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1;
-      const off = lane * (p[1] < CLUB_H + 200 ? 44 : 120);
-      return [p[0] - (dy / d) * off + rnd(-3, 3), p[1] + (dx / d) * off * 0.6 + rnd(-2, 2)];
+      const off = lane * (i < 6 ? 18 : 24), inset = i === 0 ? 2 : 0;
+      return [p[0] + (dx * inset - dy * off) / d, p[1] + (dy * inset + dx * off) / d];
     });
   }
+  function finishExit(w) { if (w.beach.jan) janBack(w); else remove(w); }
   // a janny the beach no longer needs, at the end of the beach: back in the club (out of sight), where the club's own
   // janny rounds take over (8 Dec 2026, Terra QA finding 5: it was deleted instead)
-  function janBack(w) { w.beach = null; [w.x, w.y] = clubExit(); w.tx = w.x; w.ty = w.y; w.path = []; w.slow = 1; C.release(w); }
+  function janBack(w) { restoreActorLayer(w); w.beach = null; [w.x, w.y] = clubExit(); w.tx = w.x; w.ty = w.y; w.path = []; w.slow = 1; C.release(w); }
   // (Terra QA finding 1, 8 Dec 2026) the camera is back in the club before everyone has walked back up: keep handing
   // the late ones back to the club (and anyone still waiting to set off) until nobody is left from the beach
   function settleReturns(t) {
@@ -492,7 +562,7 @@
       if (w.upAt && t >= w.upAt) { w.upAt = 0; toClub(w); }
       const b = w.beach;
       if (!b) continue;
-      if (b.gone) { if (w.atMark) { if (b.jan) janBack(w); else remove(w); } }
+      if (b.gone) { if (w.atMark) { finishExit(w); } }
       else if (b.back) { if (w.atMark) { w.beach = null; w.slow = 1; C.release(w); } }
       else if (!w.upAt) toClub(w);
     }
@@ -511,8 +581,8 @@
     if (goingDown && t > janCheck) { janCheck = t + 1000; wanted = wantedJannies(); }
     for (const w of C.walkers.values()) {
       if (C.walkers.get(w.key) !== w) continue;
-      if (w.upAt && t >= w.upAt) { w.upAt = 0; if (B.mode === 'toClub') toClub(w); }
-      if (goingDown && !w.beach) {
+      if (w.upAt && t >= w.upAt) { w.upAt = 0; if (!goingDown) toClub(w); }
+      if (goingDown && !w.beach && !w.couple) {
         if (!free(w)) continue;
         if (w.jan && !wanted.has(w)) continue;   // over the beach's janny number: stays in the club
         const instant = B.mode === 'beach' && t < (B.instantUntil || 0);   // a page reloaded at the beach: everyone straight on their spots
@@ -527,7 +597,7 @@
       }
       const b = w.beach;
       if (!b || w.couple) continue;   // (the ending's couple walks its own path)
-      if (b.gone) { if (w.atMark) { if (b.jan) janBack(w); else remove(w); } continue; }
+      if (b.gone) { if (w.atMark) { finishExit(w); } continue; }
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
       if (!landed || playing || !b.there) continue;
@@ -542,8 +612,8 @@
       // a janny the beach doesn't need now: off the end of the beach, then back in the club (out of sight)
       if (w.jan && !wanted.has(w)) { walkOff(w); w.beach = { gone: true, jan: true }; continue; }
       if (t > b.until) {
-        if (w.jan) { const s = rakeSpot(w); if (s) { release(b.spot.key); setOff(w, s, 0.8); } else b.until = t + 5000; }
-        else if (Math.random() < 0.45) { const s = pickSpot(w, b.spot.key); if (s && s.kind !== 'open') { release(b.spot.key); setOff(w, s, 1); } else { if (s) release(s.key); b.until = t + rnd(40, 90) * 1000; } }
+        if (w.jan) { const s = rakeSpot(w); if (s) { release(b.spot.key, w); setOff(w, s, 0.8); } else b.until = t + 5000; }
+        else if (Math.random() < 0.45) { const s = pickSpot(w, b.spot.key); if (s && s.kind !== 'open') { release(b.spot.key, w); setOff(w, s, 1); } else { if (s) release(s.key, w); b.until = t + rnd(40, 90) * 1000; } }
         else b.until = t + rnd(40, 90) * 1000;
       }
     }
@@ -557,14 +627,21 @@
   }
 
   // the crosswalk is busy while anyone walks between the club side and the park side of Ocean Drive
-  function stepCrossing() {
-    const r = P.s.route;
-    if (r.length < 3) { B.crossing = null; return; }
+  let crossingBox = null;
+  function roadCrossing(r) {
+    if (r.length < 3) return null;
     const pts = r.slice(0, 3), x0 = Math.min(...pts.map((p) => p[0])) - 50, x1 = Math.max(...pts.map((p) => p[0])) + 50;
-    const y0 = Math.min(...pts.map((p) => p[1])) - 140, y1 = Math.max(...pts.map((p) => p[1])) + 60;
-    let busy = false;
-    for (const w of C.walkers.values()) if (w.beach && !w.beach.there && w.x > x0 - 40 && w.x < x1 + 40 && w.y > y0 && w.y < y1 + 40) { busy = true; break; }
-    B.crossing = busy ? { x0, x1, y0: y0 - 60, y1: y1 + 80 } : null;
+    return { x0, x1, y0: Math.min(...pts.map((p) => p[1])) - 200, y1: Math.max(...pts.map((p) => p[1])) + 140 };
+  }
+  function stepCrossing() {
+    B.crossing = null;
+    if (!crossingBox) return;
+    const { x0, x1, y0, y1 } = crossingBox;
+    for (const w of C.walkers.values()) {
+      if (w.beach && !w.beach.there && w.x >= x0 - 40 && w.x <= x1 + 40 && w.y >= y0 && w.y <= y1) {
+        B.crossing = crossingBox; return;
+      }
+    }
   }
 
   // ---------- the lifeguard: a random emote with binoculars ----------
@@ -706,6 +783,62 @@
     }
   }
 
+  // ---------- the frisbee (Sol QA1 25, 9 Dec 2026: the disc was painted into the beach, hanging in the air; beach-h,
+  // Astra M25, has it as its own three-cell sprite) ----------
+  // With two chatters at the disc spots it flies between their hands (18 px in front of them, 32 px up) in a flat arc,
+  // 0.92 s, then the catcher holds it 0.48 s and throws it back; it banks -8 / 0 / +8 degrees (the sprite's cells) along
+  // the way and the other way back. Fewer players: it lies on the sand.
+  let disc = null;
+  function makeFrisbee() {
+    const A = props.frisbee;
+    if (!A || disc) return;
+    const F = A.flight || {};
+    const el = document.createElement('div');
+    const ax = A.anchor?.x ?? A.w / 2, ay = A.anchor?.y ?? A.h / 2;
+    el.style.cssText = `position:absolute;left:${-ax}px;top:${-ay}px;width:${A.w}px;height:${A.h}px;background:url("${A.im.src}") 0 0/${A.w * (A.cols || 1)}px ${A.h}px;image-rendering:pixelated;pointer-events:none;display:none`;
+    const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;will-change:transform'; d.append(el); C.people.append(d);
+    const a = F.points?.[0] || { x: 1333, y: 1954 };
+    disc = { A, F, el: d, img: el, on: false, hold: null, fly: null, rest: [a.x + 6, a.y + 30],
+      dur: F.duration_ms || 920, holdMs: F.hold_ms || 480, arc: F.arc_height || 32, breaks: F.frame_breaks || [0, 0.24, 0.76] };
+  }
+  function stepFrisbee(t) {
+    if (!disc) return;
+    const show = B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub';
+    if (show !== disc.on) { disc.on = show; disc.img.style.display = show ? 'block' : 'none'; }
+    if (!show) { disc.fly = disc.hold = null; return; }
+    const players = [...C.walkers.values()].filter((w) => w.beach?.there && w.beach.spot?.kind === 'frisbee' && C.walkers.get(w.key) === w);
+    const hand = (w, other) => [w.x + Math.sign((other?.x ?? w.x + 1) - w.x || 1) * 18, w.y - 32];
+    let x, y, gy, f = 1;
+    const F = disc.fly;
+    if (F && players.includes(F.from) && players.includes(F.to) && t < F.t0 + disc.dur) {
+      const k = (t - F.t0) / disc.dur, a = hand(F.from, F.to), b = hand(F.to, F.from);
+      x = lerp(a[0], b[0], k); y = lerp(a[1], b[1], k) - 4 * disc.arc * k * (1 - k); gy = lerp(F.from.y, F.to.y, k);
+      const ph = k < disc.breaks[1] ? 0 : k < disc.breaks[2] ? 1 : 2;
+      f = b[0] >= a[0] ? ph : 2 - ph;   // (left to right: -8, 0, +8 degrees; the other way mirrored)
+    } else if (players.length >= 2) {
+      if (F && players.includes(F.to)) { disc.hold = { w: F.to, until: t + disc.holdMs, f: F.f }; disc.fly = null; face(F.to, F.from.x - F.to.x); }
+      const H = disc.hold && players.includes(disc.hold.w) ? disc.hold : null;
+      if (H && t < H.until) {
+        const other = players.find((w) => w !== H.w);
+        [x, y] = hand(H.w, other); gy = H.w.y; f = H.f ?? 1;
+      } else {
+        const from = H ? H.w : players[Math.floor(Math.random() * players.length)];
+        const pool = players.filter((w) => w !== from && Math.sign(w.x - from.x) !== 0);
+        const to = pool.length ? pool[Math.floor(Math.random() * pool.length)] : players.find((w) => w !== from);
+        disc.hold = null;
+        disc.fly = { from, to, t0: t, f: to.x >= from.x ? 2 : 0 };
+        face(from, to.x - from.x); from.cheerUntil = t + 300;
+        [x, y] = hand(from, to); gy = from.y; f = 1;
+      }
+    } else {
+      disc.fly = disc.hold = null; [x, y] = disc.rest; gy = y; f = 1;
+    }
+    const bp = `${-f * disc.A.w}px 0`;
+    if (disc.img.style.backgroundPosition !== bp) disc.img.style.backgroundPosition = bp;
+    disc.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    disc.el.style.zIndex = String(Math.round(gy * 8) + 12);
+  }
+
   // ---------- modes ----------
   function show(on) {
     if (cv) cv.style.display = on ? 'block' : 'none';
@@ -713,13 +846,39 @@
     for (const o of occl) o.c.style.display = on && holdoutOn(o.a) ? 'block' : 'none';
   }
   let gen = 0;   // each command starts a new generation; a slower step of an older one (the ending's fade) stops itself
+  let turn = null;
+  const clubCam = () => ({ x: 960, y: 540, z: C.WIDE_Z });
+  function beginTrip(toBeach) {
+    const now = performance.now(), reversing = B.mode === 'toClub' || B.mode === 'toBeach';
+    const from = reversing ? B.camAt(now) : C.cam;
+    const before = reversing ? B.camAt(now - 1) : from;
+    camFrom = { x: from.x, y: from.y, z: from.z }; t0 = now;
+    turn = null;
+    if (!reversing) return;
+    const to = toBeach ? landingCam() : clubCam();
+    const distance = Math.hypot(to.x - from.x, to.y - from.y, 500 * (to.z - from.z));
+    const duration = Math.max(1, SCROLL_MS * Math.sqrt(Math.min(1, distance / (landingCam().y - 540))));
+    turn = { to, duration, sun: B.sun, vx: from.x - before.x, vy: from.y - before.y, vz: from.z - before.z };
+  }
+  function turnCam(now) {
+    const elapsed = Math.max(0, now - t0), u = clamp(elapsed / turn.duration, 0, 1);
+    // Carry the incoming velocity through the command. Brake its contribution over
+    // the first 0.6 s while the direct move eases toward the new destination.
+    const e = smoother(u), a = camFrom, b = turn.to;
+    const brakeMs = Math.min(600, turn.duration);
+    const blend = brakeMs / 3 * (1 - (1 - clamp(elapsed / brakeMs, 0, 1)) ** 3) * (1 - e);
+    return { x: lerp(a.x, b.x, e) + turn.vx * blend, y: lerp(a.y, b.y, e) + turn.vy * blend,
+      z: lerp(a.z, b.z, e) + turn.vz * blend };
+  }
   function go(mode) {
     if (!B.ready) { pending = mode; note(`${mode}: waiting for the pack`); return; }
-    const cam = C.cam;
+    if (mode === 'beach' && (B.mode === 'ending' || B.mode === 'ended')) {
+      gen++; pending = null; stopEnding(); B.mode = 'beach'; note('at the beach'); return;
+    }
     if (mode === 'beach' && (B.mode === 'club' || B.mode === 'toClub')) {
       gen++;
       C.events.interrupt('beach'); C.director.spot = null; C.endFollow();
-      camFrom = { x: cam.x, y: cam.y, z: cam.z }; t0 = performance.now();
+      beginTrip(true);
       B.mode = 'toBeach'; B.active = true; show(true); if (!lifeguard) makeLifeguard();
       prepEnding();   // (the ending's players load while the camera travels)
       for (const w of C.walkers.values()) { w.upAt = 0; if (w.beach?.back) { w.beach = null; w.departAt = 0; } }   // on the way up: turn round now
@@ -727,7 +886,7 @@
     } else if (mode === 'club' && ['beach', 'toBeach', 'ending', 'ended'].includes(B.mode)) {
       gen++; pending = null;
       stopEnding();
-      camFrom = { x: cam.x, y: cam.y, z: cam.z }; t0 = performance.now();
+      beginTrip(false);
       B.mode = 'toClub';
       // they set off up over ~6 s, not all in one frame (8 Dec 2026: that frame took ~0.1 s); the walkers off the end
       // of the beach go at once
@@ -751,7 +910,7 @@
   // the panel's camera and show commands mean nothing at the beach: swallowed there (not saved for later)
   const CLUB_ONLY = ['next', 'random', 'wide', 'follow', 'peek', 'runEvent'];
   B.onCmd = (m) => {
-    if (m.cmd === 'beach' || m.cmd === 'club' || m.cmd === 'ending') { go(m.cmd); remember(m.cmd === 'beach' ? 'beach' : 'club'); return true; }
+    if (m.cmd === 'beach' || m.cmd === 'club' || m.cmd === 'ending') { if (m.cmd !== 'ending') pending = null; go(m.cmd); remember(m.cmd === 'club' ? 'club' : 'beach'); return true; }   // (the ending is at the beach too: a reload during it stays there)
     if (B.active && CLUB_ONLY.includes(m.cmd)) { note(`${m.cmd}: ignored at the beach`); return true; }
     return false;
   };
@@ -775,6 +934,7 @@
   B.camAt = (now) => {
     if (B.mode === 'club' || !landing) return null;
     const L = landingCam();
+    if (turn && (B.mode === 'toClub' || B.mode === 'toBeach')) return turnCam(now);
     if (B.mode === 'toBeach') { const c = downCam(now, L); return { x: c.x, y: c.y, z: c.z }; }
     if (B.mode === 'toClub') {
       const e = smoother(clamp((now - t0) / SCROLL_MS, 0, 1)), to = { x: 960, y: 540, z: C.WIDE_Z };
@@ -784,10 +944,19 @@
   };
   B.step = (t, dt) => {
     if (!C) return;
-    if (B.mode === 'club') { B.crossing = null; settleReturns(t); return; }
-    const f = clamp((t - t0 - (B.mode === 'toBeach' ? CAM_HOLD_MS : 0)) / SCROLL_MS, 0, 1);   // (down: time since the camera set off)
-    if (B.mode === 'toBeach') { B.sun = Math.max(B.sun, band(0.12, 0.5, f));   /* done before the sunset-only beach is in view */ if (landing && downCam(t, landingCam()).done) { B.mode = 'beach'; note('at the beach'); if (pending === 'ending') { pending = null; playEnding(); } } }
-    else if (B.mode === 'toClub') { B.sun = Math.min(B.sun, 1 - band(0.3, 0.92, f)); if (f >= 1) { B.mode = 'club'; B.active = false; B.sun = 0; show(false); dropLifeguard(); B.clubHidden = false; note('in the club'); } }
+    if (B.mode === 'club') { settleReturns(t); if (P) stepCrossing(); return; }
+    const rest = B.mode === 'toBeach' && !turn ? CAM_HOLD_MS : 0;
+    const f = clamp((t - t0 - rest) / (turn?.duration ?? SCROLL_MS), 0, 1);
+    if (B.mode === 'toBeach') {
+      B.sun = turn ? lerp(turn.sun, 1, smoother(f)) : Math.max(B.sun, band(0.12, 0.5, f));
+      if (turn ? f >= 1 : landing && downCam(t, landingCam()).done) {
+        turn = null; B.mode = 'beach'; note('at the beach');
+        if (pending === 'ending') { pending = null; playEnding(); }
+      }
+    } else if (B.mode === 'toClub') {
+      B.sun = turn ? lerp(turn.sun, 0, smoother(f)) : Math.min(B.sun, 1 - band(0.3, 0.92, f));
+      if (f >= 1) { turn = null; B.mode = 'club'; B.active = false; B.sun = 0; show(false); dropLifeguard(); B.clubHidden = false; note('in the club'); }
+    }
     else B.sun = 1;
     if (clubSun) clubSun.style.opacity = B.sun.toFixed(3);
     const cam = C.cam, half = 540 / cam.z;
@@ -795,7 +964,7 @@
     stepWalkers(t);
     stepCrossing();
     stepLifeguard(t);
-    stepBall(t);
+    stepBall(t); stepFrisbee(t);
     if (B.mode !== 'club') draw(t);
     if (B.mode === 'ending' || B.mode === 'ended') { stepOverlay(); stepCouple(t); stepTitle(); }
   };
@@ -827,28 +996,52 @@
   const prepEnding = () => (prepP ||= (async () => {
       video = mkVideo(ENDING + 'ending.mp4', 50);
       overlay = document.createElement('div');
+      removedActors.observe(overlay, { childList: true });
       overlay.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:60;display:none;pointer-events:none;overflow:hidden';
       document.getElementById('stage').append(overlay);
-      video.addEventListener('ended', () => {
-        B.mode = 'ended';
-        if (!loopVideo) { note('ending: holding the last frame'); return; }
-        // the banner shot keeps moving: the loop (preloaded underneath) takes over without a dark frame
-        loopVideo.currentTime = 0; loopVideo.style.display = 'block';
-        loopVideo.play().then(() => { video.style.display = 'none'; note('ending: looping the banner shot'); }).catch((e) => note(`loop: ${e.message || e}`));
-      });
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
   })());
   async function playEnding() {
-    const my = gen;   // (Terra QA finding 3, 8 Dec 2026: taken before the first download, so a 'club' during it wins)
-    await prepEnding();
-    anchors = await loadAnchors();
-    if (gen !== my) return;
+    if (B.mode === 'ended') stopEnding();
+    const my = ++gen;
+    const active = (mode = 'ending') => gen === my && B.mode === mode;
     B.mode = 'ending'; hideTitle();
+    await prepEnding();
+    if (!active()) return;
+    const data = await loadAnchors();
+    if (!active()) return;
+    anchors = data;
+    const failed = (error) => {
+      if (!active()) return;
+      note(`ending: ${error?.message || 'playback failed'}`);
+      stopEnding(); B.mode = 'beach';
+    };
+    video.onerror = () => { if (video.error) failed(video.error); };
     video.pause();
     try { video.currentTime = 0; } catch { /* not loaded yet */ }
     if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
-    if (video.readyState < 2) await new Promise((r) => { video.addEventListener('loadeddata', r, { once: true }); setTimeout(r, 4000); });
-    if (B.mode !== 'ending' || gen !== my) return;
+    if (video.readyState < 2) await new Promise((resolve) => {
+      const ready = () => { clearTimeout(timeout); video.removeEventListener('loadeddata', ready); resolve(); };
+      const timeout = setTimeout(ready, 4000);
+      video.addEventListener('loadeddata', ready);
+    });
+    if (!active()) return;
+    video.onended = async () => {
+      if (!active() || !video.ended) return;
+      B.mode = 'ended';
+      if (!loopVideo) { note('ending: holding the last frame'); return; }
+      const loopFailed = (error) => {
+        if (!active('ended') || loopVideo.style.display === 'none') return;
+        loopVideo.style.display = 'none'; video.style.display = 'block';
+        note(`loop: ${error?.message || 'playback failed'}`);
+      };
+      loopVideo.onerror = () => { if (loopVideo.error) loopFailed(loopVideo.error); };
+      loopVideo.currentTime = 0; loopVideo.style.display = 'block';
+      try {
+        await loopVideo.play();
+        if (active('ended') && !loopVideo.error) { video.style.display = 'none'; note('ending: looping the banner shot'); }
+      } catch (e) { loopFailed(e); }
+    };
     live = !!(anchors?.grid && anchors.frames?.[0]?.g);
     buildClones();
     // the copies take over at once (live figures hidden), the picture under them fades from the live beach to the video
@@ -862,25 +1055,38 @@
     await new Promise((r) => setTimeout(r, FADE_MS + 100));
     if (B.mode !== 'ending' || gen !== my) return;   // "club" came in during the fade
     document.getElementById('bubbles').style.visibility = 'hidden';
-    try { await video.play(); note(`ending: playing${anchors ? (live ? ' with the live chatters' : ' with chatters') : ''}`); }
-    catch (e) { note(`ending: ${e.message || e}`); stopEnding(); B.mode = 'beach'; }
+    try { await video.play(); if (active()) note(`ending: playing${anchors ? (live ? ' with the live chatters' : ' with chatters') : ''}`); }
+    catch (e) { failed(e); }
+  }
+  function restoreActorLayer(w) {
+    if (!overlay || w.el.parentNode !== overlay) return;
+    C.people.append(w.el); w.el.style.display = ''; w.el.style.opacity = ''; w.elT = '';
   }
   function stopEnding() {
     if (!video) return;
     hideTitle();
-    video.pause(); video.style.display = 'none'; overlay.style.display = 'none';
-    if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
+    video.onended = video.onerror = null; video.pause(); video.style.display = 'none'; overlay.style.display = 'none';
+    if (loopVideo) { loopVideo.onerror = null; loopVideo.pause(); loopVideo.style.display = 'none'; }
     if (live) {   // the live figures go back to the beach
       for (const w of C.walkers.values()) {
-        if (w.el.parentNode === overlay) { C.people.append(w.el); w.el.style.display = ''; w.el.style.opacity = ''; w.elT = ''; }
-        if (w.couple) { w.couple = null; w.headOn = null; w.pose = null; C.unwear?.(w); if (w.beach && !w.beach.back && !w.beach.gone) setOff(w, pickSpot(w), 1); }
+        restoreActorLayer(w);
+        if (w.couple) {
+          const saved = w.couple.saved;
+          if (w.costume !== saved.costume || w.emote !== saved.emote) C.unwear?.(w);
+          w.costume = saved.costume; w.pose = saved.pose; w.zy = saved.zy;
+          w.el.style.zIndex = saved.zIndex; w.zI = undefined;
+          setWade(w, saved.wade);
+          w.couple = null; w.headOn = null;
+        }
       }
       if (lifeguard?.holder) {
         const a = P.s.lifeguard;
         lifeguard.el.style.left = `${a[0]}px`; lifeguard.el.style.top = `${a[1]}px`;
         C.people.append(lifeguard.el); lifeguard.holder.remove(); lifeguard.holder = null;
       }
-      if (ball) { C.people.append(ball.el); if (ball.sh) C.people.append(ball.sh); }
+      if (ball) for (const el of [ball.el, ball.sh]) if (el) {
+        el.style.display = ''; el.style.opacity = ''; C.people.append(el);
+      }
     }
     live = false; couple = null; frontImg = null;
     overlay.replaceChildren(); clones.clear();
@@ -1028,8 +1234,9 @@
       const midX = stops.reduce((a, s) => a + s.p[0], 0) / stops.length, sMid = stops.reduce((a, s) => a + (s.p[2] || 1), 0) / stops.length;
       const LOOK = ['ComfYEE', 'pepoComfy'];
       pick.forEach((w, i) => {
+        actorElements.set(w.el, w);
         const stop = stops[i].p, dx = (stop[0] - midX) / sMid;
-        if (w.beach?.spot) release(w.beach.spot.key);
+        const saved = { pose: w.pose, zy: w.zy, wade: w.wade || 0, zIndex: w.el.style.zIndex, costume: w.costume, emote: w.emote };
         unwade(w); w.zy = undefined;
         C.wear?.(w, LOOK[i % 2]);
         const s0 = D.enter[0][2] || 1;
@@ -1038,7 +1245,7 @@
         for (let k = 1; k < pts.length; k++) { len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); cum.push(len); }
         const meanS = pts.reduce((a, p) => a + (p[2] || 1), 0) / pts.length;
         const dur = (D.walk_s ? D.walk_s * 1000 : (len / (70 * meanS * C.cam.z)) * 1000) + i * 350;
-        w.couple = { i, pts, cum, len, t0: t + i * 350, dur, s0 };
+        w.couple = { saved, i, pts, cum, len, t0: t + i * 350, dur, s0 };
         // (owner, 9 Dec 2026) what they say in chat shows as a normal bubble over their head (index.html headOf)
         // (the emote's own drawn box, in stage px: the page can be scaled to fit its window)
         w.headOn = () => {
@@ -1054,7 +1261,7 @@
       if (D.front !== false && !frontImg) {
         frontImg = new Image(); frontImg.src = ENDING + 'couple-front.png';
         frontImg.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:950000;pointer-events:none';
-        frontImg.onerror = () => frontImg?.remove();
+        frontImg.onerror = (e) => e.currentTarget.remove();
         overlay.append(frontImg);
       }
     }

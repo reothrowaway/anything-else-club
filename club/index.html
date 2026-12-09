@@ -1966,8 +1966,9 @@
   }
   function runCmd(m) {   // what the page did, in a few words
     {
-      const B = window.Beach, nb = B?.log?.length;
-      if (B?.onCmd?.(m)) return `${m.cmd}: ${B.log.length !== nb ? B.log[B.log.length - 1].slice(9) : B.mode}`;
+      // (the beach's note counter, not its log's length: the log stops growing at 30 lines; Sol QA1 24)
+      const B = window.Beach, nb = B?.logCount ?? B?.log?.length;
+      if (B?.onCmd?.(m)) { const said = (B.logCount ?? B.log.length) !== nb ? B.log[B.log.length - 1].slice(9) : B.mode; return said.startsWith(`${m.cmd}:`) ? said : `${m.cmd}: ${said}`; }
       const t = performance.now();
       if (m.cmd === 'shower') { weather.until = t + rnd(60, 90) * 1000; weather.next = weather.until + rnd(8, 20) * 60_000; }
       else if (m.cmd === 'dry') { weather.until = 0; weather.next = t + rnd(8, 20) * 60_000; }
