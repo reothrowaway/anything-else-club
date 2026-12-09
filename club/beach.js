@@ -842,7 +842,7 @@
     if (live) {   // the live figures go back to the beach
       for (const w of C.walkers.values()) {
         if (w.el.parentNode === overlay) { C.people.append(w.el); w.el.style.display = ''; w.el.style.opacity = ''; w.elT = ''; }
-        if (w.couple) { w.couple = null; w.pose = null; C.unwear?.(w); if (w.beach && !w.beach.back && !w.beach.gone) setOff(w, pickSpot(w), 1); }
+        if (w.couple) { w.couple = null; w.headOn = null; w.pose = null; C.unwear?.(w); if (w.beach && !w.beach.back && !w.beach.gone) setOff(w, pickSpot(w), 1); }
       }
       if (lifeguard?.holder) {
         const a = P.s.lifeguard;
@@ -1008,6 +1008,13 @@
         const meanS = pts.reduce((a, p) => a + (p[2] || 1), 0) / pts.length;
         const dur = (D.walk_s ? D.walk_s * 1000 : (len / (70 * meanS * C.cam.z)) * 1000) + i * 350;
         w.couple = { i, pts, cum, len, t0: t + i * 350, dur, s0 };
+        // (owner, 9 Dec 2026) what they say in chat shows as a normal bubble over their head (index.html headOf)
+        // (the emote's own drawn box, in stage px: the page can be scaled to fit its window)
+        w.headOn = () => {
+          if (!w.couple?.at || w.el.style.display === 'none' || !w.em) return [-999, -999];
+          const st = document.getElementById('stage').getBoundingClientRect(), r = w.em.getBoundingClientRect(), z = st.width / 1920 || 1;
+          return [(r.left + r.width / 2 - st.left) / z, (r.top - st.top) / z - 10];
+        };
         if (w.el.parentNode !== overlay) overlay.append(w.el);
         w.el.style.zIndex = '900000';
         w.pose = (tt) => ({ bob: Math.abs(Math.sin(tt / 160 + i)) * 3, tilt: 0 });   // walking

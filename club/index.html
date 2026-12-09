@@ -1055,15 +1055,19 @@
     }
     while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]);
   }
+  // (owner, 9 Dec 2026) the ending's last two chatters talk as normal: over the ending video the bubble layer stays
+  // hidden, but beach.js gives each of the couple its own screen head (w.headOn), and their bubbles show there
+  const headOf = (w) => (w.headOn ? w.headOn() : toScreen(w.x, w.y - w.emH * scaleAt(w) - 10));
+  const bubVis = (e, off) => { const v = off ? 'hidden' : e.w.headOn ? 'visible' : ''; if (e.vis !== v) { e.vis = v; e.el.style.visibility = v; } };
   function placeBubble(e) {
     const { w, el } = e;
-    const [hx, head] = toScreen(w.x, w.y - w.emH * scaleAt(w) - 10);
+    const [hx, head] = headOf(w);
     // (M13, 6 Dec 2026: reading the size every frame forced a style + layout pass per bubble under OBS load; a bubble's
     // size never changes, so it is measured once, and styles are written only when they change)
     if (e.bw === undefined) { e.bw = el.offsetWidth; e.bh = el.offsetHeight; }
     const bw = e.bw, bh = e.bh;
     const off = hx < -40 || hx > 1960 || head < -20 || head > 1120;   // the speaker is out of the shot: no bubble
-    if (e.off !== off) { e.off = off; el.style.visibility = off ? 'hidden' : ''; }
+    bubVis(e, off);
     if (off) return;
     const x = clamp(hx - bw / 2, 6, 1920 - bw - 6);
     const y = clamp(head - bh - 8, 6, 1080 - bh - 6);
@@ -1090,10 +1094,10 @@
     const hitAt = (x, by, e) => placed.find((p) => x < p.r + 6 && x + e.bw > p.l - 6 && by > p.t - 4 && by - e.bh < p.b + 4);
     for (const e of bubbles) {
       const { w, el } = e;
-      const [hx, head] = toScreen(w.x, w.y - w.emH * scaleAt(w) - 10);
+      const [hx, head] = headOf(w);
       if (e.bw === undefined) { e.bw = el.offsetWidth; e.bh = el.offsetHeight; }
       const off = hx < -40 || hx > 1960 || head < -20 || head > 1120;
-      if (e.off !== off) { e.off = off; el.style.visibility = off ? 'hidden' : ''; if (off && e.teth) { e.teth.remove(); e.teth = null; } }
+      bubVis(e, off); if (off && e.teth) { e.teth.remove(); e.teth = null; }
       if (off) continue;
       const fitX = (x) => clamp(x, 6, 1920 - e.bw - 6);
       const low = clamp(head - 8, 6 + e.bh, 1074);   // bottom edge right over the head
