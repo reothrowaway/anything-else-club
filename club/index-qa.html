@@ -3066,7 +3066,7 @@
     await pollPolls(); setInterval(() => { pollPolls(); if (livePoll()) drawScreen(true); }, 3000);
     drawScreen(); setInterval(() => drawScreen(), 8000);
     label.textContent = `Anything Else? club · ${clubName || 'prototype'}  `;
-    const sm = document.createElement('small'); sm.textContent = `live DGG + Kick chat · ${art ? 'Blender pack M15 (look-01)' : 'scene ' + s.from.split('/').pop()}`; label.append(sm);
+    const sm = document.createElement('small'); sm.textContent = `live DGG + Kick chat · ${art ? 'art ' + PACK.split('/').filter(Boolean).pop() : 'scene ' + s.from.split('/').pop()}`; label.append(sm);
     findBoxyEmotes();
     // a new deploy reloads open pages by itself (checked every 30 s)
     let ver = null;
