@@ -36,7 +36,8 @@ PID=$(powershell -NoProfile -Command "(Get-NetTCPConnection -State Listen -Local
 say "test server on $PORT (pid $PID)"
 BASE=http://127.0.0.1:$PORT node tools/club-perf.mjs "$OUT/perf-30" 60 /club/index.html everyone=1 >> "$LOG" 2>&1
 BASE=http://127.0.0.1:$PORT node tools/club-perf.mjs "$OUT/perf-uncapped" uncapped /club/index.html everyone=1\&fps=0 >> "$LOG" 2>&1
-BASE=http://127.0.0.1:$PORT PAGE=/club/index.html QUERY="everyone=1&hint=0&state=0" STEPS='[[0,null,5],[0,"beach",40],[0,"ending",50],[0,"club",30]]' \
+# MSYS_NO_PATHCONV: Git Bash would turn PAGE=/club/... into a Git install path (show-time check, 9 Dec 2026)
+MSYS_NO_PATHCONV=1 BASE=http://127.0.0.1:$PORT PAGE=/club/index.html QUERY="everyone=1&hint=0&state=0" STEPS='[[0,null,5],[0,"beach",40],[0,"ending",50],[0,"club",30]]' \
   node tools/beach-record.mjs "$OUT/rec" 90 >> "$LOG" 2>&1
 FF=logs/m07/tools/ffmpeg.exe
 [ -x "$FF" ] && "$FF" -y -loglevel error -f concat -safe 0 -i "$OUT/rec/frames.txt" -vf fps=30 -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart "$OUT/video.mp4" && rm -f "$OUT"/rec/f*.jpg
