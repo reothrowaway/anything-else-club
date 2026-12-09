@@ -97,7 +97,7 @@
     stage.append(el);
     return { el, segs, sh, pct: el.querySelector('.pct'), step: el.querySelector('.step') };
   }
-  let ui = null, target = 0, shown = 0, finished = false;
+  let ui = null, target = 0, shown = 0, finished = false, stuck = false, obs = null;
   function render() {
     if (!ui) return;
     shown += (target - shown) * 0.18;
@@ -106,14 +106,14 @@
     ui.pct.textContent = `${p}%`;
     const lit = Math.round((p / 100) * SEGS);
     ui.segs.forEach((s, i) => s.classList.toggle('on', i < lit));
-    const txt = finished ? 'Ready' : demo !== null ? 'Lights 87/215 · neon parapet 3' : current;
+    const txt = finished ? 'Ready' : stuck ? `Not ready after 2 min (at: ${current || 'starting'}): reload the page` : demo !== null ? 'Lights 87/215 · neon parapet 3' : current;
     if (txt !== ui.step.textContent) { ui.step.textContent = txt; const L = (window.__loadingLog ||= []); if (L.length < 300) L.push(`${p}% ${txt}`); }
     ui.sh.style.left = `${11 + (p / 100) * SEGS * 28}px`;
     if (!finished || shown < 100) requestAnimationFrame(render);
   }
   function finish() {
     if (finished || demo !== null) return;
-    finished = true; target = 100;
+    finished = true; target = 100; obs?.disconnect();
     setTimeout(() => { ui?.el.classList.add('done'); setTimeout(() => ui?.el.remove(), 800); }, 450);
   }
   function start() {
@@ -127,14 +127,16 @@
       if (m) target = Math.max(target, Math.min(99, Number(m[1])));
       else if (t && !/loading/i.test(t)) finish();   // the page's footer label: loaded
     };
-    if (label) new MutationObserver(read).observe(label, { childList: true, characterData: true, subtree: true });
+    if (label) { obs = new MutationObserver(read); obs.observe(label, { childList: true, characterData: true, subtree: true }); }
     read();
     // no label (?label=0) or a slow start: creep forward, and finish when the page says it is ready
     const poll = setInterval(() => {
       if (window.READY) { clearInterval(poll); finish(); return; }
       if (!label) target = Math.min(95, target + 1.5);
     }, 250);
-    setTimeout(() => { clearInterval(poll); finish(); }, 120_000);   // never stuck on screen
+    // not ready after 2 min: the card says so and stays (Sol QA1 28, 9 Dec 2026: it said "Ready" over a half-started
+    // page); it still finishes if the page gets there later
+    setTimeout(() => { if (!finished) stuck = true; }, 120_000);
     requestAnimationFrame(render);
   }
   if (document.getElementById('stage')) start(); else addEventListener('DOMContentLoaded', start);

@@ -527,6 +527,11 @@
     return p;
   }
   function go(w, p) {
+    // a new goal ends a seat: someone seated stands up (the seat is free again), and a seat reserved on the way is given
+    // back unless the goal is that seat (Sol QA1 7, 9 Dec 2026: the door queue and show casting sent walkers elsewhere
+    // with a seat still reserved, and arriving at the rope sat them on that stool for 25-70 s)
+    if (w.seat) { const s0 = w.seat; if (s0.taken === w) s0.taken = null; w.x = s0.x; w.y = s0.y; w.seat = null; w.zy = undefined; }
+    if (w.goSeat && !(w.goSeat.x === p[0] && w.goSeat.y === p[1])) { if (w.goSeat.taken === w) w.goSeat.taken = null; w.goSeat = null; }
     if (!w.script && !w.leaving && !(w.goSeat && w.goSeat.x === p[0] && w.goSeat.y === p[1])) { p = nearestClear(p); if (!w.goSeat && !w.partyDance && !isDancer(w)) p = roomFrom(w, p); }
     if (limboOn && w !== limboWho) p = offPole(p, [w.x, w.y]);
     [w.tx, w.ty] = p;
@@ -561,12 +566,13 @@
       for (let i = 0; i < 10; i++) { const p = dancePoint(); if (p && reachable(w, p)) return p; }
       return dancePoint() || [w.x, w.y];
     }
-    if (!w.jan && Math.random() < SEAT_P) {   // a free stool, booth seat or rail spot (one chatter each)
+    if (!w.jan && !w.script && Math.random() < SEAT_P) {   // a free stool, booth seat or rail spot (one chatter each)
       // the bar: one chatter, an empty stool, a chatter ... (owner, 7 Dec 2026: "too crowded"), so a stool next to a
       // taken one stays free
       const stoolN = (x) => Number(/^Bar stool (\d+)$/.exec(x.name)?.[1] || 0);
       const takenStools = new Set((scene.spots || []).filter((x) => x.taken && stoolN(x)).map(stoolN));
-      const free = (scene.spots || []).filter((s) => s.kind === 'seat' && s.anchor && !s.taken
+      // (rail spots: Ocean Drive's rail, leaning; Sol QA1 29, 9 Dec 2026: they were never handed out)
+      const free = (scene.spots || []).filter((s) => (s.kind === 'seat' || s.kind === 'lean') && s.anchor && !s.taken
         && !(stoolN(s) && (takenStools.has(stoolN(s) - 1) || takenStools.has(stoolN(s) + 1))));
       for (let i = 0; i < 4 && free.length; i++) {
         const sp = free.splice(Math.floor(Math.random() * free.length), 1)[0];
@@ -753,7 +759,7 @@
     // and their order changes only once, when one really walks past the other. Walk-behind pieces, vehicles and drinks
     // use the same 1/8 px layers (Z8).
     const en = w.emote?.name || '';
-    if (w.prioFor !== en) { w.prioFor = en; if (!EMOTE_RANK.has(en)) EMOTE_RANK.set(en, EMOTE_RANK.size); w.seq ??= walkerSeq++; w.prio = 23 - ((EMOTE_RANK.get(en) * 5 + (w.seq % 5)) % 24); }
+    if (w.prioFor !== en) { w.prioFor = en; if (!EMOTE_RANK.has(en)) { if (EMOTE_RANK.size > 3000) EMOTE_RANK.clear(); EMOTE_RANK.set(en, EMOTE_RANK.size); } w.seq ??= walkerSeq++; w.prio = 23 - ((EMOTE_RANK.get(en) * 5 + (w.seq % 5)) % 24); }
     const zi = Math.round(depthY(w) * Z8) + w.prio;
     if (zi !== w.zI || !FIX.quiet) { w.zI = zi; w.el.style.zIndex = String(zi); }
     if (!w.placed) { w.placed = true; w.el.style.visibility = ''; }
@@ -877,15 +883,19 @@
   }
   function retire() {
     if (walkers.size <= MAX) return;
-    // the longest quiet leaves the way people came: out a door or along the sidewalk (gone at once if over by 10)
+    // the longest quiet leave the way people came: out a door or along the sidewalk (gone at once while over by 10). As
+    // many as it takes (Sol QA1 9, 9 Dec 2026: one per arrival, so a lower cap from the panel never shrank the crowd);
+    // also run every 5 s, for those a show held back
     const quiet = [...walkers.values()].filter((w) => !w.jan && !w.leaving && !w.script).sort((a, b) => a.last - b.last);
-    const going = [...walkers.values()].filter((w) => w.leaving && !w.jan).length;
-    const oldest = quiet[0];
-    if (!oldest || walkers.size - going <= MAX) return;
-    if (walkers.size - MAX > 10) { freeSeat(oldest); if (oldest.group) leaveGroup(oldest); oldest.el.remove(); walkers.delete(oldest.key); return; }
-    freeSeat(oldest); if (oldest.group) leaveGroup(oldest);
-    oldest.leaving = true; oldest.pause = 0; go(oldest, entryPoint());
+    let going = [...walkers.values()].filter((w) => w.leaving && !w.jan).length;
+    for (const oldest of quiet) {
+      if (walkers.size - going <= MAX) return;
+      freeSeat(oldest); if (oldest.group) leaveGroup(oldest);
+      if (walkers.size - MAX > 10) { oldest.el.remove(); walkers.delete(oldest.key); continue; }
+      oldest.leaving = true; oldest.pause = 0; go(oldest, entryPoint()); going++;
+    }
   }
+  setInterval(() => { if (scene && !window.Beach?.active) retire(); }, 5000);
 
   // ---------- jannies (owner, 6 Dec 2026: as in the DinkDonk lobby, "remember always") ----------
   // Mods never walk in as ordinary chatters: a mod's message (DGG `moderator`, Kick `moderator` badge) brings in a
@@ -923,14 +933,14 @@
   function addJanny(src, nick, color, auto) {
     const key = `${src}:${nick.toLowerCase()}`;
     const old = walkers.get(key);
-    if (old) { old.el.remove(); walkers.delete(key); }
+    if (old) { freeSeat(old); if (old.group) leaveGroup(old); old.el.remove(); walkers.delete(key); }   // (its seat is free again)
     const w = makeWalker(key, src, nick, color);
     w.el.classList.add('jan');
     w.jan = true; w.auto = auto; w.lastMsg = Date.now();
     w.until = auto ? Date.now() + rnd(15, 25) * 60_000 : 0;
     w.emote = { t: 'jan', name: 'cpMOP' };
     let im;
-    if (SB.emotes.names.has(JAN_EMOTE)) {
+    if (SB.emotes.css && SB.emotes.names.has(JAN_EMOTE)) {   // (DGG's emote pictures loaded; else the penguin picture, not a text pill: Sol QA1 20)
       im = SB.emoteEl(JAN_EMOTE, JAN_H);
       im.style.left = `${-Number(im.dataset.w) / 2}px`;
     } else {
@@ -1500,7 +1510,7 @@
           return 'play';
         }
         if (!s.result) {
-          s.cloud.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
+          s.cloud?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });   // (no cloud: the page paused through it; Sol QA1 10)
           a.el.style.visibility = b.el.style.visibility = '';
           const yeeWins = Math.random() < 0.5, win = yeeWins ? a : b; s.lose = yeeWins ? b : a;
           s.result = evEl(`fightwin ${yeeWins ? 'yee' : 'pepe'}`, yeeWins ? 'YEE WINS!' : 'PEPE WINS!', near[0], near[1] - personH(near[1]) * 2.1, 99999);
@@ -1667,7 +1677,9 @@
         if (!manual) return null;
         // nobody to play it: a performer walks in, the club's sheep in pixels (panel test: "Dear Leader" too)
         const title = who?.performerTitle || 'DEAR VICE LEADER', name = title === 'DEAR LEADER' ? 'Dear Leader' : 'Dear Vice Leader';
-        const w = makeWalker(`p:${name.toLowerCase()}`, 'd', name, '#ffd27a');
+        // (each performer its own key: a second arrival overwrote the first one's key while it was walking out, and it froze
+        // outside the walker list, Sol QA1 8, 9 Dec 2026)
+        const w = makeWalker(`p:${name.toLowerCase()}:${(SHOWS.vice.n = (SHOWS.vice.n || 0) + 1)}`, 'd', name, '#ffd27a');
         const dr = (scene.doors || [])[1]; if (dr) { [w.x, w.y] = dr.cross; w.hold = 0.45; }
         walkers.set(w.key, w); w.last = Date.now() - 600_000; w.performer = true;
         setEmote(w, { t: 'img', name: 'sheep', src: sheepSprite() });
@@ -1755,7 +1767,8 @@
     const r = events.running;
     if (r) {
       let st;
-      try { st = r.show.step(r.s, t); } catch (e) { console.warn('event', e); st = 'end'; }
+      // (a show that throws ends as "failed", not "finished"; Sol QA1 10, 9 Dec 2026)
+      try { st = r.show.step(r.s, t); } catch (e) { console.warn('event', e); report('event:' + r.kind, e); endShow(`failed (${String(e.message || e).slice(0, 80)})`); return; }
       if (st === 'end') endShow('finished');
       return;
     }
@@ -1789,6 +1802,7 @@
       if (m.size >= 4 && now - (cheered.get(n) || 0) > 30_000) { cheered.set(n, now); cheer(n); }
     }
     if (emoteHits.size > 400) for (const [n, m] of emoteHits) if (![...m.values()].some((at) => now - at < 10_000)) emoteHits.delete(n);
+    if (cheered.size > 200) for (const [n, at] of cheered) if (now - at > 30_000) cheered.delete(n);   // (Sol QA1 27: bounded)
   }
   let floorFlash = 0;
   function cheer(name) {
@@ -1836,6 +1850,7 @@
   SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote); } });
 
   // ---------- chat (both crowds) ----------
+  const EVERYONE = q.get('everyone') === '1';
   function onChat(src, nick, color, text, tokens, panelAdd = false) {
     if (!scene || !nick) return;
     counts[src]++;
@@ -1846,7 +1861,8 @@
     if (w?.jan) { w.el.remove(); walkers.delete(key); w = null; }
     if (w?.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }   // was on the way out: stays
     // who walks in (DinkDonk's "Who walks in"): everyone, or only chatters who tag a name (those already in still talk)
-    if (!w && !panelAdd && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
+    // (?everyone=1 on the page's address wins over the panel's tag setting: everyone walks in; Sol QA1 12, 9 Dec 2026)
+    if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
     if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); }
     vipArrival(w, nick);
     w.last = Date.now();
@@ -1859,13 +1875,16 @@
     if (!w.group && !w.script && !w.seat && !w.goSeat && !w.leaving && w.pause <= 0 && Math.random() < 0.5) hangOut(w);
   }
   if (q.get('dgg') !== '0') SB.on('msg', (m) => (isDggMod(m) ? onModMessage : onChat)('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens));
-  function kickListen() {
+  // the page's link to the server: panel settings and commands always, Kick chat unless ?kick=0 (Sol QA1 2, 9 Dec 2026:
+  // ?kick=0 used to cut the panel off too)
+  function kickListen(chat = true) {
     const es = new EventSource('/kick/events');
     es.onopen = () => { onCtl.fresh = true; };
     es.onerror = () => { if (es.readyState !== EventSource.CLOSED) ack('live link to the panel dropped, reconnecting', true); };
     es.addEventListener('ctl', (ev) => { try { onCtl(JSON.parse(ev.data)); } catch (e) { console.warn('ctl', e); } });
-    es.addEventListener('support', (ev) => { try { const d = JSON.parse(ev.data); celebrate(d.kind, d.nick, d.n || 1, 'k'); } catch (e) { console.warn('support', e); } });
+    es.addEventListener('support', (ev) => { if (!chat) return; try { const d = JSON.parse(ev.data); celebrate(d.kind, d.nick, d.n || 1, 'k'); } catch (e) { console.warn('support', e); } });
     es.onmessage = (ev) => {
+      if (!chat) return;
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       const color = /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : SB.nickColor(m.nick);
       const mod = Array.isArray(m.badges) && m.badges.includes('moderator');
@@ -1886,9 +1905,13 @@
     fetch('/ctl/ack', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: PAGE_ID, path: location.pathname, text, bad: !!bad }), keepalive: true }).catch(() => {});
   }
   const HIDDEN_NOTE = ' (but this page is in the background: minimized, covered or another tab in front, so nothing moves until it is in front)';
-  function applySettings(v, serverTime) {
+  // each settings change on the server has a revision; an older copy (the push and the page's poll can cross) is ignored
+  // (Sol QA1 15, 9 Dec 2026)
+  let settingsRev = 0;
+  function applySettings(v, serverTime, rev) {
     if (Number.isFinite(serverTime)) clockSkew = serverTime - Date.now();
     if (!v) return;
+    if (Number.isFinite(rev)) { if (rev < settingsRev) return; settingsRev = rev; }
     Object.assign(ctl, v);
     if (!q.has('jan') && Number.isInteger(v.jannies)) JAN_MIN = clamp(v.jannies, 0, 6);
     if (!q.has('director')) { if (typeof v.director === 'boolean') { const was = director.on; director.on = v.director; if (director.on && !was) director.next = Math.min(director.next, performance.now() + 20_000); }
@@ -1901,7 +1924,7 @@
     if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]); }
     if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 1.6);
     if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
-    if (!q.has('max') && Number.isInteger(v.maxChatters)) MAX = clamp(v.maxChatters, 20, 250);
+    if (!q.has('max') && Number.isInteger(v.maxChatters)) { const was = MAX; MAX = clamp(v.maxChatters, 20, 250); if (MAX < was && scene) retire(); }
     if (!q.has('fps') && [0, 30, 60].includes(v.fps)) FPS = v.fps;
     if (!q.has('names')) { if (NAME_MODES.includes(v.names)) NAMES = v.names; else if (typeof v.showNames === 'boolean') NAMES = v.showNames ? 'always' : 'auto'; }
     if (!q.has('size') && Number.isInteger(v.emoteSize)) SIZE = clamp(v.emoteSize, 50, 200) / 100;
@@ -1911,16 +1934,35 @@
   }
   function onCtl(m) {
     if (m.type === 'settings') {
-      const was = `${ctl.screen1}|${ctl.screen2}|${JSON.stringify(ctl.texts)}`; applySettings(m.values, m.serverTime); if (`${ctl.screen1}|${ctl.screen2}|${JSON.stringify(ctl.texts)}` !== was) drawScreen();
+      const was = `${ctl.screen1}|${ctl.screen2}|${JSON.stringify(ctl.texts)}`; applySettings(m.values, m.serverTime, m.rev); if (`${ctl.screen1}|${ctl.screen2}|${JSON.stringify(ctl.texts)}` !== was) drawScreen();
       if (onCtl.fresh) { onCtl.fresh = false; ack(`connected: live link to the panel open${document.hidden ? HIDDEN_NOTE : ''}`); }
       else ack(`settings applied${document.hidden ? HIDDEN_NOTE : ''}`);
       return;
     }
+    if (m.type === 'scene') { if (Number.isFinite(m.serverTime)) clockSkew = m.serverTime - Date.now(); reconcileScene(m, m.serverTime); return; }
     if (m.type !== 'cmd') return;
+    if (Number.isFinite(m.sceneRev)) sceneRev = Math.max(sceneRev, m.sceneRev);   // (a later catch-up with the same revision does nothing)
     const late = Math.round((Date.now() + clockSkew - (m.at || 0)) / 1000);
     if (late > 60) { ack(`ignored "${m.cmd}" #${m.seq ?? ''}: it arrived ${late} s late`, true); return; }
     try { ack(`${runCmd(m)} #${m.seq ?? ''}${document.hidden ? HIDDEN_NOTE : ''}`, document.hidden); }
     catch (e) { ack(`"${m.cmd}" failed: ${e.message || e}`, true); throw e; }
+  }
+  // where the panel last sent the stream (club, beach or the ending; Sol QA1 2, 9 Dec 2026): the server sends it when the
+  // page connects or reconnects and with each settings poll, so a page that missed the command, reloaded or reconnected
+  // catches up. A scene older than 3 h is the last stream's: the club. An ending older than 2 min isn't replayed: the
+  // beach is enough.
+  let sceneRev = -1;
+  function reconcileScene(s, serverTime) {
+    const B = window.Beach;
+    if (!s || !B?.onCmd || !(s.rev > sceneRev)) return;
+    sceneRev = s.rev;
+    const age = (Number.isFinite(serverTime) ? serverTime : Date.now() + clockSkew) - (s.at || 0);
+    const want = age > 3 * 3600_000 || !['club', 'beach', 'ending'].includes(s.want) ? 'club' : s.want;
+    const have = ['ending', 'ended'].includes(B.mode) ? 'ending' : ['beach', 'toBeach'].includes(B.mode) ? 'beach' : 'club';
+    const cmd = want === 'ending' && age > 120_000 ? (have === 'ending' ? 'ending' : 'beach') : want;
+    if (cmd === have) return;
+    B.onCmd({ type: 'cmd', cmd, at: s.at, seq: 'scene' });
+    ack(`caught up with the panel: ${cmd} (the panel sent "${s.want}" ${Math.round(age / 1000)} s ago, before this page was connected)`);
   }
   function runCmd(m) {   // what the page did, in a few words
     {
@@ -1935,7 +1977,7 @@
         events.interrupt('panel ' + m.cmd);
         if (m.cmd === 'next') director.wantNext = true;
         else if (m.cmd === 'random') followSomeone();
-        else if (m.cmd === 'follow') followSomeone(m.nick);
+        else if (m.cmd === 'follow') m.found = followSomeone(m.nick);
         else if (m.cmd === 'wide') { director.wantNext = false; director.spot = null; endFollow(); }
         else if (m.cmd === 'peek') peek(m.spot);
       } else if (m.cmd === 'runEvent' && SHOWS[m.event]) { events.interrupt('panel run'); events.request(m.event); }
@@ -1943,7 +1985,7 @@
       else if (m.cmd === 'say') panelSay(m);
       else if (m.cmd === 'reset') emptyClub();
       if (m.cmd === 'runEvent') return SHOWS[m.event] ? `got "${EVENT_NAMES[m.event]}", starting it (it waits up to 90 s for chatters it can cast)` : `unknown show ${m.event}`;
-      if (m.cmd === 'follow') return director.follow ? `following ${m.nick}` : `${m.nick} is not in the club`;
+      if (m.cmd === 'follow') return m.found ? `following ${m.nick}` : `${m.nick} is not in the club${director.follow ? ` (still following ${director.follow.w.nick})` : ''}`;   // (Sol QA1 23)
       if (m.cmd === 'reload') return 'reloading';
       return `${m.cmd}: done`;
     }
@@ -1988,7 +2030,8 @@
   let clubName = '';
   async function pollCtl() {
     try {
-      const r = await (await fetch('/ctl/settings', { cache: 'no-store' })).json(); applySettings(r.values, r.serverTime);
+      const r = await (await fetch('/ctl/settings', { cache: 'no-store' })).json(); applySettings(r.values, r.serverTime, r.rev);
+      reconcileScene(r.scene, r.serverTime);
       clubName = r.name || '';   // "Test Club" on the second hosted copy (owner, 7 Dec 2026)
     } catch { /* keep the last */ }
   }
@@ -2758,15 +2801,20 @@
         }
         else if (who === 'bouncer') m.want = base;   // F3: waves come from the door queue
         else if (who === 'cat') {
+          // one decision per tick (Sol QA1 11, 9 Dec 2026: the shake asked for here was put back to idle further down in
+          // the same tick, so the cat never served): shake, then pour, then the drink reaches a stool
           const atBar = [...walkers.values()].some((w) => w.seat && /stool/i.test(w.seat.name || '') && w.pause > 0);
-          if (atBar && t > m.next) { m.next = t + rnd(12, 25) * 1000; m.serve = true; wantMascot(m, 'shake', t, 3500); }
-          else if (m.serve && m.cur === 'shake') { m.serve = false; wantMascot(m, 'pour', t, 3000); m.drink = true; }
           if (m.drink && m.cur === 'pour') {   // the drink reaches someone on a bar stool
             m.drink = false;
             const ws = [...walkers.values()].filter((w) => w.seat && /stool/i.test(w.seat.name || ''));
             const w = ws[Math.floor(Math.random() * ws.length)];
             if (w) setTimeout(() => { if (walkers.get(w.key) !== w) return; floatAt(w, ['🍹', '🍸', '🥂', '🍺'][Math.floor(Math.random() * 4)], '#ffe9a8'); w.drinkWait = 0; }, 2200);
           }
+          if ((m.serve || m.drink) && t - (m.serveAt || 0) > 20_000) { m.serve = m.drink = false; }   // (never stuck in a service)
+          if (m.serve && m.cur === 'shake') { m.serve = false; m.drink = true; wantMascot(m, 'pour', t, 3000); }
+          else if (m.serve) m.want = 'shake';   // waiting for the shake to start (it starts when the loop comes round)
+          else if (m.drink) m.want = 'pour';
+          else if (atBar && t > m.next && m.states.has('shake') && m.states.has('pour')) { m.next = t + rnd(12, 25) * 1000; m.serve = true; m.serveAt = t; wantMascot(m, 'shake', t, 3500); }
           else if (t > m.next + 8000 && Math.random() < 0.002) wantMascot(m, 'wipe', t, 6000);
           else m.want = base;
         }
@@ -2942,14 +2990,14 @@
           }
           const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
           if (d <= v && w.leaving) { freeSeat(w); if (w.group) leaveGroup(w); w.el.remove(); walkers.delete(w.key); continue; }
-          if (d <= v && w.goSeat && w.goSeat.taken === w) {   // sit down / lean on the rail
+          if (d <= v && w.goSeat && w.goSeat.taken === w && w.tx === w.goSeat.x && w.ty === w.goSeat.y && !w.script) {   // sit down / lean on the rail
             const sp = w.goSeat; w.goSeat = null; w.seat = sp;
             w.zy = sp.y; w.x = sp.anchor[0]; w.y = sp.anchor[1]; w.tx = w.x; w.ty = w.y;
             w.pause = sp.kind === 'seat' ? rnd(25, 70) : rnd(15, 40);
             w.satAt = t; w.drinkIdx = Math.floor(Math.random() * 64); w.drinkWait = rnd(3, 9) * 1000;
             place(w, t); continue;
           }
-          if (d <= v && w.goSeat) { w.goSeat = null; }
+          if (d <= v && w.goSeat) { if (w.goSeat.taken === w) w.goSeat.taken = null; w.goSeat = null; }
           if (d <= v && w.script) { w.x = w.tx; w.y = w.ty; w.atMark = true; w.pause = 9999; place(w, t); continue; }
           if (d <= v && w.group) { w.x = w.tx; w.y = w.ty; w.arrived = true; w.pause = 9999; place(w, t); continue; }
           if (d <= v && w.jan && w.mopping) { w.mopping = false; w.x = w.tx; w.y = w.ty; w.pause = rnd(1, 3.5); place(w, t); continue; }   // patch done
@@ -3040,6 +3088,18 @@
     return { walk: [[[80, 560], [1840, 560], [1840, 1040], [80, 1040]]], avoid: [], spots: [], person: { yTop: 560, hTop: 55, yBottom: 1040, hBottom: 70 }, from: 'fallback' };
   }
 
+  // a browser window smaller than 1920x1080 sees the whole club scaled down to fit (it was cut off; Sol QA1 19, 9 Dec
+  // 2026), a larger one sees it centred. At 1920x1080 (OBS) the stage has no transform at all: nothing changes there,
+  // and the drawing stays 1920x1080 stage pixels at every size.
+  const stageEl = document.getElementById('stage');
+  const fitStage = () => {
+    const sc = Math.min(1, innerWidth / 1920, innerHeight / 1080);
+    const x = Math.max(0, (innerWidth - 1920 * sc) / 2), y = Math.max(0, (innerHeight - 1080 * sc) / 2);
+    if (sc === 1 && x < 0.5 && y < 0.5) { stageEl.style.transform = ''; return; }
+    stageEl.style.transformOrigin = '0 0';
+    stageEl.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)${sc < 1 ? ` scale(${sc})` : ''}`;
+  };
+  addEventListener('resize', fitStage); fitStage();
   SB.cfg.relay = location.host;
   SB.start();
   (async () => {
@@ -3055,12 +3115,16 @@
     if (art) { try { buildHoldouts(); fx.style.display = 'none'; compose(); } catch (e) { artFail('first', e); } }
     else if (!s.occluders?.[0]?.file) buildOccluders();
     placeScreen(); applyRefl();
-    try { seven = await (await fetch('/7tv/set.json')).json(); } catch { seven = {}; }
+    // the panel and Kick chat first, then the 7TV emotes, retried every 2 min until they come (Sol QA1 18, 9 Dec 2026: one
+    // failed fetch at the start left a page without them, and the link waited for it)
+    kickListen(q.get('kick') !== '0');
+    await pollCtl(); setInterval(pollCtl, 120_000);
+    const loadSeven = async () => { try { const s7 = await (await fetch('/7tv/set.json')).json(); if (s7 && typeof s7 === 'object' && Object.keys(s7).length) { seven = s7; return true; } } catch { /* again later */ } return false; };
+    seven = {};
+    if (!await loadSeven()) { const t7 = setInterval(async () => { if (await loadSeven()) clearInterval(t7); }, 120_000); }
     for (let i = 0; i < 100 && !SB.emotes.names.size; i++) await new Promise((r) => setTimeout(r, 100));
     pool = POOL_WANT.filter((n) => SB.emotes.names.has(n));
     if (pool.length < 4) pool = [...SB.emotes.names].slice(0, 40);
-    if (q.get('kick') !== '0') kickListen();
-    await pollCtl(); setInterval(pollCtl, q.get('kick') === '0' ? 10_000 : 120_000);
     // "Now" on the panel (DinkDonk's /ctl/state): every open club page reports what it shows every 2 s (7 Dec 2026: the
     // hosted pages too, so the panel's page count and "Now" are real, not open connections); ?state=0 turns it off
     if (q.get('state') !== '0') {

@@ -127,7 +127,8 @@
   // Emotes of our own, next to DGG's (owner, 11 Nov 2026): MOPPING is the cpMOP penguin with mop and bucket (what DGG
   // called the emote), so "Add a chatter" can dress someone in it and chat that types it gets it too. Drawn like a DGG
   // emote: a .emote.<name> class, here from a small stylesheet of our own.
-  const LOCAL_EMOTES = { MOPPING: { url: 'assets/cpMOP.webp', w: 36, h: 32 } };
+  // (an absolute path: from the club's / a relative one pointed at /assets/, which isn't served; Sol QA1 20, 9 Dec 2026)
+  const LOCAL_EMOTES = { MOPPING: { url: '/club/assets/cpMOP.webp', w: 36, h: 32 } };
   // DGG emotes shown in another version than DGG serves today (owner, 13 Nov 2026): coMMMMfy in its Halloween version,
   // the bouncing picture DGG served in October 2026 (DGG's emotes.json of 24 Oct 2026 in the web archive; the file is
   // still on DGG's CDN). Applies wherever the emote is drawn: walkers, speech bubbles, the panel.

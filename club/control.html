@@ -89,7 +89,7 @@
       <div class="row"><button data-cmd="beach">Go to the beach</button><button data-cmd="club">Back to the club</button></div>
       <div class="row"><button data-cmd="ending">End the stream (sunset)</button></div>
     </fieldset>
-    <p class="note">The camera scrolls down to the beach (about 17 s) while every chatter walks there; night turns to sunset on the way. "End the stream" plays the sunset ending from the beach (from the club it goes to the beach first). "Back to the club" returns from either.</p>
+    <p class="note">The camera rests on the club for 10 s, then scrolls down past the Dear Leader monument (a closer look, 2 s) to the beach: about 27 s from the click to the landing. Every chatter walks there, the last ones may still arrive after the camera lands; night turns to sunset on the way. "End the stream" plays the sunset ending from the beach (from the club it goes to the beach first). "Back to the club" returns from either.</p>
   </section>
   <section class="events">
     <h2>Events</h2>
@@ -189,7 +189,7 @@
   const D = window.ClubLookDirector;
   // (owner, 7 Dec 2026: "remove the whole password thing") no key, no private address: the panel is /control.html
   try { localStorage.removeItem('clubKey'); localStorage.removeItem('clubPanel'); } catch { /* storage off */ }
-  let values = {}, epoch = 0, busy = 0;
+  let values = {}, valuesRev = 0, epoch = 0, busy = 0;
   const LIFE = ['reflections', 'ledScreen', 'mirrorBall', 'drinks', 'vipBottle', 'doorQueue', 'vendor'];   // look-01 switches (7 Dec 2026)
 
   const look = $('look');
@@ -231,11 +231,12 @@
   async function load() {
     try {
       const r = await (await fetch('/ctl/settings', { cache: 'no-store' })).json();
-      if (!busy) values = r.values;
+      if (!busy && !(r.rev < valuesRev)) { values = r.values; valuesRev = r.rev || 0; }   // (an older copy never replaces a newer one)
       if (r.textDefaults) textDefaults = r.textDefaults;
       epoch = Date.now() - r.serverTime;
       if (r.name && !load.named) { load.named = true; document.title = `${r.name} · control`; document.querySelector('h1').innerHTML = `<b>Anything Else?</b> ${r.name.replace(/[<>&]/g, '')} · control`; }
       load.ok = true;
+      try { kickNow = await (await fetch('/kick/status', { cache: 'no-store' })).json(); } catch { /* keep */ }
       render();
     } catch { load.ok = false; $('status').textContent = 'server not answering'; showWarn(); }
   }
@@ -250,7 +251,7 @@
   }
   async function save(change) {
     const r = await post('/ctl/settings', change);
-    if (r) { values = r.values; epoch = Date.now() - r.serverTime; render(); toast(`Saved · ${told(r)}`); }
+    if (r) { values = r.values; valuesRev = r.rev || valuesRev; epoch = Date.now() - r.serverTime; render(); toast(`Saved · ${told(r)}`); }
     else load();
   }
   look.onchange = () => save({ cinemaFilter: look.value, filterDirector: false });
@@ -319,18 +320,20 @@
   $('resetall').onclick = async () => { if (!confirm('Put every setting back to its default?')) return; const r = await post('/ctl/cmd', { cmd: 'settingsReset' }); if (r) { values = r.values; render(); toast('Settings back to defaults'); } };
   fetch('/dgg/emotes.json').then((r) => r.json()).then((list) => { for (const e of list.slice(0, 600)) $('emotelist').append(new Option(e.prefix)); }).catch(() => {});
   // "Now": what the club pages in OBS / on this PC show (they post it every 2 s)
-  let screensNow = [], conns = null;
+  let screensNow = [], conns = null, nowAt = 0, kickNow = null;
   async function loadNow() {
     try {
       const r = await (await fetch('/ctl/state', { cache: 'no-store' })).json();
-      const screens = r.screens; screensNow = screens; conns = r.connections ?? null;
+      const screens = r.screens; screensNow = screens; conns = r.connections ?? null; nowAt = Date.now();
       const box = $('nowlist'); box.textContent = '';
       showWarn();
       if (!screens.length) { box.textContent = 'no club page is open on this club'; return; }
       for (const s of screens.sort((a, b) => (b.obs - a.obs) || a.id.localeCompare(b.id))) {
         const d = document.createElement('div'); d.className = 'scr';
         const look = s.look === 'off' ? 'no filter' : (D.presets[Number(s.look)] || s.look || '?');
-        d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${s.chatters.dgg} DGG + ${s.chatters.kick} Kick chatters, ${s.jannies} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${s.fps ? ` · ${s.fps} fps` : ''}${s.age > 6000 ? ` · last heard ${Math.round(s.age / 1000)} s ago` : ''}`;
+        // (Sol QA1 1, 9 Dec 2026: any page can post here, so only numbers go into the markup; text goes in as text)
+        const num = (v) => Math.max(0, Math.round(Number(v) || 0));
+        d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${num(s.chatters?.dgg)} DGG + ${num(s.chatters?.kick)} Kick chatters, ${num(s.jannies)} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${num(s.fps) ? ` · ${num(s.fps)} fps` : ''}${num(s.age) > 6000 ? ` · last heard ${Math.round(num(s.age) / 1000)} s ago` : ''}`;
         d.querySelector('b').textContent = s.label || (s.obs ? 'OBS' : s.path === '/club/index-qa.html' ? 'QA page' : 'page');
         if (s.scene) d.querySelector('.sc').textContent = s.scene;
         d.querySelector('.c').textContent = s.camera;
@@ -339,7 +342,10 @@
         if (d.querySelector('.v')) d.querySelector('.v').textContent = s.evstatus;
         box.append(d);
       }
-    } catch { /* keep */ }
+    } catch {   // (Sol QA1 24) the old view stays, marked as old
+      if (nowAt && !$('nowlist').querySelector('.stale')) { const d = document.createElement('div'); d.className = 'stale'; d.style.color = 'var(--bad)'; $('nowlist').prepend(d); }
+      const st = $('nowlist').querySelector('.stale'); if (st) st.textContent = `not updated since ${new Date(nowAt).toTimeString().slice(0, 8)}: the server isn't answering`;
+    }
   }
   setInterval(loadNow, 2000); loadNow();
   // "Is it working?": which club this panel drives, and a plain warning when no page will show what you press
@@ -349,13 +355,17 @@
     $('where').innerHTML = `controls <b></b>`; $('where').querySelector('b').textContent = `${document.title.replace(/ · control$/, '').replace(/^Anything Else\? club$/, 'the club')} (${location.host})`;
     $('status').textContent = load.ok === false ? 'server not answering' : `${front} page${front === 1 ? '' : 's'} showing${back ? `, ${back} in the background` : ''}${conns !== null ? ` · ${conns} connected` : ''}`;
     let msg = '';
+    // (Sol QA1 3) the hosted server can't ask Kick's API, so after its link to Kick dropped it can miss the stream
+    // starting or stopping until the next start or stop
+    const kmsg = kickNow?.unsureSince && load.ok !== false ? `Kick live state: the club shows the stream as ${kickNow.live ? 'LIVE' : 'offline'}, not confirmed since ${new Date(kickNow.unsureSince + epoch).toTimeString().slice(0, 5)} (the server's link to Kick ${kickNow.kickLink ? 'dropped and came back' : 'is down'}; Kick's API refuses this server). It is confirmed again when the stream next starts or stops.` : '';
     if (load.ok === false) msg = 'This panel cannot reach the club server. Check the internet connection of this device; the panel keeps trying.';
     else if (!screensNow.length || conns === 0) msg = `No club page is open on <b>${location.host}</b>, so nothing you press here shows anywhere. Open <a href="/" target="_blank">${location.host}/</a> in a browser or OBS (the panel of the other club does not drive this one).`;
     else if (!front) msg = 'Every club page of this club is in the background (minimized, covered or another tab in front). Browsers pause pages there: what you press waits until the page is in front again.';
+    if (kmsg) msg = msg ? `${msg}<br>${kmsg}` : kmsg;
     w.hidden = !msg; w.innerHTML = msg;
   }
   // the log: the server keeps the last 300 lines (what the panel sent, each page's answer, pages coming and going)
-  let logSeq = 0;
+  let logSeq = 0, logGen = null;
   const tm = (t) => new Date(t).toTimeString().slice(0, 8);
   function addLog(text, kind, t = Date.now()) {
     const d = document.createElement('div'); d.className = kind || 'info';
@@ -367,7 +377,8 @@
     if (loadLog.busy) return; loadLog.busy = true;
     try {
       const r = await (await fetch(`/ctl/log?since=${logSeq}`, { cache: 'no-store' })).json();
-      if (r.seq < logSeq) { logSeq = 0; return; }   // the server restarted
+      if (logGen && r.gen !== logGen || r.seq < logSeq) { logGen = r.gen; logSeq = 0; addLog('the club server restarted: its log starts again', 'bad'); return; }   // (line numbers start again)
+      logGen = r.gen;
       const skew = Date.now() - r.serverTime;
       for (const e of r.entries) addLog(e.text, e.kind, e.t + skew);
       logSeq = r.seq;

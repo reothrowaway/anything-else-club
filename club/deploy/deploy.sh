@@ -27,10 +27,14 @@ MM="$(cd "$CLUB/.." && pwd)"
 SHARED="$(cd "$MM/shared" && pwd)"   # the club's own copy of DinkDonk's chat/emote code (separate repo since 8 Dec 2026)
 
 # ---- bundle: only what the page loads ----
-OUT="$MM/dist/club-web"
+# each club builds its own bundle (Sol QA1 16, 9 Dec 2026: both used one folder, so two deploys at once mixed them)
+OUT="$MM/dist/club-web-$INSTANCE"
 rm -rf "$OUT"
 mkdir -p "$OUT/club/data" "$OUT/club/assets" "$OUT/drafts/m03" "$OUT/shared"
-cp "$CLUB/server.mjs" "$CLUB/index.html" "$CLUB/index-qa.html" "$CLUB/control.html" "$CLUB/look.js" "$CLUB/look-director.js" "$CLUB/panel-key.js" "$CLUB/filter-menu.js" "$CLUB/loading.js" "$CLUB/beach.js" "$OUT/club/"
+cp "$CLUB/server.mjs" "$CLUB/index.html" "$CLUB/control.html" "$CLUB/look.js" "$CLUB/look-director.js" "$CLUB/panel-key.js" "$CLUB/filter-menu.js" "$CLUB/loading.js" "$CLUB/beach.js" "$OUT/club/"
+# /club/index-qa.html on the hosted clubs is the live page (the local QA copy holds unpromoted work and its own scripts,
+# such as beach-qa.js, that never ship)
+cp "$CLUB/index.html" "$OUT/club/index-qa.html"
 # live: pack-l (club) + beach-g (beach) + ending; rollback: pack-k (?pack=/club/art/pack-k/) + beach-f (?beachpack=/club/art/beach-f/)
 # (8 Dec 2026: the repo holds only these; older packs stay on the build PC)
 mkdir -p "$OUT/club/art" && cp -r "$CLUB/art/pack-k" "$CLUB/art/pack-l" "$CLUB/art/beach-f" "$CLUB/art/beach-g" "$CLUB/art/ending" "$OUT/club/art/"
@@ -41,6 +45,12 @@ cp "$SHARED/core.js" "$SHARED/base.css" "$SHARED/emote-facing.json" "$SHARED/emo
 # the hosted page is https: chat must use wss:// there (the shared core.js says ws://); checked so a changed line fails the build
 sed -i 's#new WebSocket(`ws://${cfg.relay}/__dgg_chat_ws`)#new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${cfg.relay}/__dgg_chat_ws`)#' "$OUT/shared/core.js"
 grep -q 'location.protocol === "https:" ? "wss" : "ws"' "$OUT/shared/core.js" || { echo "core.js chat line changed: wss patch not applied" >&2; exit 1; }
+# every script a shipped page loads must be in the bundle (a page that loads a missing script fails the build)
+for page in "$OUT"/club/*.html; do
+  for src in $(grep -oE 'src="/(club|shared)/[A-Za-z0-9_./-]+\.js"' "$page" | sed -E 's#^src="/##; s#"$##'); do
+    [ -f "$OUT/$src" ] || { echo "$(basename "$page") loads /$src, which is not in the bundle" >&2; exit 1; }
+  done
+done
 ( cd "$OUT" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > ../club-web.sums && mv ../club-web.sums SHA256SUMS )
 echo "bundle: $(du -sh "$OUT" | cut -f1) in $OUT"
 [ "${BUILD_ONLY:-}" = 1 ] && exit 0
@@ -53,9 +63,16 @@ D=/opt/$SVC
 cd $D/next && sha256sum -c --quiet SHA256SUMS
 [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || { echo "node 22+ needed (has $(node -v))" >&2; exit 1; }
 id mrmclub >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin mrmclub
+# the release before this one is kept in $D/previous; if the new one doesn't answer after the restart, it is put back
+# and restarted (Sol QA1 16, 9 Dec 2026: a failed release stayed installed)
 rm -rf $D/previous
 [ -d $D/current ] && mv $D/current $D/previous
 mv $D/next $D/current
+rollback() {
+  echo "the new release did not start; putting the previous one back" >&2
+  if [ -d $D/previous ]; then rm -rf $D/failed; mv $D/current $D/failed; mv $D/previous $D/current; systemctl restart $SVC; fi
+  exit 1
+}
 chown -R root:root $D && chmod -R a+rX $D
 # no panel key any more (owner, 7 Dec 2026): the old one is removed (the new unit no longer points at it)
 rm -f "$KEYF"
@@ -86,6 +103,12 @@ UNIT
 systemctl daemon-reload
 systemctl enable $SVC >/dev/null
 systemctl restart $SVC
+ok=0
+for i in $(seq 1 20); do
+  sleep 1
+  if curl -fsS -o /dev/null http://127.0.0.1:$PORT/kick/status && curl -fsS -o /dev/null http://127.0.0.1:$PORT/ && curl -fsS -o /dev/null http://127.0.0.1:$PORT/club/beach.js; then ok=1; break; fi
+done
+[ $ok = 1 ] || rollback
 if ! grep -q "^$DOMAIN " /etc/caddy/Caddyfile; then
   cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-$SVC
   cat >> /etc/caddy/Caddyfile <<CADDY

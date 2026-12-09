@@ -20,6 +20,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -109,8 +110,17 @@ function wsAccept(req, socket) {
   });
   return socket;
 }
+// a reader that can't keep up (a frozen tab, a dying connection) is dropped instead of piling its backlog up in this
+// process (Sol QA1 14, 9 Dec 2026); its page reconnects and gets the settings and the scene again
+const MAX_BACKLOG = 2 * 1024 * 1024;
+function sseWrite(res, text) {
+  if (res.destroyed) return;
+  if (res.writableLength > MAX_BACKLOG) { log('a page fell too far behind, dropped its link'); kickClients.delete(res); res.destroy(); return; }
+  res.write(text);
+}
 function wsSend(socket, text) {
   if (socket.destroyed) return;
+  if (socket.writableLength > MAX_BACKLOG) { log('a chat reader fell too far behind, dropped it'); dggClients.delete(socket); socket.destroy(); return; }
   const data = Buffer.from(text, 'utf8');
   const n = data.length;
   const head = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255])
@@ -139,18 +149,30 @@ function notePoll(frame) {
     polls.dgg.open = false; polls.dgg.ends = Date.now();
   }
 }
-// a test poll from the panel: a question, three options and votes ticking in for 40 s, then the result
-let testPollTimer = null;
+// a test poll from the panel: a question, three options and votes ticking in for 40 s, then the result. Kept apart
+// from the real polls (Sol QA1 17, 9 Dec 2026: a test replaced a real poll): /polls shows a platform's test poll only
+// while that platform has no real poll open, and each platform has its own timer.
+const testPolls = { dgg: null, kick: null }, testPollTimers = {};
 function testPoll(src) {
   const key = src === 'k' ? 'kick' : 'dgg';
-  polls[key] = { src: key, question: 'TEST POLL: best club snack?', options: ['Wings', 'Cubano', 'Grass (sheep)'],
+  testPolls[key] = { src: key, question: 'TEST POLL: best club snack?', options: ['Wings', 'Cubano', 'Grass (sheep)'],
     totals: [0, 0, 0], hidden: false, open: true, started: Date.now(), ends: Date.now() + 40_000, by: 'test', test: true };
-  clearInterval(testPollTimer);
-  testPollTimer = setInterval(() => {
-    const pl = polls[key];
-    if (!pl?.test || !pl.open || Date.now() > pl.ends) { if (pl?.test) pl.open = false; clearInterval(testPollTimer); return; }
+  clearInterval(testPollTimers[key]);
+  testPollTimers[key] = setInterval(() => {
+    const pl = testPolls[key];
+    if (!pl?.open || Date.now() > pl.ends) { if (pl) { pl.open = false; pl.ends = Math.min(pl.ends, Date.now()); } clearInterval(testPollTimers[key]); return; }
     pl.totals[Math.floor(Math.random() * 3)] += 1 + Math.floor(Math.random() * 4);
   }, 1000);
+}
+// what the page shows: a poll counts as open only before its deadline, whatever event closed it or didn't
+function pollsNow() {
+  const now = Date.now(), out = {};
+  for (const k of ['dgg', 'kick']) {
+    const real = polls[k] && { ...polls[k], open: polls[k].open && now < polls[k].ends };
+    const test = testPolls[k] && { ...testPolls[k], open: testPolls[k].open && now < testPolls[k].ends };
+    out[k] = real?.open ? real : test && (!real || test.started > real.started) ? test : real || null;
+  }
+  return out;
 }
 function noteKickPoll(d) {
   const p = d?.poll || d;
@@ -162,7 +184,11 @@ function noteKickPoll(d) {
 }
 
 // ---------- Kick: channel info, chat (Pusher), emotes ----------
-const kick = { chatroom: 49301716, channelId: 49590063, userId: 50706807, live: false, title: '', viewers: 0, checked: 0 };
+const kick = { chatroom: 49301716, channelId: 49590063, userId: 50706807, live: false, title: '', viewers: 0, checked: 0,
+  // (Sol QA1 3, 9 Dec 2026) is 'live' still known? Kick's API answers 403 to the hosted server, so there 'live' comes
+  // only from the live/offline events of the channel subscription, and Kick doesn't replay a missed one. unsureSince =
+  // when the state stopped being certain (start, or the link to Kick dropped); 0 once the API or an event confirms it.
+  unsureSince: Date.now(), linkUp: false };
 const kickClients = new Set();
 const kickSeen = new Set();   // other Kick event names, logged once each (to learn what else the channel sends)
 // (9 Dec 2026: a deploy restarted the hosted club mid-show and it showed the stream as offline until the next one; the
@@ -191,9 +217,9 @@ async function kickChannel() {
     kick.live = !!j.livestream;
     kick.title = j.livestream?.session_title || '';
     kick.viewers = j.livestream?.viewer_count || 0;
-    kick.checked = Date.now();
+    kick.checked = Date.now(); kick.unsureSince = 0; kickChannel.quiet = false;
     if (kick.live !== was) saveKick();
-  } catch (e) { log('kick channel:', e.message); }
+  } catch (e) { if (!kickChannel.quiet) log('kick channel:', e.message); kickChannel.quiet = true; }
 }
 let kickRetry = 0;
 async function kickConnect() {
@@ -217,7 +243,8 @@ async function kickConnect() {
       ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `channel.${kick.channelId}` } }));
       pingTimer = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ event: 'pusher:ping', data: {} })), 60_000);
     } else if (m.event === 'pusher_internal:subscription_succeeded') {
-      log(`kick chat subscribed (chatroom ${kick.chatroom})`);
+      log(`kick subscribed: ${m.channel || 'chatroom ' + kick.chatroom}`);
+      if (String(m.channel || '').startsWith('channel.')) { kick.linkUp = true; kickChannel(); }   // the API may confirm what was missed
     } else if (m.event === 'pusher:ping') {
       ws.send(JSON.stringify({ event: 'pusher:pong', data: {} }));
     } else if (m.event === 'App\\Events\\ChatMessageEvent') {
@@ -229,13 +256,13 @@ async function kickConnect() {
       if (!out.nick || !out.text) return;
       if (out.badges.includes('moderator')) { kickMods.delete(out.nick.toLowerCase()); kickMods.set(out.nick.toLowerCase(), out.nick); if (kickMods.size > 60) kickMods.delete(kickMods.keys().next().value); }
       const line = `data: ${JSON.stringify(out)}\n\n`;
-      for (const c of kickClients) c.write(line);
+      for (const c of kickClients) sseWrite(c, line);
     } else if (m.event === 'App\\Events\\StreamerIsLive') {
       let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
-      kick.live = true; kick.title = String(d.livestream?.session_title || kick.title || ''); kick.checked = Date.now();
+      kick.live = true; kick.title = String(d.livestream?.session_title || kick.title || ''); kick.checked = Date.now(); kick.unsureSince = 0;
       log('kick: live', kick.title); saveKick();
     } else if (m.event === 'App\\Events\\StopStreamBroadcast') {
-      kick.live = false; kick.checked = Date.now(); log('kick: offline'); saveKick();
+      kick.live = false; kick.checked = Date.now(); kick.unsureSince = 0; log('kick: offline'); saveKick();
     } else if (m.event === 'pusher:error') {
       log('kick pusher error', JSON.stringify(m.data));
     } else if (/PollUpdate/i.test(m.event)) {
@@ -254,13 +281,15 @@ async function kickConnect() {
 data: ${JSON.stringify({ kind, nick, n, src: 'k' })}
 
 `;
-      for (const c of kickClients) c.write(line);
+      for (const c of kickClients) sseWrite(c, line);
     } else if (m.event && !kickSeen.has(m.event) && kickSeen.size < 60) {
       kickSeen.add(m.event); log('kick event (not used):', m.event);
     }
   };
   ws.onclose = () => {
     clearInterval(pingTimer);
+    if (kick.linkUp && !kick.unsureSince) kick.unsureSince = Date.now();   // a live/offline event may be missed while it's down
+    kick.linkUp = false;
     const wait = Math.min(60_000, 2000 * 2 ** kickRetry++);
     log(`kick chat closed, retry in ${wait / 1000}s`);
     setTimeout(kickConnect, wait);
@@ -368,22 +397,54 @@ function readJson(req, limit = 4000) {
     req.on('error', reject);
   });
 }
-let saveChain = Promise.resolve();
+// writes go one after another; a failed write is reported to the panel (Sol QA1 15, 9 Dec 2026: it said "Saved" and the
+// values were gone after a restart). Each change gets a revision (its time), so a page ignores an older copy of the
+// settings arriving after a newer one (the push and the page's own poll can cross).
+let saveChain = Promise.resolve(), settingsRev = Date.now();
+async function writeState(file, data) {
+  await mkdir(STATE_DIR, { recursive: true });
+  const tmp = file + '.tmp';
+  await writeFile(tmp, data);
+  await rename(tmp, file);
+}
 function saveSettings() {
-  saveChain = saveChain.then(async () => {
-    await mkdir(STATE_DIR, { recursive: true });
-    const tmp = SETTINGS_FILE + '.tmp';
-    await writeFile(tmp, JSON.stringify(ctlValues, null, 1));
-    await rename(tmp, SETTINGS_FILE);
-  }).catch((e) => log('settings save:', e.message));
-  return saveChain;
+  const data = JSON.stringify(ctlValues, null, 1);
+  const done = saveChain.then(() => writeState(SETTINGS_FILE, data));
+  saveChain = done.catch(() => {});
+  return done;
+}
+// change the settings: written first, then sent to the pages; on a failed write nothing changes
+async function commitSettings(next) {
+  const prev = ctlValues;
+  ctlValues = next;
+  try { await saveSettings(); } catch (e) { ctlValues = prev; log('settings save:', e.message); throw new Error(`could not save the settings on the server (${e.message}); nothing changed`); }
+  settingsRev = Math.max(Date.now(), settingsRev + 1);
 }
 const ctlFrame = (o) => `event: ctl\ndata: ${JSON.stringify(o)}\n\n`;
-const settingsFrame = () => ctlFrame({ type: 'settings', values: ctlValues, serverTime: Date.now() });
+const settingsFrame = () => ctlFrame({ type: 'settings', values: ctlValues, rev: settingsRev, serverTime: Date.now() });
+// where the stream should be (Sol QA1 2, 9 Dec 2026): the club, the beach or the stream ending, as the panel last said.
+// Commands are sent once; a page that reloads or reconnects gets this on connecting and catches up. Kept on disk.
+const SCENE_FILE = path.join(STATE_DIR, 'scene.json');
+let sceneWant = { want: 'club', rev: 0, at: 0 };
+try { const s = JSON.parse(await readFile(SCENE_FILE, 'utf8')); if (['club', 'beach', 'ending'].includes(s.want)) sceneWant = { want: s.want, rev: Number(s.rev) || 0, at: Number(s.at) || 0 }; } catch { /* first run: the club */ }
+function setScene(want) {
+  sceneWant = { want, rev: sceneWant.rev + 1, at: Date.now() };
+  writeState(SCENE_FILE, JSON.stringify(sceneWant)).catch((e) => log('scene save:', e.message));
+}
+const sceneFrame = () => ctlFrame({ type: 'scene', ...sceneWant, serverTime: Date.now() });
+// a page's report for "Now": only known fields, typed and short (Sol QA1 1, 9 Dec 2026: anyone can post here and the
+// panel showed some of it as markup)
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+const count = (v, hi = 100_000) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(hi, Math.round(Number(v)))) : 0);
+const cleanScreen = (b) => ({ path: str(b.path, 80), obs: !!b.obs, hidden: !!b.hidden, chatters: { dgg: count(b.chatters?.dgg), kick: count(b.chatters?.kick) },
+  jannies: count(b.jannies, 1000), camera: str(b.camera, 80), event: str(b.event, 80), evstatus: str(b.evstatus, 200), scene: str(b.scene, 60),
+  look: str(String(b.look ?? ''), 12), rain: !!b.rain, poll: str(b.poll, 140), mascots: str(b.mascots, 200), fps: count(b.fps, 1000), sceneRev: count(b.sceneRev, 1e9) });
+// the server's start, so the panel's log notices a restart (its line numbers start again)
+const BOOT = Date.now().toString(36);
 // pages = club pages that reported in the last 15 s (/ctl/state) and are in front, not open connections: background
 // tabs and dropped connections kept the old count too high (owner, 7 Dec 2026: "6 pages open" with one page)
 function livePages() { const now = Date.now(); let n = 0; for (const v of ctlScreens.values()) if (now - v.at < 15_000 && !v.hidden) n++; return n; }
-function ctlBroadcast(text) { for (const c of kickClients) c.write(text); }
+function ctlBroadcast(text) { for (const c of kickClients) sseWrite(c, text); }
 // The panel's log (owner, 8 Dec 2026: "add some logs or status text so I can see what's happening"): what the panel
 // sent, how many pages were connected, each page's answer (/ctl/ack), pages opening, closing, going to the background
 // and their shows starting and ending. Kept in memory, the last 300 lines.
@@ -410,6 +471,30 @@ const CMD_NAMES = { shower: 'Rain shower', dry: 'Stop the rain', reload: 'Reload
 function send(res, status, type, body, extra = {}) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra });
   res.end(body);
+}
+// a file from disk, streamed (Sol QA1 13, 9 Dec 2026: each request read the whole file, 51 MB for the ending video,
+// even for HEAD). Byte ranges for the videos, HEAD without the body. Pages, scripts and data stay uncached (a deploy
+// must reach open pages at once); pictures and video are revalidated by their ETag instead of downloaded again.
+async function sendFile(req, res, file, type) {
+  const st = await stat(file);
+  const media = /^(image|video)\//.test(type);
+  const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  const head = { 'Content-Type': type, 'Cache-Control': media ? 'no-cache' : 'no-store', 'Accept-Ranges': 'bytes', ETag: etag, 'Last-Modified': new Date(st.mtimeMs).toUTCString() };
+  if (media && req.headers['if-none-match'] === etag) { res.writeHead(304, head); res.end(); return; }
+  let start = 0, end = st.size - 1, status = 200;
+  const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (r && (r[1] || r[2])) {
+    if (r[1]) { start = Number(r[1]); if (r[2]) end = Math.min(end, Number(r[2])); } else start = Math.max(0, st.size - Number(r[2]));
+    if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}`, 'Cache-Control': 'no-store' }); res.end(); return; }
+    status = 206; head['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+  }
+  head['Content-Length'] = st.size ? end - start + 1 : 0;
+  res.writeHead(status, head);
+  if (req.method === 'HEAD' || !st.size) { res.end(); return; }
+  const s = createReadStream(file, { start, end });
+  s.on('error', () => res.destroy());
+  res.on('close', () => s.destroy());
+  s.pipe(res);
 }
 async function fileFrom(root, rel) {
   const file = path.resolve(root, rel);
@@ -442,13 +527,14 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'Content-Encoding': 'identity', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.write(': hi\n\n');
       res.write(settingsFrame());
+      res.write(sceneFrame());
       kickClients.add(res);
-      const beat = setInterval(() => res.write(': beat\n\n'), 25_000);
+      const beat = setInterval(() => sseWrite(res, ': beat\n\n'), 25_000);
       req.on('close', () => { clearInterval(beat); kickClients.delete(res); });
       return;
     }
     if (p === '/ctl/settings' && req.method === 'GET') {
-      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, serverTime: Date.now(), pages: livePages(), connections: kickClients.size, name: CLUB_NAME, textDefaults: TEXT_DEFAULTS })); return;
+      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, rev: settingsRev, scene: sceneWant, serverTime: Date.now(), pages: livePages(), connections: kickClients.size, name: CLUB_NAME, textDefaults: TEXT_DEFAULTS })); return;
     }
     // "Now" on the panel (as DinkDonk's /ctl/state): club pages inside OBS or on this PC post what they show every
     // 2 s; the panel reads the fresh ones. Small and capped (at most 20 screens, 15 s old at most, 3 kB each).
@@ -458,7 +544,7 @@ const server = http.createServer(async (req, res) => {
       if (!/^[\w-]{4,40}$/.test(id)) { send(res, 400, 'text/plain', 'bad id'); return; }
       if (closedPages.has(id)) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }   // a late report after closing
       if (b.closed) { closedPages.add(id); setTimeout(() => closedPages.delete(id), 120_000).unref(); const v = ctlScreens.get(id); if (v) { ctlScreens.delete(id); clog(`${pageLabel(v)} was closed`, 'page'); } res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
-      const prev = ctlScreens.get(id), cur = { ...b, id, at: Date.now(), ua: req.headers['user-agent'] }, lab = pageLabel(cur);
+      const prev = ctlScreens.get(id), cur = { ...cleanScreen(b), id, at: Date.now(), ua: str(req.headers['user-agent'], 300) }, lab = pageLabel(cur);
       ctlScreens.set(id, cur);
       if (!prev) clog(`${lab} is open${cur.hidden ? ' (in the background)' : ''}: ${cur.chatters?.dgg ?? 0} DGG + ${cur.chatters?.kick ?? 0} Kick chatters`, 'page');
       else {
@@ -484,7 +570,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/ctl/log') {
       const since = Number(new URL(req.url, 'http://x').searchParams.get('since')) || 0;
-      send(res, 200, TYPES['.json'], JSON.stringify({ seq: ctlSeq, entries: ctlLog.filter((e) => e.n > since), serverTime: Date.now() })); return;
+      send(res, 200, TYPES['.json'], JSON.stringify({ gen: BOOT, seq: ctlSeq, entries: ctlLog.filter((e) => e.n > since), serverTime: Date.now() })); return;
     }
     if ((p === '/ctl/settings' || p === '/ctl/cmd') && req.method === 'POST') {
       let body;
@@ -496,8 +582,9 @@ const server = http.createServer(async (req, res) => {
         if (body.cmd === 'follow' && typeof body.nick === 'string' && /^[\w.-]{1,40}$/.test(body.nick)) extra.nick = body.nick;
         if (body.cmd === 'peek' && CTL_PEEKS.has(body.spot)) extra.spot = body.spot;
         if (body.cmd === 'settingsReset') {   // every setting back to its default (as DinkDonk's panel)
-          ctlValues = ctlDefaults(); log('ctl settings reset'); clog('panel put every setting back to its default', 'cmd'); await saveSettings(); ctlBroadcast(settingsFrame());
-          send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, values: ctlValues, serverTime: Date.now(), pages: livePages() })); return;
+          try { await commitSettings(ctlDefaults()); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
+          log('ctl settings reset'); clog('panel put every setting back to its default', 'cmd'); ctlBroadcast(settingsFrame());
+          send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, values: ctlValues, rev: settingsRev, serverTime: Date.now(), pages: livePages() })); return;
         }
         if (body.cmd === 'say') {   // DinkDonk's "Add a chatter / make someone talk"
           if (typeof body.nick !== 'string' || !/^[\w-]{1,25}$/.test(body.nick)) { send(res, 400, 'text/plain', 'Bad nick'); return; }
@@ -508,9 +595,10 @@ const server = http.createServer(async (req, res) => {
           if (!CTL_TESTS.has(body.what)) { send(res, 400, 'text/plain', 'Unknown test'); return; }
           extra.what = body.what; extra.src = body.src === 'k' ? 'k' : 'd';
           if (body.what === 'poll') testPoll(extra.src);
-          if (body.what === 'pollend') { const pl = polls[extra.src === 'k' ? 'kick' : 'dgg']; if (pl?.open) { pl.open = false; pl.ends = Date.now(); } }
+          if (body.what === 'pollend') { const pl = testPolls[extra.src === 'k' ? 'kick' : 'dgg']; if (pl?.open) { pl.open = false; pl.ends = Date.now(); } }
         }
         if (body.cmd === 'runEvent') { if (!CTL_EVENTS.has(body.event)) { send(res, 400, 'text/plain', 'Unknown event'); return; } extra.event = body.event; }
+        if (['beach', 'club', 'ending'].includes(body.cmd)) { setScene(body.cmd); extra.sceneRev = sceneWant.rev; }
         const seq = ++cmdSeq;
         ctlBroadcast(ctlFrame({ type: 'cmd', cmd: body.cmd, at: Date.now(), seq, ...extra }));
         const what = `${CMD_NAMES[body.cmd] || body.cmd}${extra.event ? ': ' + (EVENT_LABELS[extra.event] || extra.event) : extra.what ? ': ' + extra.what : extra.nick ? ': ' + extra.nick : extra.spot ? ': ' + extra.spot : ''}`;
@@ -525,17 +613,16 @@ const server = http.createServer(async (req, res) => {
         if (!d || !d.check(v)) { send(res, 400, 'text/plain', `Bad value for ${k}`); return; }
         next[k] = d.norm ? d.norm(v) : v;
       }
-      ctlValues = next;
+      try { await commitSettings(next); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
       log('ctl settings:', JSON.stringify(body));
       clog(`panel changed ${Object.entries(body || {}).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ').slice(0, 200)} (sent to ${kickClients.size} connected page${kickClients.size === 1 ? '' : 's'})`, 'cmd');
-      await saveSettings();
       ctlBroadcast(settingsFrame());
-      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, serverTime: Date.now(), pages: livePages() })); return;
+      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, rev: settingsRev, serverTime: Date.now(), pages: livePages(), connections: kickClients.size })); return;
     }
     if (p === '/version') { send(res, 200, TYPES['.json'], JSON.stringify({ version: VERSION })); return; }
-    if (p === '/polls') { send(res, 200, TYPES['.json'], JSON.stringify({ ...polls, now: Date.now() })); return; }
+    if (p === '/polls') { send(res, 200, TYPES['.json'], JSON.stringify({ ...pollsNow(), now: Date.now() })); return; }
     if (p === '/mods') { send(res, 200, TYPES['.json'], JSON.stringify({ dgg: [...dggMods.values()], kick: [...kickMods.values()] })); return; }
-    if (p === '/kick/status') { send(res, 200, TYPES['.json'], JSON.stringify({ live: kick.live, title: kick.title, viewers: kick.viewers, checked: kick.checked, dgg: !!dggUp && dggUp.readyState === 1 })); return; }
+    if (p === '/kick/status') { send(res, 200, TYPES['.json'], JSON.stringify({ live: kick.live, title: kick.title, viewers: kick.viewers, checked: kick.checked, unsureSince: kick.unsureSince, kickLink: kick.linkUp, dgg: !!dggUp && dggUp.readyState === 1 })); return; }
     if ((m = /^\/kick\/emote\/(\d{1,12})$/.exec(p))) {
       const e = await cached(`kick:${m[1]}`, 86_400_000, () => fetchBody(`https://files.kick.com/emotes/${m[1]}/fullsize`));
       send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
@@ -561,7 +648,7 @@ const server = http.createServer(async (req, res) => {
     else if (p.startsWith('/shared/')) file = await fileFrom(SHARED, p.slice(8));
     const type = file && TYPES[path.extname(file).toLowerCase()];
     if (!file || !type) { send(res, 404, 'text/plain', 'Not found'); return; }
-    send(res, 200, type, await readFile(file));
+    await sendFile(req, res, file, type);
   } catch (error) {
     if (!res.headersSent) send(res, 502, 'text/plain', String(error.message || error));
   }
