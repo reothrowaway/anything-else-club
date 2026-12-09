@@ -34,8 +34,8 @@
   // monument: it settles 3 s, zooms in 25 %, back out to the same framing, then goes on to the beach
   const CAM_HOLD_MS = HOLD_MS + 5000;
   const STATUE = [906, 1345];   // the monument's middle, stage px (beach-g park picture)
-  const STATUE_SETTLE_MS = 3000, STATUE_ZOOM_MS = 1500, STATUE_PEAK_MS = 1000, STATUE_ZOOM = 1.25;
-  const STATUE_MS = STATUE_SETTLE_MS + 2 * STATUE_ZOOM_MS + STATUE_PEAK_MS;
+  // (owner, 9 Dec 2026) the camera zooms in 25% while it slows into the monument, holds 2 s, zooms back out on the way on
+  const STATUE_ZOOM = 1.25, STATUE_MS = 2000;
   const TRIP = clamp(Number(q.get('beachpace')) || 1, 0.6, 3);   // walkers' speed on the way (x their normal walk: a walk, not a run)
   // when each chatter sets off after "beach": about a third in the first 5 s (camera still resting), the rest a few at a
   // time over the next ~55 s, thinning out, so people keep trickling onto the sand after the camera has landed
@@ -756,21 +756,17 @@
   };
   // the camera while the beach owns it (null = the club's own camera)
   const landingCam = () => ({ x: (landing[0] + landing[2]) / 2, y: (landing[1] + landing[3]) / 2, z: 1920 / (landing[2] - landing[0]) });
-  // the way down: rest on the club, scroll to the monument, settle / zoom in / hold / zoom out, scroll on to the landing
-  // (each scroll eases in and out; together they take SCROLL_MS, split by how far down the monument lies)
+  // the way down: rest on the club, scroll to the monument zooming in as it slows, hold, scroll on to the landing zooming
+  // back out (each scroll eases in and out; together they take SCROLL_MS, split by how far down the monument lies)
   function downCam(now, L) {
     const a = camFrom, k = clamp((STATUE[1] - a.y) / (L.y - a.y), 0.05, 0.95);
-    const S = { x: STATUE[0], y: STATUE[1], z: lerp(a.z, L.z, k) };
+    const S = { x: STATUE[0], y: STATUE[1], z: lerp(a.z, L.z, k) * STATUE_ZOOM };
     const d1 = SCROLL_MS * k, d2 = SCROLL_MS - d1;
     let t = now - t0 - CAM_HOLD_MS;
     if (t <= 0) return { x: a.x, y: a.y, z: a.z, done: false };
     if (t < d1) { const e = smoother(t / d1); return { x: lerp(a.x, S.x, e), y: lerp(a.y, S.y, e), z: lerp(a.z, S.z, e), done: false }; }
     t -= d1;
-    if (t < STATUE_MS) {
-      const u = t - STATUE_SETTLE_MS, out = u - STATUE_ZOOM_MS - STATUE_PEAK_MS;
-      const zin = u <= 0 ? 0 : u < STATUE_ZOOM_MS ? smoother(u / STATUE_ZOOM_MS) : out <= 0 ? 1 : 1 - smoother(out / STATUE_ZOOM_MS);
-      return { x: S.x, y: S.y, z: S.z * (1 + (STATUE_ZOOM - 1) * zin), done: false };
-    }
+    if (t < STATUE_MS) return { x: S.x, y: S.y, z: S.z, done: false };
     t -= STATUE_MS;
     const e = smoother(t / d2);
     return { x: lerp(S.x, L.x, e), y: lerp(S.y, L.y, e), z: lerp(S.z, L.z, e), done: t >= d2 };
