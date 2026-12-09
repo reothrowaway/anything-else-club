@@ -165,6 +165,20 @@ function noteKickPoll(d) {
 const kick = { chatroom: 49301716, channelId: 49590063, userId: 50706807, live: false, title: '', viewers: 0, checked: 0 };
 const kickClients = new Set();
 const kickSeen = new Set();   // other Kick event names, logged once each (to learn what else the channel sends)
+// (9 Dec 2026: a deploy restarted the hosted club mid-show and it showed the stream as offline until the next one; the
+// hosted copy only learns 'live' from Kick's live/offline events, so the last one is kept in CLUB_STATE/kick-live.json
+// and read back at start when it is under 12 h old)
+const kickFile = () => path.join(STATE_DIR, 'kick-live.json');
+function saveKick() {
+  mkdir(STATE_DIR, { recursive: true }).then(() => writeFile(kickFile(), JSON.stringify({ live: kick.live, title: kick.title, at: Date.now() })))
+    .catch((e) => log('kick state save:', e.message));
+}
+async function loadKick() {
+  try {
+    const k = JSON.parse(await readFile(kickFile(), 'utf8'));
+    if (k.live && Date.now() - k.at < 12 * 3600_000) { kick.live = true; kick.title = String(k.title || ''); kick.checked = k.at; log('kick: live (kept from before the restart)', kick.title); }
+  } catch { /* none yet */ }
+}
 async function kickChannel() {
   try {
     const r = await fetch(`https://kick.com/api/v2/channels/${CHANNEL}`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
@@ -173,10 +187,12 @@ async function kickChannel() {
     kick.chatroom = j.chatroom?.id || kick.chatroom;
     kick.channelId = j.id || kick.channelId;
     kick.userId = j.user_id || kick.userId;
+    const was = kick.live;
     kick.live = !!j.livestream;
     kick.title = j.livestream?.session_title || '';
     kick.viewers = j.livestream?.viewer_count || 0;
     kick.checked = Date.now();
+    if (kick.live !== was) saveKick();
   } catch (e) { log('kick channel:', e.message); }
 }
 let kickRetry = 0;
@@ -217,9 +233,9 @@ async function kickConnect() {
     } else if (m.event === 'App\\Events\\StreamerIsLive') {
       let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
       kick.live = true; kick.title = String(d.livestream?.session_title || kick.title || ''); kick.checked = Date.now();
-      log('kick: live', kick.title);
+      log('kick: live', kick.title); saveKick();
     } else if (m.event === 'App\\Events\\StopStreamBroadcast') {
-      kick.live = false; kick.checked = Date.now(); log('kick: offline');
+      kick.live = false; kick.checked = Date.now(); log('kick: offline'); saveKick();
     } else if (m.event === 'pusher:error') {
       log('kick pusher error', JSON.stringify(m.data));
     } else if (/PollUpdate/i.test(m.event)) {
@@ -561,6 +577,7 @@ server.on('upgrade', (req, socket) => {
 server.listen(PORT, '127.0.0.1', async () => {
   log(`club prototype on http://127.0.0.1:${PORT}/  (Kick channel ${CHANNEL})`);
   dggConnect();
+  await loadKick();
   await kickChannel();
   setInterval(kickChannel, 60_000);
   kickConnect();
