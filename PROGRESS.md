@@ -1392,12 +1392,24 @@ Staged the beach-f and M22 ending-b revision with the ball-free opening, the sta
 ## 8 Dec 2026 · SOL-M17z6 follow-up corrections · Codex session 01a253b2-c96d-7d53-b2e8-194a6b9dcbfe
 
 Moved the sunset couple into the middle of the right-hand sand and verified the two nine-second paths against the foam and foreground geometry. Re-encoded the existing loop to 11.29 Mbit/s in yuv420p TV range, checked its seam and handover, and verified the four staged ending-b hashes. [Correction notes](NOTES-M17.md) · [QA](drafts/m17/final-06/follow-up/post-follow-up-corrections-qa.json)
+- 12:10 8 Dec (Claude): (1) ending-b (club-look session) tested end to end with real chat on the live code: 17 live chatters over the opening, ball at rest, couple ComfYEE/pepoComfy walked in from the right at ~28 s, stood facing each other with hearts, loop took over at 32 s, all 35 back in the club after 'club', 0 errors; OK sent. (2) Owner "Yes, both": Sol M23 started (`briefs/SOL-M23-beach-right-towels-stair.md`, log `logs/m19/sol-m23.log`, Codex session 01a253a9-54cd-7d01-b890-0031ad130951): beach-g with umbrellas and towels on the right-hand sand instead of the raked patch, the lifeguard stair leading to the deck, volleyball untouched; the new objects named so the club-look session can add them to the ending scene and re-render its opening. Codex weekly 22%.
 - ~08:30 8 Dec (Claude, club beach session): **ending-b LIVE** on both clubs: promoted to club/art/ending/ (old one in logs/ending.bak-before-ending-b/), club panel session's real-chat end-to-end test passed, Kick offline checked twice, deployed testclub then club, ending.mp4/loop.mp4/anchors.json/couple-front.png SHA-256 OK on both hosts. Next: beach-g (Sol M23) objects into the ending scene + opening re-render when it passes review.
 
 
+## 8 Dec 2026 ? SOL-M23 right-hand beach towels and stair ? Codex session 01a253a9-54cd-7d01-b890-0031ad130951
+
+Replaced the procedural rake grooves with two copied parasols and five towels. Both 48-frame flutter sheets and 103 holdout cells verify. The seven-tread lifeguard stair now lands at the original 1.80 m deck through a 1.08 m rail opening. Preserved the cabin, deck, piers, lifeguard anchor and volleyball art and spots. Kept the janny keys, moved one janny marker and three overflow points, and added the new towel spots.
+
+Staged beach-g with 192 verified SHA-256 payloads, including 176 byte-identical originals. Added the comparison and an editable collection with exact names and coordinates for the ending handoff. Weekly usage was 22%.
 - ~08:45 8 Dec (Claude, club beach session): owner asked to watch the ending with chatters: recorded the live code + club/art/ending with real chat on test server 18777 (club, beach, ending at ~1:15, couple and loop; 18 on the beach, no page errors), sent drafts/m17/share/club-ending-b-live-720p.mp4. Server stopped by PID, no headless Edge left.
 - ~08:50 8 Dec (Claude): owner after the live recording: keep only the couple; they walk in from the camera (below the bottom edge) to stops a bit farther along the beach, then both look LEFT at the sunset, hearts. Later: a 'stream ending' overlay in the purple Anything Else? handwriting, top left above the sun (not baked). Sol resumed for the couple data (log logs/m17/sol-m17z6f.log); facing change to the club panel session.
 
+
+## 8 Dec 2026 ? SOL-M23 review corrections ? Codex session 01a253a9-54cd-7d01-b890-0031ad130951
+
+Re-rendered the stair and handrails with the tower's coral material and shortened the sign-side post. Rebuilt both new parasol circuits with the left fixtures' rim bulbs, dry-sand pools and swash streaks. The base carries the resting fabric, and the 48-frame patches cover its full rest silhouette without a fixed dark ring. Restored 171 out-of-prop wet-sand texels from beach-f and moved Raking janny 2 and overflow 63 and 65 20 stage px onto open sand.
+
+Rechecked the editable scene, 192 staged hashes, lamp and volleyball payload identity against beach-f, and the updated comparison. Weekly usage was 23%.
 
 ## 8 Dec 2026 · SOL-M17z6 owner-sketch couple paths · Codex session 01a253b2-c96d-7d53-b2e8-194a6b9dcbfe
 
