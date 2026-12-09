@@ -30,6 +30,12 @@
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // the camera rests on the club while the first chatters set off
+  // (owner, 9 Dec 2026) the camera rests 5 s longer than that, and on the way down it stops at the Dear Leader Park
+  // monument: it settles 3 s, zooms in 25 %, back out to the same framing, then goes on to the beach
+  const CAM_HOLD_MS = HOLD_MS + 5000;
+  const STATUE = [906, 1345];   // the monument's middle, stage px (beach-g park picture)
+  const STATUE_SETTLE_MS = 3000, STATUE_ZOOM_MS = 1500, STATUE_PEAK_MS = 1000, STATUE_ZOOM = 1.25;
+  const STATUE_MS = STATUE_SETTLE_MS + 2 * STATUE_ZOOM_MS + STATUE_PEAK_MS;
   const TRIP = clamp(Number(q.get('beachpace')) || 1, 0.6, 3);   // walkers' speed on the way (x their normal walk: a walk, not a run)
   // when each chatter sets off after "beach": about a third in the first 5 s (camera still resting), the rest a few at a
   // time over the next ~55 s, thinning out, so people keep trickling onto the sand after the camera has landed
@@ -117,6 +123,7 @@
     props = Object.fromEntries(P.assets.filter((x) => x.draw === 'page').map((x) => [x.id, x]));
     makeBall();
     B.ready = true;
+    setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(() => loadAnchors(), { timeout: 4000 }); else loadAnchors(); }, 4000);   // (see prepEnding)
     note(`ready: ${P.s.spots.length} spots, route ${P.s.route.length} points, ${occl.length} walk-behind pieces`);
   }
 
@@ -509,7 +516,7 @@
         if (w.jan && !wanted.has(w)) continue;   // over the beach's janny number: stays in the club
         const instant = B.mode === 'beach' && t < (B.instantUntil || 0);   // a page reloaded at the beach: everyone straight on their spots
         // came into chat after the camera left the club: straight onto the sand
-        if (!instant && w.born > t0 && (landed || t > t0 + HOLD_MS + SCROLL_MS * 0.5)) { w.departAt = null; arriveDirect(w); continue; }
+        if (!instant && w.born > t0 && (landed || t > t0 + CAM_HOLD_MS + SCROLL_MS * 0.5)) { w.departAt = null; arriveDirect(w); continue; }
         if (t - w.born < 1200) continue;
         // not all at once: on the way down each has their own moment (see departDelay), counted from the command;
         // a chatter who comes in later than that walks down right away
@@ -713,6 +720,7 @@
       C.events.interrupt('beach'); C.director.spot = null; C.endFollow();
       camFrom = { x: cam.x, y: cam.y, z: cam.z }; t0 = performance.now();
       B.mode = 'toBeach'; B.active = true; show(true); if (!lifeguard) makeLifeguard();
+      prepEnding();   // (the ending's players load while the camera travels)
       for (const w of C.walkers.values()) { w.upAt = 0; if (w.beach?.back) { w.beach = null; w.departAt = 0; } }   // on the way up: turn round now
       note('to the beach');
     } else if (mode === 'club' && ['beach', 'toBeach', 'ending', 'ended'].includes(B.mode)) {
@@ -747,12 +755,32 @@
     return false;
   };
   // the camera while the beach owns it (null = the club's own camera)
+  const landingCam = () => ({ x: (landing[0] + landing[2]) / 2, y: (landing[1] + landing[3]) / 2, z: 1920 / (landing[2] - landing[0]) });
+  // the way down: rest on the club, scroll to the monument, settle / zoom in / hold / zoom out, scroll on to the landing
+  // (each scroll eases in and out; together they take SCROLL_MS, split by how far down the monument lies)
+  function downCam(now, L) {
+    const a = camFrom, k = clamp((STATUE[1] - a.y) / (L.y - a.y), 0.05, 0.95);
+    const S = { x: STATUE[0], y: STATUE[1], z: lerp(a.z, L.z, k) };
+    const d1 = SCROLL_MS * k, d2 = SCROLL_MS - d1;
+    let t = now - t0 - CAM_HOLD_MS;
+    if (t <= 0) return { x: a.x, y: a.y, z: a.z, done: false };
+    if (t < d1) { const e = smoother(t / d1); return { x: lerp(a.x, S.x, e), y: lerp(a.y, S.y, e), z: lerp(a.z, S.z, e), done: false }; }
+    t -= d1;
+    if (t < STATUE_MS) {
+      const u = t - STATUE_SETTLE_MS, out = u - STATUE_ZOOM_MS - STATUE_PEAK_MS;
+      const zin = u <= 0 ? 0 : u < STATUE_ZOOM_MS ? smoother(u / STATUE_ZOOM_MS) : out <= 0 ? 1 : 1 - smoother(out / STATUE_ZOOM_MS);
+      return { x: S.x, y: S.y, z: S.z * (1 + (STATUE_ZOOM - 1) * zin), done: false };
+    }
+    t -= STATUE_MS;
+    const e = smoother(t / d2);
+    return { x: lerp(S.x, L.x, e), y: lerp(S.y, L.y, e), z: lerp(S.z, L.z, e), done: t >= d2 };
+  }
   B.camAt = (now) => {
     if (B.mode === 'club' || !landing) return null;
-    const L = { x: (landing[0] + landing[2]) / 2, y: (landing[1] + landing[3]) / 2, z: 1920 / (landing[2] - landing[0]) };
-    if (B.mode === 'toBeach' || B.mode === 'toClub') {
-      const f = clamp((now - t0 - (B.mode === 'toBeach' ? HOLD_MS : 0)) / SCROLL_MS, 0, 1), e = smoother(f);   // down: rest, then scroll
-      const to = B.mode === 'toBeach' ? L : { x: 960, y: 540, z: C.WIDE_Z };
+    const L = landingCam();
+    if (B.mode === 'toBeach') { const c = downCam(now, L); return { x: c.x, y: c.y, z: c.z }; }
+    if (B.mode === 'toClub') {
+      const e = smoother(clamp((now - t0) / SCROLL_MS, 0, 1)), to = { x: 960, y: 540, z: C.WIDE_Z };
       return { x: lerp(camFrom.x, to.x, e), y: lerp(camFrom.y, to.y, e), z: lerp(camFrom.z, to.z, e) };
     }
     return L;
@@ -760,8 +788,8 @@
   B.step = (t, dt) => {
     if (!C) return;
     if (B.mode === 'club') { B.crossing = null; settleReturns(t); return; }
-    const f = clamp((t - t0 - (B.mode === 'toBeach' ? HOLD_MS : 0)) / SCROLL_MS, 0, 1);
-    if (B.mode === 'toBeach') { B.sun = Math.max(B.sun, band(0.12, 0.5, f));   /* done before the sunset-only beach is in view */ if (f >= 1) { B.mode = 'beach'; note('at the beach'); if (pending === 'ending') { pending = null; playEnding(); } } }
+    const f = clamp((t - t0 - (B.mode === 'toBeach' ? CAM_HOLD_MS : 0)) / SCROLL_MS, 0, 1);   // (down: time since the camera set off)
+    if (B.mode === 'toBeach') { B.sun = Math.max(B.sun, band(0.12, 0.5, f));   /* done before the sunset-only beach is in view */ if (landing && downCam(t, landingCam()).done) { B.mode = 'beach'; note('at the beach'); if (pending === 'ending') { pending = null; playEnding(); } } }
     else if (B.mode === 'toClub') { B.sun = Math.min(B.sun, 1 - band(0.3, 0.92, f)); if (f >= 1) { B.mode = 'club'; B.active = false; B.sun = 0; show(false); dropLifeguard(); B.clubHidden = false; note('in the club'); } }
     else B.sun = 1;
     if (clubSun) clubSun.style.opacity = B.sun.toFixed(3);
@@ -794,9 +822,12 @@
     document.getElementById('stage').append(v);
     return v;
   };
-  async function playEnding() {
-    const my = gen;   // (Terra QA finding 3, 8 Dec 2026: taken before the first download, so a 'club' during it wins)
-    if (!video) {
+  // (9 Dec 2026, M24 stream-load baseline: the longest stall, ~0.3 s, came right before the ending, while the page made
+  // the video players and fetched and parsed the 13.8 MB anchors.json) the players are made when the trip down starts,
+  // and anchors.json is parsed a few seconds after the page loads, before anything is on show
+  let anchorsP = null, prepP = null;
+  const loadAnchors = () => (anchorsP ||= fetch(ENDING + 'anchors.json', { cache: 'no-store' }).then((r) => r.json()).catch(() => { anchorsP = null; return null; }));   // (a failed load is tried again next time)
+  const prepEnding = () => (prepP ||= (async () => {
       video = mkVideo(ENDING + 'ending.mp4', 50);
       overlay = document.createElement('div');
       overlay.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:60;display:none;pointer-events:none;overflow:hidden';
@@ -808,9 +839,12 @@
         loopVideo.currentTime = 0; loopVideo.style.display = 'block';
         loopVideo.play().then(() => { video.style.display = 'none'; note('ending: looping the banner shot'); }).catch((e) => note(`loop: ${e.message || e}`));
       });
-      try { anchors = await (await fetch(ENDING + 'anchors.json', { cache: 'no-store' })).json(); } catch { anchors = null; }
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
-    }
+  })());
+  async function playEnding() {
+    const my = gen;   // (Terra QA finding 3, 8 Dec 2026: taken before the first download, so a 'club' during it wins)
+    await prepEnding();
+    anchors = await loadAnchors();
     if (gen !== my) return;
     B.mode = 'ending'; hideTitle();
     video.pause();
