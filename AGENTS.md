@@ -66,6 +66,8 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
 - **The panel is open, no password** (owner, 7 Dec 2026: "remove the whole password thing"): on both clubs the panel
   is `/control.html` with no key or secret address, as in DinkDonk; Alt+C and the 10 s hint on the club page open it
   for anyone (never shown inside OBS), in its own window beside the club (a hidden club tab plays nothing).
+- **"Make someone talk" speaks as the chatter** (owner, 9 Dec 2026, on Sol QA1 finding 2: "as intended"): the panel's
+  text shows under the real chatter's name like their own chat. Not a bug; don't mark or change it.
 - Log what changed and why in `PROGRESS.md` (newest at the bottom, with the date and the Codex session id).
 - **Camera moves are rebuilt, not patched** (owner, 7 Dec 2026): when a transition's camera move needs changes, build
   the whole move fresh (new camera, new action, no keys copied from the old one) instead of editing the old keys.
