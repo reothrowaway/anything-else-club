@@ -205,9 +205,13 @@
   // towels and in the water and move between them now and then, the quietest walk off the beach when it is full,
   // waders stand waist-deep with a ripple, and only the panel's number of jannies rake the sand, walking about)
   const free = (w) => !w.leaving && C.walkers.get(w.key) === w && !(w.hold > 0);
-  function clubExit() {
+  // (Terra QA2, 9 Dec 2026: nine returning chatters stacked on the one exit point) with a lane, everyone steps in on
+  // their own side of the door and a little way into the room
+  function clubExit(lane) {
     const r = P.s.route[0];
-    return r ? C.nearestClear([r[0], Math.min(r[1], CLUB_H - 20)]) : [560, 1000];
+    if (!r) return [560, 1000];
+    const y = Math.min(r[1], CLUB_H - 20);
+    return C.nearestClear(lane === undefined ? [r[0], y] : [r[0] + lane * 60 + rnd(-12, 12), y - rnd(0, 60)]);
   }
   function inPoly(x, y, poly) {
     let c = false;
@@ -453,8 +457,8 @@
     unwade(w); w.zy = undefined;
     w.pose = null; w.atMark = false; w.pause = 0;
     if (inClub(w)) { w.beach = null; w.slow = 1; w.path = []; w.tx = w.x; w.ty = w.y; C.release(w); return; }   // never left
-    const route = spread(P.s.route, w.lane ?? rnd(-1, 1)), i = routeIndex(w);
-    w.path = route.slice(1, i + 1).reverse(); [w.tx, w.ty] = clubExit(); w.slow = TRIP;
+    const lane = w.lane ?? rnd(-1, 1), route = spread(P.s.route, lane), i = routeIndex(w);
+    w.path = route.slice(1, i + 1).reverse(); [w.tx, w.ty] = clubExit(lane); w.slow = TRIP;
     w.beach = { back: true };
   }
   function release(key) { spotsTaken.delete(key); }

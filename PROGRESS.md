@@ -1434,3 +1434,16 @@ Verified 149 spot keys per frame, all 135 on-screen landing spots, the preserved
 - 02:09 9 Dec 2026 (Claude): page label shows the art pack in use ("art pack-l") instead of the stale "Blender pack M15 (look-01)"; checked on the QA page with real chat, promoted. Local stand-in club/art/ending-test/ (not in the repo) deleted.
 - 02:12 9 Dec 2026 (Claude): owner "Do all" on the open list (penguin dropped: "maybe it was not real"). (1) Curb art: already clean in pack-l (Sol M22, 8 Dec; strip 1 keeps 8 stray pixels, the page skip stays for rollback packs). (2) Astra M24 started (briefs/ASTRA-M24-occlusion-and-stream-load.md, log logs/m24/astra-m24.log, Codex session 01a25891-7e6c-7511-9e6e-4986c101bcd1): walk-behind pieces without a canvas each in index-qa.html, then the M13 stream-load rig A (live) vs B (QA). (3) Show-time check: tools/kick-live-check.sh waits for the Kick stream to go live, then measures the live page with the real crowd (30 fps + uncapped) and records the beach + ending (logs/showtime/).
 - 02:13 9 Dec 2026 (Claude): owner: "after the redesign is done a session of terra on ultra should run to check for visual defects". Brief briefs/TERRA-QA2-occlusion-visual.md (report only, A live vs B index-qa, real chat, ports 18780-18789); starts when Astra M24 ends, before anything is promoted.
+
+## 9 Dec 2026 (Claude): pathing fixes from Terra QA2, live
+
+Terra QA2 (`qa/terra-2/REPORT.md`, session 01a259eb-48f8-7880-93b1-7f231a623132) found two pathing problems. I checked both
+against the code; both were older than the M24 redesign.
+- **Beach return pile-up**: `toClub` sent every returning chatter to the one `clubExit()` point (9 on one pixel). Each
+  now steps in on their own lane side of the door and up to 60 px into the room (`clubExit(lane)` in `beach.js`).
+- **Overlap behind the bar rail**: a new free goal could land on another chatter's goal (two 10 px apart). `go()` now moves
+  such a goal over a little (`roomFrom`, 20 px, not for seats, shows, dancers or the party), in `index.html`.
+- Check (real chat, test server 18775, club 90 s, beach 70 s, return 70 s): most chatters on one spot 1 (was 9), close
+  overlaps 3 pair-seconds over 28 returning chatters, no page errors. Same edits in `index-qa.html`/`beach-qa.js` (M24, still QA).
+- Backups: `logs/*.bak-before-terra2-pathing`. Live on both hosted clubs (their index-qa = index, M24 not shipped).
+- Terra's visual finding (edge shifts when zoomed) stays with M24, which remains QA only.

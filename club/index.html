@@ -515,8 +515,19 @@
     }
     return p;
   }
+  // (Terra QA2, 9 Dec 2026: two chatters stood 10 px apart behind the bar rail, one emote over the other) a free goal
+  // that lands on someone else's spot moves over a little
+  function roomFrom(w, p) {
+    for (let k = 0; k < 8; k++) {
+      let near = false;
+      for (const o of walkers.values()) if (o !== w && Math.hypot(o.tx - p[0], (o.ty - p[1]) * 1.6) < 20) { near = true; break; }
+      if (!near) return p;
+      p = nearestClear([p[0] + rnd(-28, 28), p[1] + rnd(-12, 12)]);
+    }
+    return p;
+  }
   function go(w, p) {
-    if (!w.script && !w.leaving && !(w.goSeat && w.goSeat.x === p[0] && w.goSeat.y === p[1])) p = nearestClear(p);
+    if (!w.script && !w.leaving && !(w.goSeat && w.goSeat.x === p[0] && w.goSeat.y === p[1])) { p = nearestClear(p); if (!w.goSeat && !w.partyDance && !isDancer(w)) p = roomFrom(w, p); }
     if (limboOn && w !== limboWho) p = offPole(p, [w.x, w.y]);
     [w.tx, w.ty] = p;
     w.mopping = false;
