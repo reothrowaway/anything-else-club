@@ -2909,6 +2909,7 @@
   const fpsMeter = { n: 0, t0: performance.now(), rate: 0 };
   let lastT = performance.now();
   let fixBob = null;
+  const WARM_MS = q.get('warmms') !== null ? Number(q.get('warmms')) : 500;
   function tick(t) {
     if (FPS > 0) {
       const iv = 1000 / FPS;
@@ -2972,11 +2973,13 @@
       const now = Date.now();
       for (const e of [...bubbles]) if (now - e.at > BUBBLE_MS || !walkers.has(e.w.key)) dropBubble(e);
       layoutBubbles(dt);
-      // while the camera is at the beach the club needn't draw, but it still draws one frame every 1.5 s: its pictures
-      // stay decoded, so the way back up doesn't pay ~0.3 s for the first frame at once (8 Dec 2026, owner: the
-      // performance tanks when the club comes back into view)
+      // while the camera is at the beach the club needn't draw, but it still draws one frame every 0.5 s: its pictures
+      // stay ready on the GPU, so the way back up doesn't pay for them all in the first frame the club is in view
+      // (8 Dec 2026, owner: the performance tanks when the club comes back into view; 9 Dec 2026: at 1.5 s they still
+      // went cold, ~60-100 ms headless and 246 ms under the stream load about 6 s into the return; 0.75 s too; 0.5 s
+      // and every frame: none. ?warmms= sets the interval, for tests)
       const hid = window.Beach?.clubHidden;
-      if (art && (!hid || t - (tick.warm || 0) > 1500)) { tick.warm = t; try { stepArt(t, dt); } catch (e) { artFail('step', e); } } else if (!art && !scene.occluders?.[0]?.file) drawDance(t);
+      if (art && (!hid || t - (tick.warm || 0) > WARM_MS)) { tick.warm = t; try { stepArt(t, dt); } catch (e) { artFail('step', e); } } else if (!art && !scene.occluders?.[0]?.file) drawDance(t);
     }
     requestAnimationFrame(tick);
   }
