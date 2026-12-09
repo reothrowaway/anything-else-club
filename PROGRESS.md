@@ -1459,3 +1459,7 @@ against the code; both were older than the M24 redesign.
 ## 9 Dec 2026, Claude (Opus 5.5): statue stop zooms while it slows in
 
 Owner: the slow-down into the Dear Leader statue and the 25% zoom-in happen together; after the zoom-in the camera stays 2 s, then moves on. `downCam` in `club/beach.js` (and `beach-qa.js`): leg 1 now eases position and zoom together to the monument at 1.25x its old zoom, holds `STATUE_MS` = 2000, and leg 2 eases on to the landing while zooming back out (the old 3 s settle and separate zoom in/hold/out are gone). Checked headless with real chat (50 walkers): rest to 10 s, approach 10-17 s (z 1.265 to 1.572), hold 17-19 s, on to the beach 19-27 s (z back to 1.25); trip 27 s instead of 32 s, no page errors. Video: `logs/statue-stop/trip-statue-combined.mp4`. Not measured under the OBS stream load. Backups: `logs/*.bak-before-statue-combine`.
+
+## 9 Dec 2026, Claude (Opus 5.5): statue zoom 37.5%
+
+Owner: "make that zoom 50% more". `STATUE_ZOOM` in `club/beach.js` (and `beach-qa.js`) 1.25 -> 1.375 (25% zoom-in x 1.5). Checked headless with real chat: z 1.25 at 10 s, 1.719 at the statue 17-19 s, back to 1.25 at the beach at 27 s; no page errors. Video: `logs/statue-stop/trip-statue-zoom375.mp4`. Not measured under the OBS stream load. Backups: `logs/*.bak-before-statue-zoom375`.

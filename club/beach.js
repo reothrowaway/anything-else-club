@@ -34,8 +34,9 @@
   // monument: it settles 3 s, zooms in 25 %, back out to the same framing, then goes on to the beach
   const CAM_HOLD_MS = HOLD_MS + 5000;
   const STATUE = [906, 1345];   // the monument's middle, stage px (beach-g park picture)
-  // (owner, 9 Dec 2026) the camera zooms in 25% while it slows into the monument, holds 2 s, zooms back out on the way on
-  const STATUE_ZOOM = 1.25, STATUE_MS = 2000;
+  // (owner, 9 Dec 2026) the camera zooms in 37.5% (first 25%, then "50% more") while it slows into the monument, holds 2 s,
+  // zooms back out on the way on
+  const STATUE_ZOOM = 1.375, STATUE_MS = 2000;
   const TRIP = clamp(Number(q.get('beachpace')) || 1, 0.6, 3);   // walkers' speed on the way (x their normal walk: a walk, not a run)
   // when each chatter sets off after "beach": about a third in the first 5 s (camera still resting), the rest a few at a
   // time over the next ~55 s, thinning out, so people keep trickling onto the sand after the camera has landed
