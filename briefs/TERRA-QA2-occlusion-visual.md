@@ -1,4 +1,4 @@
-# TERRA-QA2: visual defects from the walk-behind redesign (report only)
+# TERRA-QA2: visual defects from the walk-behind redesign, and pathing (report only)
 
 From Claude (orchestrator), 9 Dec 2026. New job, new session: **GPT-6.1 Terra at ultra effort** (owner, 9 Dec 2026:
 "after the redesign is done a session of terra on ultra should run to check for visual defects"; it may delegate to
@@ -6,7 +6,7 @@ its own helper agents). Read `AGENTS.md`, `../standby/AGENTS.md` (hard rules, "W
 `PROGRESS.md`, `briefs/ASTRA-M24-occlusion-and-stream-load.md` and Astra's `NOTES-M24.md` (what changed, its own
 pixel check).
 
-**Goal: find every visual defect the redesign brings, with evidence. Do not fix anything.** Claude checks each
+**Goal: find every visual defect the redesign brings, and every pathing problem, with evidence. Do not fix anything.** Claude checks each
 finding and fixes it. Never edit `club/`, `packs/`, `blender/`, `briefs/` or anything outside the folders named under
 "Write".
 
@@ -30,7 +30,15 @@ Look for, in the club and on the beach, wide and zoomed in (the director's close
    chatter overlay.
 4. **Motion**: camera zooms and pans, shows (party, limbo, fight, quickdraw), walkers crossing behind a piece,
    bobbing and dancing chatters, the beach trip down and back.
-5. **Console errors** on either page.
+5. **Pathing** (owner, 9 Dec 2026: "it can also cover pathing"), in the club and on the beach, on B (and A where a
+   problem shows, to say whether it is new): chatters walking through props, walls, rails, palms, tables, the cart,
+   umbrellas, the fire ring or the tower; walking off the floor, into the road or the water where they shouldn't
+   (waders belong in the sea only); getting stuck, jittering in place, walking in circles or oscillating between two
+   goals; bunching on one spot; two chatters standing inside each other; seats taken twice; routes that look wrong
+   (cutting corners through furniture, long detours); jannies leaving the club's floor; chatters left behind after the
+   beach trip (`club` back) or the ending. Track every walker's position over time (the page's `window.__club.walkers`)
+   and flag stuck or impossible moves with the evidence (position trace + frames).
+6. **Console errors** on either page.
 
 Judge at stream size first (1920x1080 frames), then zoom crops to show what you saw. Record short clips where a defect
 only shows in motion (`tools/club-cast.mjs`, `tools/beach-record.mjs`). For each finding, show A and B side by side at
