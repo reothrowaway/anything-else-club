@@ -807,7 +807,9 @@
     // (Terra QA3 6, 10 Dec 2026) an ending rendered without the painted disc (its anchors carry frisbee-a) keeps the
     // live disc going over the video, projected like the volleyball; an older ending has the disc in its frames
     const over = discOver();
-    const show = B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub' || over;
+    // (and while the ending's video is still loading, the live beach is on show: the disc stays with it)
+    const loading = B.mode === 'ending' && !(video && video.style.display === 'block');
+    const show = B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub' || loading || over;
     if (show !== disc.on) { disc.on = show; disc.img.style.display = show ? 'block' : 'none'; }
     if (!show) { disc.fly = disc.hold = null; disc.pos = null; return; }
     const players = [...C.walkers.values()].filter((w) => w.beach?.there && w.beach.spot?.kind === 'frisbee' && C.walkers.get(w.key) === w);
