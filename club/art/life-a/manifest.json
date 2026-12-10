@@ -1,0 +1,2552 @@
+{
+  "version": 1,
+  "revision": "life-a",
+  "checksums": "checksums.json",
+  "alpha": "straight",
+  "color_space": "sRGB",
+  "coordinates": "stage pixels; origin top left, +x right, +y down",
+  "layout": {
+    "cell": "PNG pixels per cell; draw at cell times scale",
+    "anchor": "stage pixels measured from the displayed cell's top left",
+    "frames": "active phases per action and facing",
+    "firstRow": "if present, column = phase; row = firstRow + facing index",
+    "rowMajor": "otherwise column = phase % cols; row = floor(phase / cols)",
+    "rest_file": "static original masked depth, with its own rest_rect in stage pixels"
+  },
+  "sampling": {
+    "beach": "nearest-neighbor",
+    "ending": "smooth"
+  },
+  "reference": {
+    "beach": {
+      "world_stage": [
+        1920,
+        2688
+      ],
+      "zoom": 1.25,
+      "landing_bounds": [
+        192,
+        1800,
+        1728,
+        2664
+      ]
+    },
+    "ending": {
+      "frame": [
+        1920,
+        1080
+      ],
+      "fps": 30,
+      "loop_seconds": 11,
+      "title_bounds": [
+        120,
+        200,
+        990,
+        448
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "B1-idle",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 0,
+      "fps": 4,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Wait 3–9 s on sand between feeding or looking.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-idle-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-peck",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 2,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Contact the sand, then return to standing.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-peck-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-look",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 4,
+      "fps": 5,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Rotate the head, keeping feet planted.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-look-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-hop",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 6,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 6,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "A short forward hop, 8–14 px horizontal and 3–7 px additional vertical lift.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-hop-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-take-off",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 8,
+      "fps": 16,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Take two short pushing steps and translate away from the visitor.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-take-off-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-flap",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 10,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Cross the sand at 90–140 px/s, 30–55 px above the ground.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-flap-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-glide",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 12,
+      "fps": 5,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Use the same flight track and alternate 0.6–1.6 s of gliding with flapping.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-glide-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-land",
+      "file": "beach/b1-gull.png",
+      "cell": [
+        32,
+        28
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 14,
+      "fps": 16,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 40
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Lower the actor to its ground track and play the flare once.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-land-shadow",
+      "layer": "gull",
+      "room": "beach"
+    },
+    {
+      "id": "B1-idle-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 0,
+      "fps": 4,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Wait 3–9 s on sand between feeding or looking.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-idle",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-peck-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 2,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Contact the sand, then return to standing.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-peck",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-look-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 4,
+      "fps": 5,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Rotate the head, keeping feet planted.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-look",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-hop-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 6,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 6,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "A short forward hop, 8–14 px horizontal and 3–7 px additional vertical lift.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-hop",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-take-off-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 8,
+      "fps": 16,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Take two short pushing steps and translate away from the visitor.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-take-off",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-flap-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 10,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Cross the sand at 90–140 px/s, 30–55 px above the ground.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-flap",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-glide-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 12,
+      "fps": 5,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Use the same flight track and alternate 0.6–1.6 s of gliding with flapping.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-glide",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B1-land-shadow",
+      "file": "beach/b1-shadow.png",
+      "cell": [
+        32,
+        8
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 16,
+      "firstRow": 14,
+      "fps": 16,
+      "scale": 2,
+      "anchor": {
+        "x": 32,
+        "y": 8
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Lower the actor to its ground track and play the flare once.",
+        "groundRegionStage": [
+          620,
+          2150,
+          1020,
+          2340
+        ],
+        "exampleGroundStage": [
+          798,
+          2218
+        ],
+        "triggerDistanceStage": 56,
+        "rearmDistanceStage": 88,
+        "cruiseSpeedStagePerSecond": [
+          90,
+          140
+        ],
+        "cruiseDistanceStage": [
+          160,
+          260
+        ],
+        "peakAltitudeStage": [
+          30,
+          55
+        ],
+        "draw": "Draw shadow at the ground point and sprite at ground y minus altitude. Both use the same frame and row."
+      },
+      "syncWith": "B1-land",
+      "layer": "sand shadow",
+      "room": "beach"
+    },
+    {
+      "id": "B2-run",
+      "file": "beach/b2-sanderling.png",
+      "cell": [
+        16,
+        11
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 4,
+      "firstRow": 0,
+      "fps": 15,
+      "scale": 2,
+      "anchor": {
+        "x": 16,
+        "y": 18
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Follow the darker wet magenta strip just above foam. Hold in revealed sand for one or two probe cycles, then retreat ahead of the wash.",
+        "examplePathStage": [
+          [
+            714,
+            2404
+          ],
+          [
+            728,
+            2400
+          ],
+          [
+            764,
+            2396
+          ],
+          [
+            800,
+            2392
+          ]
+        ],
+        "bandAdjustmentStage": "Sample the local foam edge and place the feet 8–16 stage px landward, within the dark wet band.",
+        "speedStagePerSecond": [
+          38,
+          68
+        ],
+        "flockSpacingStage": [
+          12,
+          26
+        ],
+        "reactionJitterSeconds": [
+          0.1,
+          0.35
+        ]
+      },
+      "room": "beach"
+    },
+    {
+      "id": "B2-probe",
+      "file": "beach/b2-sanderling.png",
+      "cell": [
+        16,
+        11
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 4,
+      "firstRow": 2,
+      "fps": 10,
+      "scale": 2,
+      "anchor": {
+        "x": 16,
+        "y": 18
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Follow the darker wet magenta strip just above foam. Hold in revealed sand for one or two probe cycles, then retreat ahead of the wash.",
+        "examplePathStage": [
+          [
+            714,
+            2404
+          ],
+          [
+            728,
+            2400
+          ],
+          [
+            764,
+            2396
+          ],
+          [
+            800,
+            2392
+          ]
+        ],
+        "bandAdjustmentStage": "Sample the local foam edge and place the feet 8–16 stage px landward, within the dark wet band.",
+        "speedStagePerSecond": [
+          0,
+          0
+        ],
+        "flockSpacingStage": [
+          12,
+          26
+        ],
+        "reactionJitterSeconds": [
+          0.1,
+          0.35
+        ]
+      },
+      "room": "beach"
+    },
+    {
+      "id": "B4-warning-flag",
+      "file": "beach/b4-warning-flag.png",
+      "cell": [
+        24,
+        25
+      ],
+      "frames": 12,
+      "cols": 12,
+      "rows": 1,
+      "firstRow": 0,
+      "fps": 10,
+      "scale": 2,
+      "anchor": {
+        "x": 6,
+        "y": 46
+      },
+      "facing": [
+        "right"
+      ],
+      "motion": {
+        "attachmentStage": [
+          1168,
+          2008
+        ],
+        "playback": "Wind strength indexes 0 (limp) through 11 (fully extended). A reference gust plays 0…11…0 without holding either endpoint twice.",
+        "nominalWindCycleSeconds": 2.2,
+        "movementStagePerSecond": [
+          0,
+          0
+        ]
+      },
+      "room": "beach"
+    },
+    {
+      "id": "B6-ember",
+      "file": "beach/b6-ember.png",
+      "cell": [
+        4,
+        4
+      ],
+      "frames": 8,
+      "cols": 8,
+      "rows": 1,
+      "firstRow": 0,
+      "fps": 8,
+      "scale": 2,
+      "anchor": {
+        "x": 4,
+        "y": 4
+      },
+      "facing": [
+        "center"
+      ],
+      "motion": {
+        "spawnStage": [
+          1054,
+          2181
+        ],
+        "riseStagePerSecond": [
+          24,
+          48
+        ],
+        "driftStagePerSecond": [
+          4,
+          14
+        ],
+        "maxRiseStage": 40,
+        "spawnPerSecond": [
+          1,
+          3
+        ],
+        "lifetimeSeconds": [
+          0.7,
+          1.4
+        ],
+        "playback": "One shot, falling alpha. Final cell is fully transparent."
+      },
+      "room": "beach"
+    },
+    {
+      "id": "B8-paddleboarder",
+      "file": "beach/b8-paddleboarder.png",
+      "cell": [
+        56,
+        27
+      ],
+      "frames": 12,
+      "cols": 12,
+      "rows": 2,
+      "firstRow": 0,
+      "fps": 8,
+      "scale": 2,
+      "anchor": {
+        "x": 56,
+        "y": 44
+      },
+      "facing": [
+        "right",
+        "left"
+      ],
+      "motion": {
+        "behavior": "Slow straight crossing in front of the gold and pink reflection columns. Keep the rider, board and small wake together.",
+        "examplePathStage": [
+          [
+            120,
+            2564
+          ],
+          [
+            1018,
+            2564
+          ],
+          [
+            1145,
+            2564
+          ],
+          [
+            1800,
+            2564
+          ]
+        ],
+        "speedStagePerSecond": [
+          10,
+          18
+        ],
+        "minimumSecondsBetweenPasses": 60,
+        "strokePeriodSeconds": 1.5
+      },
+      "room": "beach"
+    },
+    {
+      "id": "B9-splash",
+      "file": "beach/b9-splash.png",
+      "cell": [
+        24,
+        14
+      ],
+      "frames": 10,
+      "cols": 10,
+      "rows": 1,
+      "firstRow": 0,
+      "fps": 12,
+      "scale": 2,
+      "anchor": {
+        "x": 24,
+        "y": 18
+      },
+      "facing": [
+        "center"
+      ],
+      "motion": {
+        "behavior": "One isolated splash and expanding ripple on open water. Remove after the final exposure.",
+        "exampleWaterlineStage": [
+          1468,
+          2540
+        ],
+        "intervalSeconds": [
+          35,
+          80
+        ],
+        "speedStagePerSecond": [
+          0,
+          0
+        ],
+        "durationSeconds": 0.833
+      },
+      "room": "beach"
+    },
+    {
+      "id": "loop.sunset.sway.sea-oats-02",
+      "kind": "loop",
+      "state": "sunset",
+      "group": "sway.sea-oats-02",
+      "file": "oats/loop.sunset.sway.sea-oats-02.png",
+      "x": 518,
+      "y": 1600,
+      "w": 102,
+      "h": 56,
+      "z": -1800,
+      "cell": [
+        51,
+        28
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 38.0,
+        "y": 41.847
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-02"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-02",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          556.0,
+          1641.847
+        ],
+        "tip_displacement_native_px": [
+          9.708,
+          7.566,
+          8.63,
+          9.201,
+          7.295,
+          9.536,
+          8.137,
+          7.958
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.sunset.dune-05",
+      "room": "beach"
+    },
+    {
+      "id": "depth.sunset.dune-05",
+      "kind": "depth",
+      "state": "sunset",
+      "group": "dune-05",
+      "file": "oats/depth.sunset.dune-05.animated.png",
+      "x": 522,
+      "y": 1604,
+      "w": 98,
+      "h": 48,
+      "z": 1652,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-02"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1652,
+      "cell": [
+        49,
+        24
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 34.0,
+        "y": 37.847
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-02",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          556.0,
+          1641.847
+        ],
+        "tip_displacement_native_px": [
+          9.708,
+          7.566,
+          8.63,
+          9.201,
+          7.295,
+          9.536,
+          8.137,
+          7.958
+        ]
+      },
+      "rest_file": "oats/depth.sunset.dune-05.rest.png",
+      "rest_rect": [
+        528,
+        1608,
+        66,
+        36
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.sunset.dune-05",
+      "room": "beach"
+    },
+    {
+      "id": "loop.sunset.sway.sea-oats-03",
+      "kind": "loop",
+      "state": "sunset",
+      "group": "sway.sea-oats-03",
+      "file": "oats/loop.sunset.sway.sea-oats-03.png",
+      "x": 608,
+      "y": 1578,
+      "w": 96,
+      "h": 52,
+      "z": -1800,
+      "cell": [
+        48,
+        26
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 38.0,
+        "y": 36.956
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-03"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-03",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          646.0,
+          1614.956
+        ],
+        "tip_displacement_native_px": [
+          8.331,
+          6.522,
+          8.459,
+          7.41,
+          7.019,
+          8.646,
+          6.639,
+          7.971
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.sunset.dune-06",
+      "room": "beach"
+    },
+    {
+      "id": "depth.sunset.dune-06",
+      "kind": "depth",
+      "state": "sunset",
+      "group": "dune-06",
+      "file": "oats/depth.sunset.dune-06.animated.png",
+      "x": 616,
+      "y": 1572,
+      "w": 98,
+      "h": 52,
+      "z": 1625,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-03"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1625,
+      "cell": [
+        49,
+        26
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 30.0,
+        "y": 42.956
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-03",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          646.0,
+          1614.956
+        ],
+        "tip_displacement_native_px": [
+          8.331,
+          6.522,
+          8.459,
+          7.41,
+          7.019,
+          8.646,
+          6.639,
+          7.971
+        ]
+      },
+      "rest_file": "oats/depth.sunset.dune-06.rest.png",
+      "rest_rect": [
+        618,
+        1574,
+        94,
+        44
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.sunset.dune-06",
+      "room": "beach"
+    },
+    {
+      "id": "loop.sunset.sway.sea-oats-04",
+      "kind": "loop",
+      "state": "sunset",
+      "group": "sway.sea-oats-04",
+      "file": "oats/loop.sunset.sway.sea-oats-04.png",
+      "x": 1024,
+      "y": 1552,
+      "w": 92,
+      "h": 68,
+      "z": -1800,
+      "cell": [
+        46,
+        34
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 36.0,
+        "y": 54.658
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-04"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-04",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1060.0,
+          1606.658
+        ],
+        "tip_displacement_native_px": [
+          8.106,
+          7.451,
+          9.307,
+          7.228,
+          8.438,
+          8.73,
+          7.09,
+          9.219
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.sunset.dune-10",
+      "room": "beach"
+    },
+    {
+      "id": "depth.sunset.dune-10",
+      "kind": "depth",
+      "state": "sunset",
+      "group": "dune-10",
+      "file": "oats/depth.sunset.dune-10.animated.png",
+      "x": 958,
+      "y": 1548,
+      "w": 172,
+      "h": 66,
+      "z": 1618,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-04"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1618,
+      "cell": [
+        86,
+        33
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 102.0,
+        "y": 58.658
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-04",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1060.0,
+          1606.658
+        ],
+        "tip_displacement_native_px": [
+          8.106,
+          7.451,
+          9.307,
+          7.228,
+          8.438,
+          8.73,
+          7.09,
+          9.219
+        ]
+      },
+      "rest_file": "oats/depth.sunset.dune-10.rest.png",
+      "rest_rect": [
+        960,
+        1550,
+        168,
+        62
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.sunset.dune-10",
+      "room": "beach"
+    },
+    {
+      "id": "loop.sunset.sway.sea-oats-05",
+      "kind": "loop",
+      "state": "sunset",
+      "group": "sway.sea-oats-05",
+      "file": "oats/loop.sunset.sway.sea-oats-05.png",
+      "x": 1236,
+      "y": 1526,
+      "w": 92,
+      "h": 72,
+      "z": -1800,
+      "cell": [
+        46,
+        36
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 34.0,
+        "y": 57.663
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-05"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-05",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1270.0,
+          1583.663
+        ],
+        "tip_displacement_native_px": [
+          7.418,
+          8.416,
+          8.954,
+          7.165,
+          9.27,
+          7.953,
+          7.785,
+          9.35
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.sunset.dune-12",
+      "room": "beach"
+    },
+    {
+      "id": "depth.sunset.dune-12",
+      "kind": "depth",
+      "state": "sunset",
+      "group": "dune-12",
+      "file": "oats/depth.sunset.dune-12.animated.png",
+      "x": 1238,
+      "y": 1526,
+      "w": 90,
+      "h": 66,
+      "z": 1594,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-05"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1594,
+      "cell": [
+        45,
+        33
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 32.0,
+        "y": 57.663
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-05",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1270.0,
+          1583.663
+        ],
+        "tip_displacement_native_px": [
+          7.418,
+          8.416,
+          8.954,
+          7.165,
+          9.27,
+          7.953,
+          7.785,
+          9.35
+        ]
+      },
+      "rest_file": "oats/depth.sunset.dune-12.rest.png",
+      "rest_rect": [
+        1240,
+        1530,
+        70,
+        56
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.sunset.dune-12",
+      "room": "beach"
+    },
+    {
+      "id": "loop.night.sway.sea-oats-02",
+      "kind": "loop",
+      "state": "night",
+      "group": "sway.sea-oats-02",
+      "file": "oats/loop.night.sway.sea-oats-02.png",
+      "x": 520,
+      "y": 1604,
+      "w": 94,
+      "h": 52,
+      "z": -1800,
+      "cell": [
+        47,
+        26
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 36.0,
+        "y": 37.847
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-02"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-02",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          556.0,
+          1641.847
+        ],
+        "tip_displacement_native_px": [
+          9.708,
+          7.566,
+          8.63,
+          9.201,
+          7.295,
+          9.536,
+          8.137,
+          7.958
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.night.dune-05",
+      "room": "beach"
+    },
+    {
+      "id": "depth.night.dune-05",
+      "kind": "depth",
+      "state": "night",
+      "group": "dune-05",
+      "file": "oats/depth.night.dune-05.animated.png",
+      "x": 524,
+      "y": 1604,
+      "w": 90,
+      "h": 44,
+      "z": 1652,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-02"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1652,
+      "cell": [
+        45,
+        22
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 32.0,
+        "y": 37.847
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-02",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          556.0,
+          1641.847
+        ],
+        "tip_displacement_native_px": [
+          9.708,
+          7.566,
+          8.63,
+          9.201,
+          7.295,
+          9.536,
+          8.137,
+          7.958
+        ]
+      },
+      "rest_file": "oats/depth.night.dune-05.rest.png",
+      "rest_rect": [
+        528,
+        1608,
+        66,
+        36
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.night.dune-05",
+      "room": "beach"
+    },
+    {
+      "id": "loop.night.sway.sea-oats-03",
+      "kind": "loop",
+      "state": "night",
+      "group": "sway.sea-oats-03",
+      "file": "oats/loop.night.sway.sea-oats-03.png",
+      "x": 614,
+      "y": 1578,
+      "w": 84,
+      "h": 50,
+      "z": -1800,
+      "cell": [
+        42,
+        25
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 32.0,
+        "y": 36.956
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-03"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-03",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          646.0,
+          1614.956
+        ],
+        "tip_displacement_native_px": [
+          8.331,
+          6.522,
+          8.459,
+          7.41,
+          7.019,
+          8.646,
+          6.639,
+          7.971
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.night.dune-06",
+      "room": "beach"
+    },
+    {
+      "id": "depth.night.dune-06",
+      "kind": "depth",
+      "state": "night",
+      "group": "dune-06",
+      "file": "oats/depth.night.dune-06.animated.png",
+      "x": 616,
+      "y": 1572,
+      "w": 98,
+      "h": 50,
+      "z": 1625,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-03"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1625,
+      "cell": [
+        49,
+        25
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 30.0,
+        "y": 42.956
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-03",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          646.0,
+          1614.956
+        ],
+        "tip_displacement_native_px": [
+          8.331,
+          6.522,
+          8.459,
+          7.41,
+          7.019,
+          8.646,
+          6.639,
+          7.971
+        ]
+      },
+      "rest_file": "oats/depth.night.dune-06.rest.png",
+      "rest_rect": [
+        618,
+        1574,
+        94,
+        44
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.night.dune-06",
+      "room": "beach"
+    },
+    {
+      "id": "loop.night.sway.sea-oats-04",
+      "kind": "loop",
+      "state": "night",
+      "group": "sway.sea-oats-04",
+      "file": "oats/loop.night.sway.sea-oats-04.png",
+      "x": 1024,
+      "y": 1554,
+      "w": 72,
+      "h": 66,
+      "z": -1800,
+      "cell": [
+        36,
+        33
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 36.0,
+        "y": 52.658
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-04"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-04",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1060.0,
+          1606.658
+        ],
+        "tip_displacement_native_px": [
+          8.106,
+          7.451,
+          9.307,
+          7.228,
+          8.438,
+          8.73,
+          7.09,
+          9.219
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.night.dune-10",
+      "room": "beach"
+    },
+    {
+      "id": "depth.night.dune-10",
+      "kind": "depth",
+      "state": "night",
+      "group": "dune-10",
+      "file": "oats/depth.night.dune-10.animated.png",
+      "x": 958,
+      "y": 1548,
+      "w": 172,
+      "h": 66,
+      "z": 1618,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-04"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1618,
+      "cell": [
+        86,
+        33
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 102.0,
+        "y": 58.658
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-04",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1060.0,
+          1606.658
+        ],
+        "tip_displacement_native_px": [
+          8.106,
+          7.451,
+          9.307,
+          7.228,
+          8.438,
+          8.73,
+          7.09,
+          9.219
+        ]
+      },
+      "rest_file": "oats/depth.night.dune-10.rest.png",
+      "rest_rect": [
+        960,
+        1550,
+        168,
+        62
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.night.dune-10",
+      "room": "beach"
+    },
+    {
+      "id": "loop.night.sway.sea-oats-05",
+      "kind": "loop",
+      "state": "night",
+      "group": "sway.sea-oats-05",
+      "file": "oats/loop.night.sway.sea-oats-05.png",
+      "x": 1236,
+      "y": 1526,
+      "w": 92,
+      "h": 70,
+      "z": -1800,
+      "cell": [
+        46,
+        35
+      ],
+      "scale": 2,
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 6,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 34.0,
+        "y": 57.663
+      },
+      "role": "motion",
+      "controls": [
+        "sway.sea-oats-05"
+      ],
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "blend": "source-over",
+      "rest": 1,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-05",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1270.0,
+          1583.663
+        ],
+        "tip_displacement_native_px": [
+          7.418,
+          8.416,
+          8.954,
+          7.165,
+          9.27,
+          7.953,
+          7.785,
+          9.35
+        ]
+      },
+      "source": "cycles",
+      "base_mode": "rest-patch",
+      "holdout": "depth.night.dune-12",
+      "room": "beach"
+    },
+    {
+      "id": "depth.night.dune-12",
+      "kind": "depth",
+      "state": "night",
+      "group": "dune-12",
+      "file": "oats/depth.night.dune-12.animated.png",
+      "x": 1238,
+      "y": 1526,
+      "w": 90,
+      "h": 64,
+      "z": 1594,
+      "blend": "source-over",
+      "frames": 24,
+      "fps": 6,
+      "cols": 6,
+      "rows": 4,
+      "controls": [
+        "sway.sea-oats-05"
+      ],
+      "rest": 1,
+      "role": "walker-holdout",
+      "base_y": 1594,
+      "cell": [
+        45,
+        32
+      ],
+      "scale": 2,
+      "facing": [
+        "right"
+      ],
+      "anchor": {
+        "x": 32.0,
+        "y": 57.663
+      },
+      "clock": "beach-wind",
+      "period_seconds": 4,
+      "motion": {
+        "type": "rooted wind sway",
+        "clock": "beach-wind",
+        "key": "sway.sea-oats-05",
+        "rest_frame": 0,
+        "full_lean_frame": 12,
+        "period_seconds": 4,
+        "source_root_stage": [
+          1270.0,
+          1583.663
+        ],
+        "tip_displacement_native_px": [
+          7.418,
+          8.416,
+          8.954,
+          7.165,
+          9.27,
+          7.953,
+          7.785,
+          9.35
+        ]
+      },
+      "rest_file": "oats/depth.night.dune-12.rest.png",
+      "rest_rect": [
+        1240,
+        1530,
+        70,
+        56
+      ],
+      "rgb_source": "composited-stage",
+      "replaces_beach_h_id": "depth.night.dune-12",
+      "room": "beach"
+    },
+    {
+      "id": "E1",
+      "name": "banner-plane",
+      "file": "ending/banner-plane.png",
+      "cell": [
+        536,
+        68
+      ],
+      "frames": 16,
+      "cols": 2,
+      "rows": 8,
+      "fps": 12,
+      "scale": 1,
+      "anchor": {
+        "x": 468,
+        "y": 34
+      },
+      "facing": [
+        "right"
+      ],
+      "motion": {
+        "anchorRole": "fuselage center",
+        "speedStagePxPerSecond": [
+          32,
+          48
+        ],
+        "direction": "left-to-right",
+        "path": {
+          "x": [
+            -60,
+            2390
+          ],
+          "y": [
+            70,
+            150
+          ],
+          "yRole": "occupied envelope; clamp fuselage center to 95..125"
+        },
+        "towPointFromAnchorStagePx": [
+          -49,
+          -2
+        ],
+        "intervalAfterExitSeconds": [
+          75,
+          140
+        ],
+        "cycle": "continuous prop and cloth"
+      },
+      "proof": {
+        "frame": 8,
+        "anchorStagePx": [
+          620,
+          113
+        ]
+      },
+      "room": "ending"
+    },
+    {
+      "id": "E2",
+      "name": "brown-pelican",
+      "file": "ending/brown-pelican.png",
+      "cell": [
+        68,
+        38
+      ],
+      "frames": 15,
+      "cols": 5,
+      "rows": 3,
+      "fps": 12,
+      "scale": 1,
+      "anchor": {
+        "x": 34,
+        "y": 19
+      },
+      "facing": [
+        "right"
+      ],
+      "motion": {
+        "anchorRole": "breast",
+        "speedStagePxPerSecond": [
+          35,
+          46
+        ],
+        "path": {
+          "x": [
+            450,
+            800
+          ],
+          "y": [
+            610,
+            660
+          ]
+        },
+        "glideFrames": [
+          0,
+          1,
+          2,
+          12,
+          13,
+          14
+        ],
+        "flapFrames": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "glideHoldSeconds": [
+          1.5,
+          4
+        ],
+        "flockSize": [
+          2,
+          4
+        ],
+        "followerSpacingStagePx": [
+          48,
+          80
+        ],
+        "followerDelaySeconds": [
+          0.15,
+          0.35
+        ],
+        "heaveStagePx": [
+          2,
+          5
+        ],
+        "intervalSeconds": [
+          40,
+          80
+        ]
+      },
+      "proof": {
+        "frame": 0,
+        "anchorStagePx": [
+          525,
+          628
+        ]
+      },
+      "room": "ending"
+    },
+    {
+      "id": "E3",
+      "name": "dolphin-breach",
+      "file": "ending/dolphin-breach.png",
+      "cell": [
+        146,
+        78
+      ],
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "fps": 15,
+      "scale": 1,
+      "anchor": {
+        "x": 59,
+        "y": 68
+      },
+      "facing": [
+        "right"
+      ],
+      "motion": {
+        "anchorRole": "first water contact",
+        "path": {
+          "x": [
+            530,
+            730
+          ],
+          "y": [
+            682,
+            776
+          ]
+        },
+        "bakedTravelStagePx": 34,
+        "durationSeconds": 1.6,
+        "intervalSeconds": [
+          50,
+          110
+        ],
+        "playback": "play once at fixed water contact, including clipped emergence, apex, entry and dissipating rings"
+      },
+      "proof": {
+        "frame": 8,
+        "anchorStagePx": [
+          602,
+          752
+        ]
+      },
+      "room": "ending"
+    },
+    {
+      "id": "E4",
+      "name": "high-gull",
+      "file": "ending/high-gull.png",
+      "cell": [
+        50,
+        34
+      ],
+      "frames": 12,
+      "cols": 4,
+      "rows": 3,
+      "fps": 6,
+      "scale": 1,
+      "anchor": {
+        "x": 25,
+        "y": 17
+      },
+      "facing": [
+        "right"
+      ],
+      "motion": {
+        "anchorRole": "breast",
+        "speedStagePxPerSecond": [
+          7,
+          14
+        ],
+        "path": {
+          "x": [
+            1000,
+            1450
+          ],
+          "y": [
+            90,
+            180
+          ]
+        },
+        "glideHoldSeconds": [
+          2,
+          5
+        ],
+        "glideFrames": [
+          0,
+          1,
+          2,
+          11
+        ],
+        "flapFrames": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "bankDegrees": [
+          -8,
+          8
+        ],
+        "instanceCount": [
+          2,
+          3
+        ]
+      },
+      "proof": {
+        "frame": 8,
+        "anchorStagePx": [
+          1120,
+          154
+        ]
+      },
+      "room": "ending"
+    },
+    {
+      "id": "E5",
+      "name": "horizon-sailboat",
+      "file": "ending/horizon-sailboat.png",
+      "cell": [
+        42,
+        38
+      ],
+      "frames": 12,
+      "cols": 4,
+      "rows": 3,
+      "fps": 6,
+      "scale": 1,
+      "anchor": {
+        "x": 21,
+        "y": 31
+      },
+      "facing": [
+        "right"
+      ],
+      "motion": {
+        "anchorRole": "mast at waterline",
+        "speedStagePxPerSecond": 4.909090909090909,
+        "path": {
+          "x": [
+            598,
+            652
+          ],
+          "y": 599
+        },
+        "periodSeconds": 11,
+        "loop": "one left-to-right pass per video loop",
+        "visibility": {
+          "fadeInSeconds": [
+            0,
+            0.7
+          ],
+          "fadeOutSeconds": [
+            10.3,
+            11
+          ],
+          "resetWhenInvisible": true
+        },
+        "crossing": "mast top crosses the narrow lower solar chord at y 576–579; hull stays on water at y 599"
+      },
+      "proof": {
+        "frame": 3,
+        "anchorStagePx": [
+          625,
+          599
+        ]
+      },
+      "room": "ending"
+    }
+  ]
+}

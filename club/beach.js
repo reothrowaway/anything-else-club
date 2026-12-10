@@ -28,7 +28,9 @@
   // lifeguard stair up to the deck; beach-f rollback
   // beach-h (Astra M25, Sol QA1 25-26, 9 Dec 2026) = the frisbee as its own sprite (flies between the disc players), the
   // bonfire's reflection broken up by the waves instead of a hard column; beach-g rollback
-  const PACKS = [q.get('beachpack'), '/club/art/beach-h/', '/club/art/beach-g/'].filter(Boolean);   // (older packs: build PC only)
+  // beach-i (Astra M29, 10 Dec 2026) = beach-h byte for byte + the sea oats at the park's sand edge swaying (4 dune clumps
+  // seen at the monument stop: animated walk-behind pieces and 8 sway loops; tools/make-beach-i.mjs); beach-h rollback
+  const PACKS = [q.get('beachpack'), '/club/art/beach-i/', '/club/art/beach-h/'].filter(Boolean);   // (older packs: build PC only)
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // first group of walkers sets off during this window

@@ -1,0 +1,950 @@
+{
+  "version": 1,
+  "id": "club-life-a",
+  "reference_pack": "pack-l",
+  "stage_px": [
+    1920,
+    1080
+  ],
+  "native_px": [
+    960,
+    540
+  ],
+  "stage_scale": 2,
+  "sampling": "nearest",
+  "alpha": "straight",
+  "outline": {
+    "native_px": 1,
+    "color": "#311d37",
+    "connectivity": 4
+  },
+  "layout": "One clip per row, poses left to right. Ignore padding after clips[].frames.",
+  "coordinates": "Stage pixels from top left. Subtract the clip anchor from the stage pin before drawing. Mirrored rows already contain flipped pixels.",
+  "depth_sort": "Use depth data per piece. Draw through the standard walker sorter and local pack-l strip holdouts.",
+  "checksums": "checksums.json",
+  "assets": [
+    {
+      "id": "raccoon",
+      "review_id": "C1",
+      "file": "raccoon.png",
+      "cell_px": [
+        31,
+        27
+      ],
+      "cell_stage_px": [
+        62,
+        54
+      ],
+      "cols": 8,
+      "rows": 12,
+      "frames": 88,
+      "anchor_stage_px": [
+        30.59,
+        50.96
+      ],
+      "facing": [
+        "NE",
+        "NW",
+        "SE",
+        "SW"
+      ],
+      "clips": [
+        {
+          "name": "walk_se_loaded",
+          "row": 0,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "SE",
+          "anchor_stage_px": [
+            30.59,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_ne_loaded",
+          "row": 1,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "NE",
+          "anchor_stage_px": [
+            30.59,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_se_return",
+          "row": 2,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "SE",
+          "anchor_stage_px": [
+            30.59,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_ne_return",
+          "row": 3,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "NE",
+          "anchor_stage_px": [
+            30.59,
+            50.96
+          ]
+        },
+        {
+          "name": "handoff_se",
+          "row": 4,
+          "frames": 6,
+          "fps": 5,
+          "duration_s": 1.2,
+          "loop": false,
+          "facing": "SE",
+          "anchor_stage_px": [
+            30.59,
+            50.96
+          ]
+        },
+        {
+          "name": "handoff_ne",
+          "row": 5,
+          "frames": 6,
+          "fps": 5,
+          "duration_s": 1.2,
+          "loop": false,
+          "facing": "NE",
+          "anchor_stage_px": [
+            30.59,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_sw_loaded",
+          "row": 6,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "SW",
+          "anchor_stage_px": [
+            31.41,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_nw_loaded",
+          "row": 7,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "NW",
+          "anchor_stage_px": [
+            31.41,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_sw_return",
+          "row": 8,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "SW",
+          "anchor_stage_px": [
+            31.41,
+            50.96
+          ]
+        },
+        {
+          "name": "walk_nw_return",
+          "row": 9,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "NW",
+          "anchor_stage_px": [
+            31.41,
+            50.96
+          ]
+        },
+        {
+          "name": "handoff_sw",
+          "row": 10,
+          "frames": 6,
+          "fps": 5,
+          "duration_s": 1.2,
+          "loop": false,
+          "facing": "SW",
+          "anchor_stage_px": [
+            31.41,
+            50.96
+          ]
+        },
+        {
+          "name": "handoff_nw",
+          "row": 11,
+          "frames": 6,
+          "fps": 5,
+          "duration_s": 1.2,
+          "loop": false,
+          "facing": "NW",
+          "anchor_stage_px": [
+            31.41,
+            50.96
+          ]
+        }
+      ],
+      "preview": {
+        "clip": "walk_se_loaded",
+        "frame": 1,
+        "xy_stage": [
+          1268,
+          588
+        ]
+      },
+      "placement": {
+        "region": "Aisle below the bar steps",
+        "origin_xy_stage": [
+          1198,
+          548
+        ],
+        "routes": [
+          {
+            "seat": "Booth 1385 left",
+            "outbound_xy_stage": [
+              [
+                1198,
+                548
+              ],
+              [
+                1268,
+                588
+              ],
+              [
+                1262,
+                528
+              ],
+              [
+                1262,
+                516
+              ],
+              [
+                1266,
+                472
+              ],
+              [
+                1349,
+                426
+              ]
+            ],
+            "table_asset_id": "depth.table-1385",
+            "table_drink_xy_stage": [
+              1376,
+              408
+            ],
+            "table_drink_depth_y": 426,
+            "service_facing": "NE",
+            "walk_samples": 587,
+            "min_obstacle_clearance_stage_px": 4
+          },
+          {
+            "seat": "Cocktail chair right",
+            "outbound_xy_stage": [
+              [
+                1198,
+                548
+              ],
+              [
+                1268,
+                588
+              ],
+              [
+                1482,
+                666
+              ],
+              [
+                1486,
+                670
+              ],
+              [
+                1487,
+                674
+              ]
+            ],
+            "table_asset_id": "depth.table-1503",
+            "table_drink_xy_stage": [
+              1512,
+              657
+            ],
+            "table_drink_depth_y": 686,
+            "service_facing": "SE",
+            "walk_samples": 640,
+            "min_obstacle_clearance_stage_px": 4.8
+          }
+        ],
+        "route_check": "At intervals of 0.5 stage px or less, a 3 px perimeter stays in the walk union and clear of all 157 avoid polygons and three runtime booth interiors.",
+        "handoff": "Stop at the final waypoint. At handoff frame 5 (zero-based), switch the disappearing cyan highball to the occupied seat's existing drink spot. Coordinate with drawDrinks so only one drink appears. Reverse the waypoints for the return."
+      },
+      "depth": {
+        "mode": "feet_y",
+        "preview_y": 588,
+        "possible_occluder_ids": [
+          "depth.bar-stool-09",
+          "depth.bar-terrace-east-01",
+          "depth.bar-terrace-east-02",
+          "depth.bar-dais-edge-08",
+          "depth.lantern-16",
+          "depth.cocktail-chair-left",
+          "depth.table-1503",
+          "depth.palm-and-planter-in-east-front-rail"
+        ],
+        "walk_on_surface_ids": [
+          "depth.bar-stair-1",
+          "depth.bar-stair-2",
+          "depth.bar-stair-3",
+          "depth.bar-stair-4"
+        ],
+        "reflection": "A broken reflection follows the feet."
+      },
+      "timing": {
+        "trigger": "A DGG or Kick chatter settles in a mapped seat. Reserve the service destination for this trip.",
+        "max_active": 1,
+        "cooldown_s": [
+          35,
+          65
+        ],
+        "walking_speed_stage_px_s": 52,
+        "walk_cycle_s": 0.8,
+        "handoff_s": 1.2,
+        "early_departure": "If the guest leaves before release, retrace the route carrying both glasses."
+      }
+    },
+    {
+      "id": "frog",
+      "review_id": "C5",
+      "file": "frog.png",
+      "cell_px": [
+        22,
+        23
+      ],
+      "cell_stage_px": [
+        44,
+        46
+      ],
+      "cols": 8,
+      "rows": 2,
+      "frames": 9,
+      "anchor_stage_px": [
+        25.02,
+        41.76
+      ],
+      "facing": [
+        "front"
+      ],
+      "clips": [
+        {
+          "name": "idle",
+          "row": 0,
+          "frames": 1,
+          "fps": 0,
+          "duration_s": null,
+          "loop": false,
+          "facing": "front",
+          "anchor_stage_px": [
+            25.02,
+            41.76
+          ]
+        },
+        {
+          "name": "play",
+          "row": 1,
+          "frames": 8,
+          "fps": 8,
+          "duration_s": 1.0,
+          "loop": true,
+          "facing": "front",
+          "anchor_stage_px": [
+            25.02,
+            41.76
+          ]
+        }
+      ],
+      "preview": {
+        "clip": "play",
+        "frame": 3,
+        "xy_stage": [
+          361,
+          715
+        ]
+      },
+      "placement": {
+        "region": "Left edge of the dance floor southeast of the forward truss base",
+        "feet_xy_stage": [
+          361,
+          715
+        ],
+        "nearest_fixture_id": "depth.truss-1",
+        "foot_clearance_stage_px": 3
+      },
+      "depth": {
+        "mode": "feet_y",
+        "preview_y": 715,
+        "possible_occluder_ids": [],
+        "adjacent_behind_ids": [
+          "depth.truss-1"
+        ],
+        "adjacent_fixture_base_y": 709,
+        "reflection": "Reflect the cream drum rims and feet."
+      },
+      "timing": {
+        "trigger": "Start the percussion answer on the next downbeat of a dance-party phrase.",
+        "beats_per_cycle": 2,
+        "beats_per_phrase": 16,
+        "pose_count_per_cycle": 8,
+        "cycle_s_at_120_bpm": 1,
+        "phrase_s_at_120_bpm": 8,
+        "between_phrases": "Hold idle."
+      }
+    },
+    {
+      "id": "ibis",
+      "review_id": "C4",
+      "file": "ibis.png",
+      "cell_px": [
+        25,
+        22
+      ],
+      "cell_stage_px": [
+        50,
+        44
+      ],
+      "cols": 10,
+      "rows": 4,
+      "frames": 26,
+      "anchor_stage_px": [
+        22.36,
+        37.58
+      ],
+      "facing": [
+        "left"
+      ],
+      "clips": [
+        {
+          "name": "idle",
+          "row": 0,
+          "frames": 1,
+          "fps": 0,
+          "duration_s": null,
+          "loop": false,
+          "facing": "left",
+          "anchor_stage_px": [
+            22.36,
+            37.58
+          ]
+        },
+        {
+          "name": "fan",
+          "row": 1,
+          "frames": 10,
+          "fps": 5.555556,
+          "duration_s": 1.8,
+          "loop": false,
+          "facing": "left",
+          "anchor_stage_px": [
+            22.36,
+            37.58
+          ]
+        },
+        {
+          "name": "hop_off",
+          "row": 2,
+          "frames": 7,
+          "fps": 10,
+          "duration_s": 0.7,
+          "loop": false,
+          "facing": "left",
+          "anchor_stage_px": [
+            22.36,
+            37.58
+          ]
+        },
+        {
+          "name": "walk_away",
+          "row": 3,
+          "frames": 8,
+          "fps": 10,
+          "duration_s": 0.8,
+          "loop": true,
+          "facing": "left",
+          "anchor_stage_px": [
+            22.36,
+            37.58
+          ]
+        }
+      ],
+      "preview": {
+        "clip": "fan",
+        "frame": 3,
+        "xy_stage": [
+          1437,
+          524.9
+        ]
+      },
+      "placement": {
+        "region": "Left cushion of the upper-right pink booth",
+        "seat": "Booth 1479 left",
+        "seat_xy_stage": [
+          1437,
+          524.9
+        ],
+        "approach_xy_stage": [
+          1437,
+          562
+        ],
+        "hop_from_to_xy_stage": [
+          [
+            1437,
+            524.9
+          ],
+          [
+            1437,
+            562
+          ]
+        ],
+        "walk_away_xy_stage": [
+          [
+            1437,
+            562
+          ],
+          [
+            1372,
+            587
+          ],
+          [
+            1268,
+            588
+          ],
+          [
+            1094,
+            541
+          ],
+          [
+            1006,
+            501
+          ],
+          [
+            958,
+            453
+          ],
+          [
+            952,
+            435
+          ],
+          [
+            952,
+            432
+          ],
+          [
+            952,
+            431
+          ]
+        ],
+        "exit_door_id": "door.3",
+        "exit_cross_xy_stage": [
+          952,
+          431
+        ],
+        "walk_check": "The hop crosses the booth footprint in the air. Landing to [952,435] has 1,079 samples at 0.5 px spacing or finer with a 3 px perimeter inside walk polygons and at least 4.74 px from obstacles. The last 4 px enter the door threshold on nine checked floor samples to its actual cross coordinate.",
+        "yield": "Use a soft visual claim for the ibis and keep this seat selectable by DGG and Kick walkers. When a chatter reserves it, release the ibis immediately, hop to the approach and walk west. Reoccupy only after the seat and pending reservation clear."
+      },
+      "depth": {
+        "mode": "seat_approach_y_then_feet_y",
+        "preview_y": 562,
+        "seated_sort_y": 562,
+        "nearby_seat_asset_ids": [
+          "depth.booth-1479",
+          "depth.table-1479"
+        ],
+        "possible_occluder_ids": [
+          "depth.bar-terrace-west-01",
+          "depth.bar-terrace-west-02",
+          "depth.bar-dais-edge-01",
+          "depth.door-jamb-3-01",
+          "depth.door-jamb-3-02",
+          "depth.lantern-13",
+          "depth.lantern-15"
+        ],
+        "reflection": "Suppress the floor reflection on the cushion."
+      },
+      "timing": {
+        "trigger": "Idle while the cushion is free. Interrupt the fan when a DGG or Kick guest selects this seat.",
+        "fan_interval_s": [
+          11,
+          25
+        ],
+        "fan_s": 1.8,
+        "strokes": 2,
+        "hop_s": 0.7,
+        "walk_cycle_s": 0.8,
+        "walking_speed_stage_px_s": 48
+      }
+    },
+    {
+      "id": "balloons",
+      "review_id": "C7",
+      "file": "balloons.png",
+      "cell_px": [
+        18,
+        28
+      ],
+      "cell_stage_px": [
+        36,
+        56
+      ],
+      "cols": 12,
+      "rows": 1,
+      "frames": 12,
+      "anchor_stage_px": [
+        18.56,
+        54.51
+      ],
+      "facing": [
+        "fixed"
+      ],
+      "clips": [
+        {
+          "name": "sway",
+          "row": 0,
+          "frames": 12,
+          "fps": 2.5,
+          "duration_s": 4.8,
+          "loop": true,
+          "facing": "fixed",
+          "anchor_stage_px": [
+            18.56,
+            54.51
+          ]
+        }
+      ],
+      "preview": {
+        "clip": "sway",
+        "frame": 2,
+        "xy_stage": [
+          1503,
+          657
+        ]
+      },
+      "placement": {
+        "region": "Center of the round cocktail table between the two cocktail chairs",
+        "tie_xy_stage": [
+          1503,
+          657
+        ],
+        "tether_eye_offset_stage_px": [
+          6,
+          0
+        ],
+        "mount_detail": "Keep the brass foot centered. Both strings leave from the right-hand eye, beside the existing votive.",
+        "mount_id": "depth.table-1503",
+        "adjacent_seats": [
+          "Cocktail chair left",
+          "Cocktail chair right"
+        ]
+      },
+      "depth": {
+        "mode": "table_depth",
+        "preview_y": 686,
+        "table_base_y": 685,
+        "possible_occluder_ids": [],
+        "foreground_detail": "Preserve the local votive silhouette at this table in front of the centered foot.",
+        "votive_asset_ids": [
+          "rest.table-flame-1503",
+          "loop.table-flame-1503"
+        ],
+        "behind_tether_ids": [
+          "depth.table-1503"
+        ],
+        "reflection": "Pin the reflected accent to the table edge."
+      },
+      "timing": {
+        "trigger": "Continuous ambient terrace breeze.",
+        "cycle_s": 4.8,
+        "max_horizontal_sway_stage_px": 3
+      }
+    },
+    {
+      "id": "skater",
+      "review_id": "C9",
+      "file": "skater.png",
+      "cell_px": [
+        28,
+        30
+      ],
+      "cell_stage_px": [
+        56,
+        60
+      ],
+      "cols": 8,
+      "rows": 2,
+      "frames": 16,
+      "anchor_stage_px": [
+        24.76,
+        57.97
+      ],
+      "facing": [
+        "left",
+        "right"
+      ],
+      "clips": [
+        {
+          "name": "stride_right",
+          "row": 0,
+          "frames": 8,
+          "fps": 8,
+          "duration_s": 1.0,
+          "loop": true,
+          "facing": "right",
+          "anchor_stage_px": [
+            24.76,
+            57.97
+          ]
+        },
+        {
+          "name": "stride_left",
+          "row": 1,
+          "frames": 8,
+          "fps": 8,
+          "duration_s": 1.0,
+          "loop": true,
+          "facing": "left",
+          "anchor_stage_px": [
+            31.24,
+            57.97
+          ]
+        }
+      ],
+      "preview": {
+        "clip": "stride_right",
+        "frame": 2,
+        "xy_stage": [
+          1475,
+          793
+        ]
+      },
+      "placement": {
+        "region": "Bottom-right Ocean Drive sidewalk",
+        "scene_walk_polygon_index": 1,
+        "west_turn_xy_stage": [
+          1235,
+          830
+        ],
+        "east_entry": "Sidewalk east end",
+        "lane_west_to_east_xy_stage": [
+          [
+            1235,
+            830
+          ],
+          [
+            1340,
+            811
+          ],
+          [
+            1450,
+            798
+          ],
+          [
+            1520,
+            784
+          ],
+          [
+            1640,
+            748
+          ],
+          [
+            1740,
+            739
+          ],
+          [
+            1840,
+            720
+          ],
+          [
+            1912,
+            712
+          ],
+          [
+            1915,
+            712
+          ]
+        ],
+        "east_clip_extension_xy_stage": [
+          [
+            1915,
+            712
+          ],
+          [
+            1919,
+            712
+          ],
+          [
+            1952,
+            712
+          ]
+        ],
+        "traversal": "Enter from the eastern offstage extension, pass the east entry, glide west, slow to zero at the turn, and reverse to exit east. Reuse this lane in both directions. The clipped extension is only for spawning and despawning.",
+        "route_check": "1,387 samples spaced at most 0.5 stage px along the interior lane. A 3 px perimeter stays inside sidewalk polygon 1 and at least 17.10 px separate the feet from all listed obstacles. The final 4 px to x=1919 reach the polygon edge. Beyond x=1919 only the clipped portion of the sprite can appear.",
+        "fully_outside_east_x_stage": 1952
+      },
+      "depth": {
+        "mode": "feet_y",
+        "preview_y": 793,
+        "possible_occluder_ids": [
+          "depth.lantern-04",
+          "depth.lantern-05",
+          "depth.ocean-drive-palm-middle",
+          "depth.ocean-drive-palm-east"
+        ],
+        "reflection": "Use a short wheel reflection on the pavement."
+      },
+      "timing": {
+        "trigger": "One skater pass per ambient interval, measured after the previous excursion exits.",
+        "interval_s": [
+          60,
+          120
+        ],
+        "stride_s": 1,
+        "glide_speed_stage_px_s": 92,
+        "turnaround_pause_s": 0.4
+      }
+    },
+    {
+      "id": "pelican",
+      "review_id": "C10",
+      "file": "pelican.png",
+      "cell_px": [
+        31,
+        23
+      ],
+      "cell_stage_px": [
+        62,
+        46
+      ],
+      "cols": 12,
+      "rows": 4,
+      "frames": 38,
+      "anchor_stage_px": [
+        31.32,
+        43.13
+      ],
+      "facing": [
+        "right"
+      ],
+      "clips": [
+        {
+          "name": "idle",
+          "row": 0,
+          "frames": 8,
+          "fps": 4,
+          "duration_s": 2.0,
+          "loop": true,
+          "facing": "right",
+          "anchor_stage_px": [
+            31.32,
+            43.13
+          ]
+        },
+        {
+          "name": "shift",
+          "row": 1,
+          "frames": 8,
+          "fps": 4,
+          "duration_s": 2.0,
+          "loop": false,
+          "facing": "right",
+          "anchor_stage_px": [
+            31.32,
+            43.13
+          ]
+        },
+        {
+          "name": "pouch",
+          "row": 2,
+          "frames": 10,
+          "fps": 5,
+          "duration_s": 2.0,
+          "loop": false,
+          "facing": "right",
+          "anchor_stage_px": [
+            31.32,
+            43.13
+          ]
+        },
+        {
+          "name": "wing",
+          "row": 3,
+          "frames": 12,
+          "fps": 5,
+          "duration_s": 2.4,
+          "loop": false,
+          "facing": "right",
+          "anchor_stage_px": [
+            31.32,
+            43.13
+          ]
+        }
+      ],
+      "preview": {
+        "clip": "idle",
+        "frame": 0,
+        "xy_stage": [
+          1279,
+          798
+        ]
+      },
+      "placement": {
+        "region": "Crown of the waterside street lamp south of the front rail",
+        "perch_xy_stage": [
+          1279,
+          798
+        ],
+        "mirror_about_anchor_x": true,
+        "mount_facing": "Face left over the open side of this post. Reflect the right-facing sheet horizontally around its perch anchor.",
+        "mount_id": "depth.lantern-04",
+        "post_base_y": 876
+      },
+      "depth": {
+        "mode": "perch_post_depth",
+        "preview_y": 876.125,
+        "post_base_y": 876,
+        "bias_stage_px": 0.125,
+        "possible_occluder_ids": [],
+        "support_behind_feet_id": "depth.lantern-04",
+        "reflection": "Use the post's existing steady lighting."
+      },
+      "timing": {
+        "trigger": "Perched ambient loop with one gesture at a time, returning to idle between gestures.",
+        "idle_s": 2,
+        "shift_s": 2,
+        "pouch_s": 2,
+        "wing_s": 2.4,
+        "gesture_interval_s": [
+          14,
+          30
+        ],
+        "lamp_light": "steady"
+      }
+    }
+  ]
+}
