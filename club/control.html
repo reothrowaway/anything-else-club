@@ -105,7 +105,7 @@
       <label><input type="checkbox" id="tev"> Auto events (a small show every 3-6 min, a dance party every 12-20 min)</label>
       <div class="row"><select id="evsel"></select><button id="evrun">Run event</button></div>
     </fieldset>
-    <p class="note">Run plays the show now, with Auto off too. Missing roles are filled by chatters in a costume. The Dear Vice Leader arrival also plays by itself when MrMouton chats (Dear Leader for Destiny).</p>
+    <p class="note">Run plays the show now, with Auto off too. Missing roles are filled by chatters in a costume. The DJ sheep's welcome also plays by itself when MrMouton chats; the Dear Leader arrives when Destiny does.</p>
   </section>
   <section class="tests">
     <h2>Test</h2>
@@ -114,15 +114,15 @@
       <div class="row"><span class="note">Support:</span><button data-test="sub">Sub</button><button data-test="gift">Gift sub</button><button data-test="massgift">10 gifted</button><button data-test="donation">Donation</button></div>
       <div class="row"><span class="note">Poll:</span><button data-test="poll">Start a test poll</button><button data-test="pollend">End it</button></div>
       <div class="row"><span class="note">Chat:</span><button data-test="combo">Emote combo</button><button data-test="janny">A mod chats (janny)</button></div>
-      <div class="row"><span class="note">Arrivals:</span><button data-test="vice">Dear Vice Leader</button><button data-test="leader">Dear Leader</button></div>
+      <div class="row"><span class="note">Arrivals:</span><button data-test="vice">DJ sheep welcome</button><button data-test="leader">Dear Leader</button></div>
     </fieldset>
-    <p class="note">Plays it now on every open club page (the hosted one too), with "Test" names. A test poll runs 40 s with votes ticking in; "End it" shows the result.</p>
+    <p class="note">Plays it now on every open club page (the hosted one too), with "Test" names. A test supporter walks in, grows and glows for a few minutes. A test poll runs 40 s with votes ticking in; "End it" shows the result.</p>
   </section>
   <section>
     <h2>Weather</h2>
     <fieldset id="wset" disabled>
-      <label><input type="checkbox" id="showers"> Rain showers now and then (every 8-20 min)</label>
-      <div class="row"><button data-cmd="shower">Start a shower</button><button data-cmd="dry">Stop the rain</button></div>
+      <label><input type="checkbox" id="showers"> Light rain now and then (every 8-20 min)</label>
+      <div class="row"><button data-cmd="shower">Start light rain</button><button data-cmd="dry">Stop the rain</button></div>
     </fieldset>
   </section>
   <section>
@@ -169,6 +169,13 @@
       <label>Emote size (%) <input type="number" id="emoteSize" min="50" max="200" step="5"></label>
       <p class="note">125 = the default (25% larger than the first club); 100 = the old size.</p>
       <label>Most chatters in the club <input type="number" id="maxChatters" min="20" max="250" step="5"></label>
+      <p class="note">When the club is full, the quietest ordinary chatters leave first. VIPs and supporters keep their place.</p>
+      <label><input type="checkbox" id="supporters"> Supporters grow, glow and stay</label>
+      <label>Minutes they stay per sub <input type="number" id="supMinutes" min="1" max="120" step="1"></label>
+      <p class="note">A sub, gifted sub, $5 donation or 500 KICKs counts as one sub (DGG tier 2-4 subs count 2/4/8). Each one makes them 10% bigger (2.5x at most) and adds the minutes above (4 h at most). They glow green (Kick) or blue (DGG). Someone not in the club walks in.</p>
+      <label style="display:block">VIPs, one per line <textarea id="vips" rows="4" spellcheck="false" style="width:100%;margin-top:6px;background:#0f0b1a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:13px/1.4 ui-monospace,Consolas,monospace"></textarea></label>
+      <label>VIPs stay after their last message (min) <input type="number" id="vipMinutes" min="5" max="600" step="5"></label>
+      <p class="note">kick:name or dgg:name, then optionally the emote they wear when their message has none (a DGG emote name, or a Kick emote as [emote:id:name]).</p>
       <label>Janny clocks off after (s quiet) <input type="number" id="janidle" min="20" max="3600" step="10"></label>
       <label>Who walks in <select id="whoWalks"><option value="everyone">Everyone who chats</option><option value="tag">Only chatters who tag a name</option></select>
         <input id="whoTag" placeholder="name" maxlength="25" size="12"></label>
@@ -237,8 +244,10 @@
     if (editing !== $('every')) $('every').value = values.directorEvery ?? 60;
     if (editing !== $('zoom')) $('zoom').value = values.directorZoom ?? 2.5;
     $('tev').checked = values.timedEvents !== false;
+    $('supporters').checked = values.supporters !== false;
+    if (editing !== $('vips') && Array.isArray(values.vips)) $('vips').value = values.vips.join('\n');
     for (const f of ['fset', 'wset', 'jset', 'pset', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset']) $(f).disabled = !can;
-    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
+    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'supMinutes', 'vipMinutes']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
     $('whoTag').hidden = $('whoWalks').value !== 'tag';
     if (editing !== $('names') && values.names) $('names').value = values.names;
     if (editing !== $('fps') && values.fps !== undefined) $('fps').value = String(values.fps);
@@ -285,7 +294,7 @@
   $('secs').onchange = () => { const v = $('secs').valueAsNumber; if (Number.isInteger(v) && v >= 5 && v <= 600) save({ filterSeconds: v }); else render(); };
   $('showers').onchange = () => save({ showers: $('showers').checked });
   $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
-  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'Dear Vice Leader arrives', limbo: 'Limbo on the dance floor' };
+  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo on the dance floor' };
   for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
   $('dir').onchange = () => save({ director: $('dir').checked });
   $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
@@ -295,12 +304,19 @@
   // DinkDonk's general settings, live (7 Dec 2026)
   const intIn = (k, lo, hi) => { $(k).onchange = () => { const v = $(k).valueAsNumber; if (Number.isInteger(v) && v >= lo && v <= hi) save({ [k]: v }); else render(); }; };
   intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('janidle', 20, 3600);
+  intIn('supMinutes', 1, 120); intIn('vipMinutes', 5, 600);
+  $('supporters').onchange = () => save({ supporters: $('supporters').checked });
+  $('vips').onchange = () => {
+    const lines = $('vips').value.split('\n').map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    if (lines.length <= 30 && lines.every((l) => /^(kick|dgg):[\w-]{1,30}( \S{1,80})?$/.test(l))) save({ vips: lines });
+    else { toast('VIP lines look like kick:name or dgg:name, then optionally an emote', true); render(); }
+  };
   $('names').onchange = () => save({ names: $('names').value });
   // screen texts (owner, 8 Dec 2026): the fixed lines of the club's big screen, editable
   const TEXT_FIELDS = [['offline1', 'Offline, big line'], ['offline2', 'Offline, small line'], ['liveTitle', 'Live, when the stream has no title'], ['countLabel', 'Head count ("N … ")'],
     ['fight1', 'Pepe vs Yee: big line'], ['fight2', 'Pepe vs Yee: small line'], ['pepeWins1', 'Pepe wins: big'], ['pepeWins2', 'Pepe wins: small'], ['yeeWins1', 'Yee wins: big'], ['yeeWins2', 'Yee wins: small'],
     ['party1', 'Dance party: big'], ['party2', 'Dance party: small'], ['limbo1', 'Limbo: big'], ['limbo2', 'Limbo: small'], ['limboChamp2', 'Limbo champion: small (big = their name)'],
-    ['leaderArrive2', 'Dear Leader arrives: small'], ['viceArrive2', 'Dear Vice Leader arrives: small']];
+    ['leaderArrive2', 'Dear Leader arrives: small'], ['sheepWelcome', "DJ sheep's welcome (when MrMouton chats)"]];
   let textDefaults = null;
   function buildTexts() {
     const box = $('textfields'); if (box.childElementCount || !textDefaults) return;

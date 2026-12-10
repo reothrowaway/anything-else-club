@@ -278,9 +278,11 @@ async function kickConnect() {
       const nick = String(d.gifter_username || d.username || d.sender?.username || d.user?.username || d.gifter?.username || 'someone').slice(0, 40);
       const n = Array.isArray(d.gifted_usernames) ? d.gifted_usernames.length : Number(d.quantity || d.gift_count || 1) || 1;
       const kind = /Gift/i.test(m.event) ? 'GIFTSUB' : /Kicks/i.test(m.event) ? 'KICKS' : 'SUBSCRIPTION';
-      log('kick support:', m.event, nick, n);
+      // (10 Dec 2026, owner: supporters grow by how much they gave) KICKs sent: how many
+      const kicks = kind === 'KICKS' ? Math.max(0, Math.floor(Number(d.gift?.amount ?? d.amount ?? d.kicks ?? d.gift_amount ?? 0)) || 0) : 0;
+      log('kick support:', m.event, nick, n, kicks || '');
       const line = `event: support
-data: ${JSON.stringify({ kind, nick, n, src: 'k' })}
+data: ${JSON.stringify({ kind, nick, n, kicks, src: 'k' })}
 
 `;
       for (const c of kickClients) sseWrite(c, line);
@@ -323,6 +325,7 @@ const TEXT_DEFAULTS = {
   yeeWins1: 'YEE WINS!', yeeWins2: 'THE DEAR VICE LEADER APPROVES', party1: 'DANCE PARTY', party2: 'THE SHEEP DROPS THE BEAT',
   limbo1: 'LIMBO!', limbo2: 'HOW LOW CAN YOU GO?', limboChamp2: 'LIMBO CHAMPION OF THE CLUB',
   leaderArrive2: 'HAS ARRIVED · ALL RISE', viceArrive2: 'HAS ARRIVED · ALL HAIL',
+  sheepWelcome: 'WELCOME TO THE CLUB!',   // the DJ sheep's line when MrMouton chats (owner, 10 Dec 2026)
 };
 const textOk = (v) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -340,7 +343,7 @@ const CTL_DEFS = {
   cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2])$/.test(String(v)), norm: String },
   filterSeconds: { def: 30, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },
   jannies: { def: 2, check: (v) => Number.isInteger(v) && v >= 0 && v <= 6 },
-  showers: { def: true, check: (v) => typeof v === 'boolean' },
+  showers: { def: true, check: (v) => typeof v === 'boolean' },   // light rain now and then (was "rain showers"; owner, 10 Dec 2026)
   // director camera and timed events (ported from DinkDonk, 6 Dec 2026)
   director: { def: true, check: (v) => typeof v === 'boolean' },
   // defaults = the owner's Test Club setup (owner, 8 Dec 2026: "get the config from [the Test Club] and apply it as a
@@ -360,7 +363,17 @@ const CTL_DEFS = {
   janidle: { def: 600, check: (v) => Number.isInteger(v) && v >= 20 && v <= 3600 },
   fps: { def: 30, check: (v) => [0, 30, 60].includes(v) },   // owner, 8 Dec 2026: the page's own frame rate cap: 30 (default), 60, 0 = uncapped
   names: { def: 'auto', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
-  maxChatters: { def: 40, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },
+  maxChatters: { def: 80, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },   // owner, 10 Dec 2026: 80 (was 40)
+  // (owner, 10 Dec 2026) who outranks whom when the club is full: VIPs (the hosts, set here) and supporters (subs, gifts,
+  // donations, KICKs) stay while ordinary chatters make room. A VIP line: "kick:name" or "dgg:name", then optionally the
+  // emote they wear when their message has none (a DGG emote name or Kick's [emote:id:name]).
+  vips: { def: ['kick:dancantstream [emote:5965850:anythingelsedanw]', 'dgg:MrMouton', 'dgg:Destiny'],
+    check: (v) => Array.isArray(v) && v.length <= 30 && v.every((l) => typeof l === 'string' && /^(kick|dgg):[\w-]{1,30}( \S{1,80})?$/.test(l)) },
+  vipMinutes: { def: 90, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },   // a VIP stays this long after their last message
+  // supporters grow (10% per sub's worth, up to 2.5x), glow in their chat's colour and stay this many minutes per sub's
+  // worth (a $5 donation or 500 KICKs = one sub), up to 4 h; someone not in the club walks in
+  supporters: { def: true, check: (v) => typeof v === 'boolean' },
+  supMinutes: { def: 10, check: (v) => Number.isInteger(v) && v >= 1 && v <= 120 },
   whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
   whoTag: { def: '', check: (v) => typeof v === 'string' && /^[\w-]{0,25}$/.test(v) },
   screen1: { def: '', check: (v) => typeof v === 'string' && v.length <= 40 },
@@ -379,7 +392,7 @@ const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', '
   'beach', 'club', 'ending']);   // the beach below the club and the stream-ending video (look-02, 7 Dec 2026)
 // panel 'Test' card (owner, 7 Dec 2026: test what chat or the stream would trigger, without waiting for it)
 const CTL_TESTS = new Set(['sub', 'gift', 'massgift', 'donation', 'poll', 'pollend', 'combo', 'janny', 'vice', 'leader']);
-const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'limbo']);
+const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'leader', 'limbo']);
 const CTL_PEEKS = new Set(['dance', 'dj', 'bar', 'jukebox', 'talk', 'screen']);
 const ctlScreens = new Map();
 let cmdSeq = 0;
@@ -389,6 +402,8 @@ try {
   const saved = JSON.parse(await readFile(SETTINGS_FILE, 'utf8'));
   for (const [k, d] of Object.entries(CTL_DEFS)) if (k in saved && d.check(saved[k])) ctlValues[k] = d.norm ? d.norm(saved[k]) : saved[k];
   if (!('names' in saved) && saved.showNames === false) ctlValues.names = 'auto';   // the old "always show names" box, unticked
+  // (owner, 10 Dec 2026: "increase ... to 80") a club still on the old default of 40 moves to 80 once
+  if (saved.maxChatters === 40 && !saved.cap80) ctlValues.maxChatters = 80;
 } catch { /* first run: defaults */ }
 const CLUB_NAME = String(process.env.CLUB_NAME || '').slice(0, 30);   // "Test Club" on the second hosted copy (owner, 7 Dec 2026)
 function readJson(req, limit = 4000) {
@@ -417,7 +432,7 @@ async function writeState(file, data) {
 function commitSettings(make) {
   return serial(async () => {
     const next = make(ctlValues);
-    try { await writeState(SETTINGS_FILE, JSON.stringify(next, null, 1)); } catch (e) { log('settings save:', e.message); throw new Error(`could not save the settings on the server (${e.message}); nothing changed`); }
+    try { await writeState(SETTINGS_FILE, JSON.stringify({ ...next, cap80: true }, null, 1)); } catch (e) { log('settings save:', e.message); throw new Error(`could not save the settings on the server (${e.message}); nothing changed`); }
     ctlValues = next; settingsRev = Math.max(Date.now(), settingsRev + 1);
     ctlBroadcast(settingsFrame());
     return { values: next, rev: settingsRev };
@@ -472,8 +487,8 @@ function pruneScreens() {
   for (const [k, v] of ctlScreens) if (!screenFresh(v, now)) { ctlScreens.delete(k); clog(`${pageLabel(v)} closed or stopped answering`, 'page'); }
 }
 setInterval(pruneScreens, 5000).unref();
-const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'Dear Vice Leader arrives', limbo: 'Limbo' };
-const CMD_NAMES = { shower: 'Rain shower', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow',
+const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo' };
+const CMD_NAMES = { shower: 'Light rain', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow',
   peek: 'Camera: look at', runEvent: 'Run event', test: 'Test', say: 'Make someone talk', reset: 'Empty the club', settingsReset: 'Settings back to defaults', beach: 'Go to the beach', club: 'Back to the club', ending: 'Stream ending' };
 
 // ---------- files ----------

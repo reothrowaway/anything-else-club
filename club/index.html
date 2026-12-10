@@ -117,6 +117,9 @@
   /* optional extra marks on the chatters themselves (off unless asked): ?wear=glow|ring|hat */
   .w { --wc: #3d8bff; } .w.k { --wc: #3dff5a; }
   .wear-glow .w .bod { filter: drop-shadow(0 0 2px var(--wc)) drop-shadow(0 0 5px var(--wc)); }
+  /* supporters (owner, 10 Dec 2026): a sub, gift, donation or KICKs makes a chatter bigger and glow in their chat's colour
+     (Kick green, DGG blue) for as long as their support keeps them in the club */
+  .w.sup .bod { filter: drop-shadow(0 0 2px var(--wc)) drop-shadow(0 0 6px var(--wc)) drop-shadow(0 0 12px var(--wc)); }
   .wear-ring .w .sh { background: radial-gradient(closest-side, transparent 52%, var(--wc) 62%, color-mix(in srgb, var(--wc) 45%, transparent) 78%, transparent);
     height: 16px; top: -8px; filter: drop-shadow(0 0 4px var(--wc)); }
   .w .hat { display: none; }
@@ -154,6 +157,14 @@
   .ev.fightwin.yee { color: #a8ff6a; } .ev.fightwin.pepe { color: #5ce87a; }
   .ev.banner.noon { color: #ffcf6b; } .ev.banner.draw { color: #fff; font-size: 56px; } .ev.banner.bang { color: #ff5d6c; font-size: 38px; }
   .ev.weed { font: 30px/1 sans-serif; }
+  /* the DJ sheep's welcome (owner, 10 Dec 2026): a speech bubble over the decks */
+  .ev.sheepsay { padding: 7px 14px 8px; background: #fff; color: #1a1030; border: 3px solid #1a1030; border-radius: 12px;
+    font: 700 24px/1.1 'Courier New', monospace; letter-spacing: 1px; box-shadow: 0 0 14px #ff3fc8, 0 0 4px #33e1ff; }
+  .ev.sheepsay::after { content: ''; position: absolute; left: 50%; bottom: -14px; margin-left: -9px; border: 9px solid transparent;
+    border-top: 12px solid #1a1030; border-bottom: 0; }
+  .ev.thanks { font: 900 40px/1.15 'Courier New', monospace; letter-spacing: 2px; color: #ffe36b; text-align: center;
+    -webkit-text-stroke: 2px #1a0b2a; text-shadow: 0 0 10px #ff3fc8, 0 0 22px #b02dff; }
+  .ev.thanks small { display: block; font-size: 26px; color: #fff; }
   /* the arrival spotlight: a warm beam from above onto a bright pool round their feet */
   .ev.vicelight { width: 150px; height: 330px; clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
     background: linear-gradient(rgba(255, 236, 170, 0), rgba(255, 228, 150, .30) 70%, rgba(255, 228, 150, .42)); }
@@ -660,7 +671,15 @@
   // the emote a chatter wears: their message's emote, else the one they wore, else one from the pool by name
   function emoteFor(w, tokens) {
     const own = tokens.find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img');
-    return own || w.emote || poolEmote(w.nick);
+    return own || w.emote || lastEmote.get(w.key) || vipEmote(w.key) || poolEmote(w.nick);
+  }
+  // the emote each chatter wore last, also for those not in the club now: a supporter who walks in wears it (bounded)
+  const lastEmote = new Map();
+  function rememberEmote(key, tokens) {
+    const e = (tokens || []).find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img');
+    if (!e) return;
+    lastEmote.delete(key); lastEmote.set(key, e);
+    if (lastEmote.size > 800) lastEmote.delete(lastEmote.keys().next().value);
   }
   function setEmote(w, e) {
     if (w.emote && emoteKey(w.emote) === emoteKey(e)) return;
@@ -722,8 +741,14 @@
   let walkerSeq = 0;   // seated or leaning: the seat's approach point decides depth and size
   // (owner, 7 Dec 2026: emotes 25% larger by default; panel "Emote size", ?size= in %)
   let SIZE = clamp(Number(q.get('size')) || 125, 50, 200) / 100;
-  const scaleAt = (w) => (personH(depthY(w)) * K * SIZE) / H0;
+  const scaleAt = (w) => (personH(depthY(w)) * K * SIZE * (w.big || 1)) / H0;
   function place(w, t) {
+    // a supporter grows (or shrinks back when their time is up) over about a second
+    if (w.bigTo && w.big !== w.bigTo) {
+      const dt = Math.min(0.1, (t - (w.bigAt || t)) / 1000), b = w.big || 1;
+      w.big = Math.abs(w.bigTo - b) < 0.004 ? w.bigTo : b + (w.bigTo - b) * Math.min(1, dt * 2.2);
+    }
+    w.bigAt = t;
     const s = scaleAt(w);
     const moving = w.pause <= 0;
     const beat = (t / 60000) * BPM * Math.PI * 2;
@@ -892,7 +917,9 @@
     // the longest quiet leave the way people came: out a door or along the sidewalk (gone at once while over by 10). As
     // many as it takes (Sol QA1 9, 9 Dec 2026: one per arrival, so a lower cap from the panel never shrank the crowd);
     // also run every 5 s, for those a show held back
-    const quiet = [...walkers.values()].filter((w) => !w.jan && !w.leaving && !w.script).sort((a, b) => a.last - b.last);
+    // (owner, 10 Dec 2026) VIPs (the hosts) and supporters are never the ones to go; if they alone fill the club, it
+    // holds more than the limit for a while
+    const quiet = [...walkers.values()].filter((w) => !w.jan && !w.leaving && !w.script && !tierOf(w)).sort((a, b) => a.last - b.last);
     let going = [...walkers.values()].filter((w) => w.leaving && !w.jan).length;
     for (const oldest of quiet) {
       if (walkers.size - going <= MAX) return;
@@ -901,7 +928,70 @@
       oldest.leaving = true; oldest.pause = 0; go(oldest, entryPoint()); going++;
     }
   }
-  setInterval(() => { if (scene && !window.Beach?.active) retire(); }, 5000);
+  setInterval(() => { for (const w of walkers.values()) applySup(w); if (scene && !window.Beach?.active) retire(); }, 5000);
+
+  // ---------- who outranks whom (owner, 10 Dec 2026) ----------
+  // tier 2: VIPs from the panel's list (the hosts), while they chatted in the last vipMinutes; tier 1: supporters while
+  // their support lasts; tier 0: everyone else, the first to make room when the club is full
+  let vipCache = { src: null, map: new Map() };
+  function vips() {
+    const list = Array.isArray(ctl.vips) ? ctl.vips : ['kick:dancantstream [emote:5965850:anythingelsedanw]', 'dgg:MrMouton', 'dgg:Destiny'];
+    if (vipCache.src === list) return vipCache.map;
+    const map = new Map();
+    for (const line of list) {
+      const m = /^(kick|dgg):([\w-]{1,30})(?: (\S{1,80}))?$/.exec(String(line).trim());
+      if (m) map.set(`${m[1] === 'kick' ? 'k' : 'd'}:${m[2].toLowerCase()}`, { emote: m[3] || '' });
+    }
+    vipCache = { src: list, map };
+    return map;
+  }
+  function vipEmote(key) {
+    const v = vips().get(key);
+    if (!v?.emote) return null;
+    if (KICK_EMOTE.test(v.emote)) { KICK_EMOTE.lastIndex = 0; return kickTokens(v.emote).find((t) => t.t === 'img') || null; }
+    return SB.emotes.names.has(v.emote) ? { t: 'emote', name: v.emote } : null;
+  }
+  function tierOf(w) {
+    if (vips().has(w.key) && Date.now() - w.last < (ctl.vipMinutes || 90) * 60_000) return 2;
+    return supOf(w.key) ? 1 : 0;
+  }
+  // supporters: how much someone gave, in "subs" (a tier-1 sub; DGG tiers 2-4 count 2/4/8, a $5 donation or 500 KICKs
+  // count one). Each sub's worth makes them 10% bigger (2.5x at most) and keeps them in the club supMinutes longer (4 h
+  // at most). Kept in this browser (localStorage), so a reload or OBS restart doesn't forget them.
+  const SUP_STORE = 'club-supporters';
+  const sups = new Map();
+  try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(SUP_STORE) || '{}'))) if (v && v.until > Date.now()) sups.set(k, v); } catch { /* none */ }
+  const saveSups = () => { try { localStorage.setItem(SUP_STORE, JSON.stringify(Object.fromEntries([...sups].filter(([, v]) => v.until > Date.now())))); } catch { /* full or off */ } };
+  function supOf(key) { const v = sups.get(key); return v && v.until > Date.now() ? v : null; }
+  const TIER_UNITS = [0, 1, 2, 4, 8];
+  function supportUnits(d, src) {
+    const tier = TIER_UNITS[d.tier] || 1;
+    if (d.kind === 'DONATION') return (Number(d.cents) || 0) / 500;
+    if (d.kind === 'KICKS') return (Number(d.kicks) || 0) / 500;
+    if (d.kind === 'MASSGIFT' || d.kind === 'GIFTSUB') return (src === 'k' ? 1 : tier) * Math.max(1, Number(d.n) || 1);
+    return src === 'k' ? 1 : tier;   // SUBSCRIPTION
+  }
+  function applySup(w) {
+    const v = supOf(w.key), big = v && ctl.supporters !== false ? Math.min(2.5, 1 + 0.1 * v.units) : 1;
+    if ((w.bigTo || 1) !== big) w.bigTo = big;
+    w.el.classList.toggle('sup', !!v && ctl.supporters !== false);
+  }
+  function addSupport(src, nick, units, color, test = false) {
+    if (ctl.supporters === false || !(units > 0) || !nick || /^someone$/i.test(nick)) return null;
+    const key = `${src}:${nick.toLowerCase()}`, now = Date.now(), old = supOf(key);
+    const per = (test ? 0.2 : (ctl.supMinutes || 10)) * 60_000;
+    const v = { units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + units * per) };
+    sups.set(key, v); saveSups();
+    // not in the club (or on the way out): they walk in and stay
+    let w = walkers.get(key);
+    if (w?.leaving && !w.jan) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
+    if (!w && scene) {
+      w = makeWalker(key, src, nick, color || SB.nickColor(nick)); walkers.set(key, w);
+      setEmote(w, emoteFor(w, [])); directorArrival(w); retire();
+    }
+    if (w) { w.last = now; applySup(w); w.cheerUntil = performance.now() + 3500; }
+    return w;
+  }
 
   // ---------- jannies (owner, 6 Dec 2026: as in the DinkDonk lobby, "remember always") ----------
   // Mods never walk in as ordinary chatters: a mod's message (DGG `moderator`, Kick `moderator` badge) brings in a
@@ -1014,6 +1104,8 @@
     counts[src]++;
     noteEmotes(`${src}:${nick.toLowerCase()}`, tokens);
     seenMods.set(`${src}:${nick.toLowerCase()}`, { src, nick, color });
+    // (10 Dec 2026) MrMouton is a DGG mod: he walks in as a janny, but his message still gets the DJ sheep's welcome
+    if (/^mrmouton$/i.test(nick)) vipArrival(null, nick);
     let w = walkers.get(`${src}:${nick.toLowerCase()}`);
     if (!w || !w.jan || w.leaving) {
       const act = activeJannies();
@@ -1415,12 +1507,14 @@
   //   quickdraw  HIGH NOON, a tumbleweed rolls by, DRAW!, BANG, the slower one spins down
   //   reeducate  a YEE wearer bursts into its PEPE: "PEPE WINS"
   //   party      the sheep drops the beat: the floor flashes, people pile onto the dance floor and dance
-  //   vice       "The Dear Vice Leader has arrived": a spotlight at the door, the crowd turns and salutes. Plays by itself
-  //              when MrMouton chats (once per 30 min), and "Dear Leader" when Destiny does.
-  const EVENT_NAMES = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'Dear Vice Leader arrives', limbo: 'Limbo on the dance floor' };
+  //   vice       the DJ sheep's welcome (owner, 10 Dec 2026: "it should actually be just the DJ ... because he's the
+  //              sheep"): the sheep hypes at the decks under a spotlight and says "WELCOME TO THE CLUB!". Plays by itself
+  //              when MrMouton chats (once per 30 min).
+  //   leader     "The Dear Leader has arrived": a spotlight at the door, the crowd turns and salutes; when Destiny chats.
+  const EVENT_NAMES = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo on the dance floor' };
   // (Terra QA finding 6, 8 Dec 2026: Test -> Dear Leader showed "Dear Leader has arrived" but the panel said "Dear Vice
   // Leader arrives") the arrival show is named after who arrives
-  const showName = (kind, who) => (kind === 'vice' && (who?.performerTitle || who?.title) === 'DEAR LEADER' ? 'Dear Leader arrives' : EVENT_NAMES[kind]);
+  const showName = (kind) => EVENT_NAMES[kind];
   const events = { enabled: true, running: null, camera: null, nextSmall: performance.now() + rnd(180, 360) * 1000, nextBig: performance.now() + rnd(720, 1200) * 1000, last: '', status: 'idle', queue: null };
   const isYee = (w) => /yee/i.test(w.emote?.name || '') && !/yeehaw/i.test(w.emote?.name || '');
   const isPepe = (w) => /^pepe$|^pepe(?!ga)|pepe$/i.test(w.emote?.name || '') && !/yee/i.test(w.emote?.name || '');
@@ -1677,15 +1771,47 @@
       end(s) { life.limbo = false; limboOn = false; limboWho = null; const w = s.c.w; w.pose = null; w.slow = 0; w.partyDance = false; release(w); },
     },
     vice: {
+      automatic: false, small: true,
+      cast() {
+        const S = art?.mascots?.sheep, a = S && (S.states.get('groove') || S.states.get('idle') || S.states.values().next().value);
+        return a ? { a } : null;
+      },
+      start(c) {
+        const a = c.a, S = art.mascots.sheep, t = performance.now();
+        const head = [a.x + a.w / 2, a.y + a.h * 0.12], feet = [a.x + a.w / 2, a.y + a.h * 0.95];
+        wantMascot(S, 'hype', t, 8500);
+        floorFlash = t + 3000;
+        const light = evEl('vicelight', '<b></b>', feet[0], feet[1], Math.round(feet[1]) + 2);
+        light.style.transform = `translate(${feet[0].toFixed(1)}px, ${feet[1].toFixed(1)}px) translate(-50%, -88%)`;
+        const say = evEl('sheepsay', '', head[0], head[1] - 34, 99999);
+        say.textContent = tx('sheepWelcome', 'WELCOME TO THE CLUB!');
+        say.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.08, offset: 0.06 }, { opacity: 1, scale: 1, offset: 0.12 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 8000, fill: 'forwards' });
+        // the crowd near the decks turns to the sheep and cheers
+        let n = 0;
+        for (const o of walkers.values()) {
+          if (o.jan || Math.hypot(o.x - feet[0], o.y - feet[1]) > personH(feet[1]) * 8) continue;
+          SB.faceEmote(o.em, o.emote?.name, feet[0] - o.x); o.cheerUntil = t + rnd(2500, 4000);
+          if (n++ < 8) setTimeout(() => walkers.has(o.key) && floatAt(o, ['♪', '🎧', '🙌'][n % 3], '#ffd27a'), 600 + n * 180);
+        }
+        window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'welcome' } }));
+        return { c, head, light, say };
+      },
+      step(s, t) {
+        events.camera = { x: s.head[0], y: s.head[1] + 40, z: clamp(director.zoom * 1.1, 1.4, 3) };
+        return t - s.start > 8500 ? 'end' : 'play';
+      },
+      end(s) { s.light?.remove(); s.say?.remove(); },
+    },
+    leader: {
       automatic: false, small: false,
       cast(manual, who) {
         if (who && !who.performerTitle) return { w: who, title: who.title };
         if (!manual) return null;
-        // nobody to play it: a performer walks in, the club's sheep in pixels (panel test: "Dear Leader" too)
-        const title = who?.performerTitle || 'DEAR VICE LEADER', name = title === 'DEAR LEADER' ? 'Dear Leader' : 'Dear Vice Leader';
+        // nobody to play it: a performer walks in, the club's sheep in pixels
+        const title = 'DEAR LEADER', name = 'Dear Leader';
         // (each performer its own key: a second arrival overwrote the first one's key while it was walking out, and it froze
         // outside the walker list, Sol QA1 8, 9 Dec 2026)
-        const w = makeWalker(`p:${name.toLowerCase()}:${(SHOWS.vice.n = (SHOWS.vice.n || 0) + 1)}`, 'd', name, '#ffd27a');
+        const w = makeWalker(`p:${name.toLowerCase()}:${(SHOWS.leader.n = (SHOWS.leader.n || 0) + 1)}`, 'd', name, '#ffd27a');
         const dr = (scene.doors || [])[1]; if (dr) { [w.x, w.y] = dr.cross; w.hold = 0.45; }
         walkers.set(w.key, w); w.last = Date.now() - 600_000; w.performer = true;
         setEmote(w, { t: 'img', name: 'sheep', src: sheepSprite() });
@@ -1736,12 +1862,12 @@
     return (sheepUrl = big.toDataURL());
   }
   const vipSeen = new Map();
-  function vipArrival(w, nick) {   // MrMouton or Destiny chatting: their arrival moment (once per 30 min each)
-    const n = nick.toLowerCase(), title = n === 'mrmouton' ? 'DEAR VICE LEADER' : n === 'destiny' ? 'DEAR LEADER' : null;
-    if (!title || Date.now() - (vipSeen.get(n) || 0) < 30 * 60_000) return;
+  function vipArrival(w, nick) {   // MrMouton chatting: the DJ sheep welcomes; Destiny: the Dear Leader arrives (once per 30 min each)
+    const n = nick.toLowerCase(), kind = n === 'mrmouton' ? 'vice' : n === 'destiny' ? 'leader' : null;
+    if (!kind || Date.now() - (vipSeen.get(n) || 0) < 30 * 60_000) return;
     vipSeen.set(n, Date.now());
-    w.title = title;
-    events.request('vice', w);
+    if (kind === 'leader') w.title = 'DEAR LEADER';
+    events.request(kind, kind === 'leader' ? w : undefined);
   }
   events.request = (kind, who) => { if (SHOWS[kind]) { events.queue = { kind, who, at: performance.now() }; events.status = `${showName(kind, who)}: waiting`; } };
   // a hidden tab draws no frames, so nothing plays there; a show the panel asked for waits until the page is in front
@@ -1827,6 +1953,9 @@
       Object.assign(confCv.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', zIndex: '90000', pointerEvents: 'none', imageRendering: 'pixelated' });
       $('people').append(confCv); confG = confCv.getContext('2d');
     }
+    // (owner, 10 Dec 2026: a gift at the beach showed nothing) the confetti falls over what the camera sees, the club or the beach
+    { const z = cam.z || 1, vw = 1920 / z, vh = 1080 / z;
+      Object.assign(confCv.style, { left: `${(cam.x - vw / 2).toFixed(0)}px`, top: `${(cam.y - vh / 2).toFixed(0)}px`, width: `${vw.toFixed(0)}px`, height: `${vh.toFixed(0)}px` }); }
     const COLS = ['#ff3fc8', '#33e1ff', '#b45cff', '#ffe36b', '#3dff8a', '#ffffff'];
     const count = Math.min(420, 140 + n * 40);
     for (let i = 0; i < count; i++) confetti.push({ x: rnd(0, 960), y: rnd(-160, -4), vx: rnd(-12, 12), vy: rnd(45, 90), ph: rnd(0, 6.3), c: COLS[i % COLS.length], wide: Math.random() < 0.5 });
@@ -1836,7 +1965,15 @@
     const what = kind === 'GIFTSUB' || kind === 'MASSGIFT' ? (n > 1 ? `GIFTED ${n} SUBS` : 'GIFTED A SUB') : kind === 'DONATION' ? 'DONATED' : kind === 'KICKS' ? 'SENT KICKS' : 'SUBSCRIBED';
     // (owner, 7 Dec 2026: "SUBSCRIBED · DGG" read as "subscribe.dgg"; now "SUBSCRIBED TO DGG", "GIFTED 5 SUBS ON KICK")
     const where = src === 'k' ? 'KICK' : 'DGG';
-    screenNote({ big: `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`, small: kind === 'KICKS' ? what : what === 'SUBSCRIBED' ? `SUBSCRIBED ${src === 'k' ? 'ON' : 'TO'} ${where}` : `${what} ON ${where}`, ms: 12_000, cls: 'live' });
+    const small = kind === 'KICKS' ? what : what === 'SUBSCRIBED' ? `SUBSCRIBED ${src === 'k' ? 'ON' : 'TO'} ${where}` : `${what} ON ${where}`;
+    screenNote({ big: `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`, small, ms: 12_000, cls: 'live' });
+    if (window.Beach?.active) {   // the club's screen is off camera at the beach: the thank-you shows over the sand
+      const z = cam.z || 1, el = evEl('thanks', '', cam.x, cam.y - 300 / z, 99999);
+      el.textContent = `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`;
+      const sm = document.createElement('small'); sm.textContent = small; el.append(sm);
+      el.style.transform += ` scale(${(1 / z).toFixed(3)})`;
+      el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 8000, fill: 'forwards' }).onfinish = () => el.remove();
+    }
     window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'support', nick } }));
   }
   function stepConfetti(dt, t) {
@@ -1852,7 +1989,7 @@
       confG.fillRect(Math.round(p.x), Math.round(p.y), flip ? 3 : 2, flip ? 2 : 3);   // 6x4 / 4x6 stage px: a pixel ribbon turning
     }
   }
-  SB.on('support', (d) => celebrate(d.kind, d.nick, 1, 'd'));
+  SB.on('support', (d) => { celebrate(d.kind, d.nick, d.kind === 'MASSGIFT' ? d.n || 1 : 1, 'd'); addSupport('d', d.nick, supportUnits(d, 'd')); });
   SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote); } });
 
   // ---------- chat (both crowds) ----------
@@ -1862,6 +1999,7 @@
     counts[src]++;
     const key = `${src}:${nick.toLowerCase()}`;
     noteEmotes(key, tokens);
+    rememberEmote(key, tokens);
     let w = walkers.get(key);
     if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!')) queueLine(w, tokens); return; }
     if (w?.jan) { w.el.remove(); walkers.delete(key); w = null; }
@@ -1869,7 +2007,7 @@
     // who walks in (DinkDonk's "Who walks in"): everyone, or only chatters who tag a name (those already in still talk)
     // (?everyone=1 on the page's address wins over the panel's tag setting: everyone walks in; Sol QA1 12, 9 Dec 2026)
     if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
-    if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); }
+    if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); applySup(w); }
     vipArrival(w, nick);
     w.last = Date.now();
     // (8 Dec 2026) someone in a costume (a show's role, the ending's sunset couple) keeps it while they chat; their
@@ -1888,7 +2026,7 @@
     es.onopen = () => { onCtl.fresh = true; };
     es.onerror = () => { if (es.readyState !== EventSource.CLOSED) ack('live link to the panel dropped, reconnecting', true); };
     es.addEventListener('ctl', (ev) => { try { onCtl(JSON.parse(ev.data)); } catch (e) { console.warn('ctl', e); } });
-    es.addEventListener('support', (ev) => { if (!chat) return; try { const d = JSON.parse(ev.data); celebrate(d.kind, d.nick, d.n || 1, 'k'); } catch (e) { console.warn('support', e); } });
+    es.addEventListener('support', (ev) => { if (!chat) return; try { const d = JSON.parse(ev.data); celebrate(d.kind, d.nick, d.n || 1, 'k'); addSupport('k', d.nick, supportUnits(d, 'k')); } catch (e) { console.warn('support', e); } });
     es.onmessage = (ev) => {
       if (!chat) return;
       let m; try { m = JSON.parse(ev.data); } catch { return; }
@@ -2021,10 +2159,11 @@
   }
   function runTest(what, src) {
     const who = src === 'k' ? 'Kick' : 'DGG';
-    if (what === 'sub') celebrate('SUBSCRIPTION', `Test${who}Sub`, 1, src);
-    else if (what === 'gift') celebrate('GIFTSUB', `Test${who}Gifter`, 1, src);
-    else if (what === 'massgift') celebrate(src === 'k' ? 'GIFTSUB' : 'MASSGIFT', `Test${who}Gifter`, 10, src);
-    else if (what === 'donation') celebrate('DONATION', `Test${who}Donor`, 1, src);
+    // (10 Dec 2026) the test supporter walks in, grows and glows like a real one, for a few minutes only
+    if (what === 'sub') { celebrate('SUBSCRIPTION', `Test${who}Sub`, 1, src); addSupport(src, `Test${who}Sub`, 1, null, true); }
+    else if (what === 'gift') { celebrate('GIFTSUB', `Test${who}Gifter`, 1, src); addSupport(src, `Test${who}Gifter`, 1, null, true); }
+    else if (what === 'massgift') { celebrate(src === 'k' ? 'GIFTSUB' : 'MASSGIFT', `Test${who}Gifter`, 10, src); addSupport(src, `Test${who}Gifter`, 10, null, true); }
+    else if (what === 'donation') { celebrate('DONATION', `Test${who}Donor`, 1, src); addSupport(src, `Test${who}Donor`, 2, null, true); }
     else if (what === 'poll' || what === 'pollend') { pollPolls().then(() => drawScreen(true)); setTimeout(() => pollPolls().then(() => drawScreen(true)), 1500); }
     else if (what === 'combo') { const n = pool.includes('PEPE') ? 'PEPE' : pool[0] || 'PEPE'; cheered.set(n, Date.now()); cheer(n); }
     else if (what === 'janny') {
@@ -2032,7 +2171,8 @@
       onModMessage(src, nick, src === 'k' ? '#53fc18' : '#DB4C1C', text, kickTokens(text));
       seenMods.delete(`${src}:${nick.toLowerCase()}`);   // not a real mod: never a stand-in later
     }
-    else if (what === 'vice' || what === 'leader') { events.interrupt('panel test'); events.request('vice', { performerTitle: what === 'leader' ? 'DEAR LEADER' : 'DEAR VICE LEADER' }); }
+    else if (what === 'vice') { events.interrupt('panel test'); events.request('vice'); }
+    else if (what === 'leader') { events.interrupt('panel test'); events.request('leader', { performerTitle: 'DEAR LEADER' }); }
   }
   let clubName = '';
   async function pollCtl() {
@@ -3118,7 +3258,7 @@
 
   // for /club/beach.js (look-02): the pieces of the club it drives
   window.__club = { walkers, people, cam, get scene() { return scene; }, go, cast, release, nearestClear, events, director, endFollow, SB,
-    K, H0, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear };
+    K, H0, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf };
 
   async function loadScene() {
     for (const u of [...(art ? [art.from + 'scene.json'] : []), '/club/data/scene-04.json', '/mm/drafts/m03/floor-04.json']) {
