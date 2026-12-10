@@ -17,8 +17,11 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   code or docs; README screenshots blur chat bubbles (real people's usernames). A finished, checked change goes to the
   local files, both hosted clubs and the repo (commit your own files only, push) in the same turn.
 - The owner's standing rules in `../standby/AGENTS.md` apply here too (art workflow, one question at a time, American
-  English, dates like "5 Dec 2026", no computer use, no secrets in files, check Codex weekly usage and pause at 95%).
-- Design and visual work is GPT-6.2 Astra's (high effort, normal speed); Claude Opus 5.5 orchestrates and reviews.
+  English, dates like "5 Dec 2026", no computer use, no secrets in files, check Codex weekly usage and stop at 90%: owner, 10 Dec 2026).
+- **Every Codex job runs on GPT-6.2 Sol, high effort, and stops at 90% weekly usage** (owner, 10 Dec 2026: "we need to start
+  chilling with Astra because the usage is getting kind of high ... everything else is done on 6.2 sol, high, and ...
+  everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.2-sol -c
+  model_reasoning_effort=high`). Read Astra and Terra below as Sol. Claude Opus 5.5 orchestrates and reviews.
 - **QA passes: GPT-6.1 Terra at ultra effort** (owner, 8 Dec 2026: "terra as QA was actually ok, we'll keep using it
   in the future for QA"). Report only; Claude checks every finding against the code before fixing. Example brief:
   `briefs/TERRA-QA1-full-pass.md`; first report: `qa/terra-1/REPORT.md` (local).
