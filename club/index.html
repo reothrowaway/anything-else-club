@@ -178,6 +178,23 @@
     background: linear-gradient(rgba(255, 236, 170, 0), rgba(255, 228, 150, .30) 70%, rgba(255, 228, 150, .42)); }
   .ev.vicelight b { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; border-radius: 50%;
     background: radial-gradient(closest-side, rgba(255, 244, 200, .85), rgba(255, 214, 120, .45) 55%, rgba(255, 200, 100, 0)); }
+  /* the Dear Leader is the golden WEOW (owner, 10 Dec 2026: "should actually be the weow emote, in it's golden form,
+     glowing with yellow arriving, not a sheep"). DGG's WEOW is one picture now (36x35, Dec 2026; the old sheet with a
+     gold cell at x 166 that DinkDonk's golden WEOW used is gone), and DGG's own rare gold WEOW is that picture with a
+     gold glow (#fec947, RARE-GOLD-PULSATE). Here the face itself turns gold (a sepia tint), with DGG's pulsing gold
+     glow, an aura with sparkles (from DinkDonk's golden WEOW, lobby.html queue 65 L50) and a gold name. */
+  .w.gold .em > span { filter: sepia(1) saturate(3.4) hue-rotate(-12deg) brightness(1.12) contrast(1.05); }
+  .w.gold .em { animation: goldglow 1.2s ease-in-out infinite alternate; }
+  @keyframes goldglow { from { filter: drop-shadow(0 0 2px #fff6e1) drop-shadow(0 0 5px #fec947); }
+    to { filter: brightness(1.12) drop-shadow(0 0 2px #fff6e1) drop-shadow(0 0 11px #fec947); } }
+  .w.gold .nm { color: #ffd75a !important; text-shadow: 0 0 6px rgba(255, 200, 60, .9); }
+  .w .aura { position: absolute; left: -62px; top: -92px; width: 124px; height: 124px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(255, 214, 90, .5), rgba(255, 190, 50, .34) 50%, rgba(255, 170, 30, 0));
+    animation: aura 1.5s ease-in-out infinite alternate; }
+  @keyframes aura { from { transform: scale(.84); opacity: .68; } to { transform: scale(1.12); opacity: 1; } }
+  .w .aura i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fffbe0;
+    box-shadow: 0 0 6px 2px rgba(255, 220, 110, .9); animation: twinkle 1.2s ease-in-out infinite; }
+  @keyframes twinkle { 0%, 100% { transform: scale(.2); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
   #label { position: absolute; left: 14px; bottom: 12px; z-index: 200000; font: 700 15px/1.25 Verdana, sans-serif;
     color: #fff; background: rgba(12, 8, 28, .74); padding: 5px 11px 6px; border-radius: 4px; }
   #label small { font-weight: 400; opacity: .8; }
@@ -1983,18 +2000,19 @@
           return { w, title: who.title };
         }
         if (!manual) return null;
-        // nobody to play it: a performer walks in, the club's sheep in pixels
+        // nobody to play it: a performer walks in as the golden WEOW (owner, 10 Dec 2026; it was a pixel sheep)
         const title = 'DEAR LEADER', name = 'Dear Leader';
         // (each performer its own key: a second arrival overwrote the first one's key while it was walking out, and it froze
         // outside the walker list, Sol QA1 8, 9 Dec 2026)
         const w = makeWalker(`p:${name.toLowerCase()}:${(SHOWS.leader.n = (SHOWS.leader.n || 0) + 1)}`, 'd', name, '#ffd27a');
         const dr = (scene.doors || [])[1]; if (dr) { [w.x, w.y] = dr.cross; w.hold = 0.45; }
         walkers.set(w.key, w); w.last = Date.now() - 600_000; w.performer = true;
-        setEmote(w, { t: 'img', name: 'sheep', src: sheepSprite() });
+        gildLeader(w, true);
         return { w, title };
       },
       start(c) {
         const w = c.w, door = (scene.doors || [])[1] || (scene.doors || [])[0];
+        gildLeader(w, true);   // Destiny too wears the golden WEOW while the event plays, then gets their own emote back
         const beach = beachShows();
         if (beach) {
           const route = beach.entry(), [first, ...via] = route;
@@ -2012,6 +2030,7 @@
       },
       step(s, t) {
         const w = s.c.w, e = t - s.start;
+        gildLeader(w, true);   // (cheap when nothing changed; a message mid-event swaps the emote, this puts the gold back)
         events.camera = { x: w.x, y: w.y - 50, z: clamp(director.zoom * 1.1, 1.4, 3) };
         if (s.caption) s.caption.style.transform = `translate(${w.x}px, ${w.y - 140}px) translate(-50%, -50%)`;
         if (!s.light) s.light = evEl('vicelight', '<b></b>', w.x, w.y, Math.round(w.y) - 1);
@@ -2032,23 +2051,38 @@
         s.light?.remove(); s.caption?.remove();
         const w = s.c.w;
         if (s.beach && w.performer) { w.el.remove(); walkers.delete(w.key); }
-        else if (w.performer) { w.leaving = true; w.script = false; w.pause = 0; go(w, entryPoint()); }
-        else showRelease(w);
+        else if (w.performer) { w.leaving = true; w.script = false; w.pause = 0; go(w, entryPoint()); }   // (leaves still golden)
+        else { gildLeader(w, false); showRelease(w); }
       },
     },
   };
-  let sheepUrl = null;
-  function sheepSprite() {   // 16x13 pixel sheep, white wool and a dark face (the club's mascot, no likeness of anyone)
-    if (sheepUrl) return sheepUrl;
-    const art = ['....WWWWWW......', '..WWWWWWWWWW....', '.WWWWWWWWWWWW...', 'WWWWWWWWWWWWWDD.', 'WWWWWWWWWWWWDDDD', 'WWWWWWWWWWWWDEDD',
-      'WWWWWWWWWWWWDDDD', '.WWWWWWWWWWWWDD.', '..WWWWWWWWWWW...', '...D..D..D..D...', '...D..D..D..D...', '...D..D..D..D...', '...K..K..K..K...'];
-    const c = document.createElement('canvas'); c.width = 16; c.height = 13;
-    const g = c.getContext('2d');
-    const C = { W: '#f4f0ff', D: '#2a2238', E: '#ffffff', K: '#120d1f' };
-    art.forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) { g.fillStyle = C[ch]; g.fillRect(x, y, 1, 1); } }));
-    const big = document.createElement('canvas'); big.width = 64; big.height = 52;
-    const bg2 = big.getContext('2d'); bg2.imageSmoothingEnabled = false; bg2.drawImage(c, 0, 0, 64, 52);
-    return (sheepUrl = big.toDataURL());
+  // The Dear Leader is the golden WEOW (owner, 10 Dec 2026): the chatter wears WEOW, and .w.gold turns its face gold
+  // with a pulsing yellow glow; the aura with sparkles sits behind it (CSS above).
+  // Off again: the aura goes and the chatter wears their own emote (their latest, else the one they had before).
+  function gildLeader(w, on) {
+    if (!w?.el) return;
+    if (on) {
+      if (!('leaderWas' in w)) w.leaderWas = w.emote;
+      if (w.emote?.t !== 'emote' || w.emote.name !== 'WEOW') setEmote(w, { t: 'emote', name: 'WEOW' });
+      if (!w.el.classList.contains('gold')) w.el.classList.add('gold');
+      if (!w.aura) {
+        w.aura = document.createElement('div'); w.aura.className = 'aura';
+        for (const [x, y, d] of [[14, 30, 0], [96, 22, 0.4], [104, 78, 0.8], [22, 92, 0.2]]) {
+          const sp = document.createElement('i');
+          sp.style.cssText = `left:${x}px;top:${y}px;animation-delay:${-d}s`;
+          w.aura.append(sp);
+        }
+        w.bsc.prepend(w.aura);   // behind the emote
+      }
+      if (w.aura.parentNode !== w.bsc || w.bsc.firstElementChild !== w.aura) w.bsc.prepend(w.aura);
+      return;
+    }
+    w.aura?.remove(); w.aura = null;
+    w.el.classList.remove('gold');
+    if (!('leaderWas' in w)) return;
+    const back = lastEmote.get(w.key) || w.leaderWas;
+    delete w.leaderWas;
+    if (back) setEmote(w, back);
   }
   const vipSeen = new Map();
   function vipArrival(w, nick) {   // MrMouton chatting: the DJ sheep welcomes; Destiny: the Dear Leader arrives (once per 30 min each)
