@@ -819,15 +819,19 @@
   // frames headless with 100+ chatters.) One 960x540 canvas between the room and the walkers, at the art's native
   // pixels, redrawn with the room at the art frame rate: one small cached sprite per emote (its still frame), one
   // drawImage per chatter. Panel "Chatters reflect in the floor" / ?refl=0 = off.
-  const reflCv = document.createElement('canvas'); reflCv.id = 'refl'; reflCv.width = 960; reflCv.height = 540;
-  Object.assign(reflCv.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', zIndex: '1', imageRendering: 'pixelated', pointerEvents: 'none' });
+  // (owner, 10 Dec 2026: "the reflection jitter is still there") The canvas was the art's half resolution: a walking
+  // emote glides ~1 px a frame while its reflection jumped 0 or 2 px (2.5 on screen at the wide zoom), its size popped in
+  // 5 % steps, and it moved only on the art's beat. Now: full stage resolution, smooth (not pixel-snapped) scaling, the
+  // exact position and size of the emote, redrawn every page frame right after the chatters are placed.
+  const reflCv = document.createElement('canvas'); reflCv.id = 'refl'; reflCv.width = 1920; reflCv.height = 1080;
+  Object.assign(reflCv.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', zIndex: '1', pointerEvents: 'none' });
   people.before(reflCv);
   const rctx = reflCv.getContext('2d');
-  rctx.imageSmoothingEnabled = false;
+  rctx.imageSmoothingEnabled = true; rctx.imageSmoothingQuality = 'medium';
   const reflSprites = new Map();   // emote key -> sprite canvas | 'pending' | 'none'
   const reflOn = () => (q.has('refl') ? q.get('refl') !== '0' : ctl.reflections !== false);
-  let reflWas = null;
-  function applyRefl() { const on = reflOn(); if (on !== reflWas) { reflWas = on; reflCv.style.display = on ? '' : 'none'; if (!on) rctx.clearRect(0, 0, 960, 540); } }
+  let reflWas = null, reflDirty = false;
+  function applyRefl() { const on = reflOn(); if (on !== reflWas) { reflWas = on; reflCv.style.display = on ? '' : 'none'; if (!on) { rctx.clearRect(0, 0, 1920, 1080); reflDirty = false; } } }
   const loadImgEl = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
   async function emoteStill(em) {   // the emote's still frame at its box size (stage px), or null
     const W = em.offsetWidth, H = em.offsetHeight;
@@ -889,17 +893,15 @@
   // never turned with the emote. Now each emote's reflection is made once per size step (1/20) and facing, scaled with
   // smoothing, and drawn 1:1 on whole pixels.
   const reflScaled = new Map();
-  function reflAt(w, sp, s) {
-    const flip = w.em?.dataset.flip === 'true', b = Math.max(1, Math.round(s * 20)), key = `${w.jan && !w.emote ? 'jan' : emoteKey(w.emote)}@${b}${flip ? 'f' : ''}`;
+  function reflAt(w, sp) {   // the sprite, mirrored sideways when the emote faces the other way (one cached copy)
+    if (w.em?.dataset.flip !== 'true') return sp;
+    const key = `${w.jan && !w.emote ? 'jan' : emoteKey(w.emote)}@f`;
     let c = reflScaled.get(key);
     if (c && c.src === sp) return c;
-    if (reflScaled.size > 2500) reflScaled.clear();
-    const k = b / 20 / 2, tw = Math.max(1, Math.round(sp.width * k)), th = Math.max(1, Math.round(sp.height * k));
-    c = document.createElement('canvas'); c.width = tw; c.height = th; c.src = sp; c.pad = sp.pad || 0;
+    if (reflScaled.size > 1600) reflScaled.clear();
+    c = document.createElement('canvas'); c.width = sp.width; c.height = sp.height; c.src = sp; c.pad = sp.pad || 0;
     const g = c.getContext('2d');
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    if (flip) { g.translate(tw, 0); g.scale(-1, 1); }
-    g.drawImage(sp, 0, 0, tw, th);
+    g.translate(sp.width, 0); g.scale(-1, 1); g.drawImage(sp, 0, 0);
     reflScaled.set(key, c);
     return c;
   }
@@ -907,17 +909,18 @@
   function drawRefl() {
     if (!reflWas) return;
     const t0 = performance.now(); let n = 0;
-    rctx.clearRect(0, 0, 960, 540);
+    if (reflDirty) rctx.clearRect(0, 0, 1920, 1080);
+    reflDirty = false;
     for (const w of walkers.values()) {
       if (!w.placed || w.hold > 0 || (w.seat && w.seat.kind === 'seat' && w.pause > 0)) continue;
       if (w.el.style.visibility === 'hidden' || w.el.style.opacity === '0') continue;   // (Terra QA finding 4: the fight's two fighters, hidden in the dust cloud, still showed their reflections)
       const sp = reflSprite(w);
       if (!sp) continue;
-      const s = scaleAt(w), r = reflAt(w, sp, s);
+      const s = scaleAt(w), r = reflAt(w, sp);
       // right under the emote's lowest drawn pixel, bounce and sway included: no gap (owner, 7 Dec 2026); one clean
       // mirror image (the art's 1-px streak rows punched out of it read as interlacing, owner 7 Dec 2026)
-      const fx = w.x + (w.dxR || 0), fy = w.y - r.pad * s - (w.bobR || 0);
-      rctx.drawImage(r, Math.round(fx / 2 - r.width / 2), Math.floor(fy / 2)); n++;
+      const dw = r.width * s, dh = r.height * s, fx = w.x + (w.dxR || 0), fy = w.y - (r.pad || 0) * s - (w.bobR || 0);
+      rctx.drawImage(r, fx - dw / 2, fy, dw, dh); n++; reflDirty = true;
     }
     reflCost.ms += (performance.now() - t0 - reflCost.ms) * 0.05; reflCost.n = n;
   }
@@ -1321,7 +1324,35 @@
     director.spot = { ...pick, until: performance.now() + PEEK_LEN };
     return true;
   }
+  // dance-floor zoom (owner, 10 Dec 2026): when at least 5 chatters wear a dancing emote for 3 s, the director zooms in on
+  // the dance floor and stays while 5 or more dance, at most 30 s, then 10 s of cooldown. Shows, a follow and the beach
+  // trip win: it doesn't start during them and ends at once if one starts. Part of the automatic director (Auto on).
+  // ?dancezoom=0 off.
+  const DANCE_ZOOM = { on: q.get('dancezoom') !== '0', need: 5, wait: 3000, max: 30000, cool: 10000, since: 0, coolUntil: 0, spot: null };
+  const dancersNow = () => { let n = 0; for (const w of walkers.values()) if (isDancer(w) && !w.leaving && w.placed && !(w.hold > 0)) n++; return n; };
+  function stepDanceZoom(now) {
+    const Z = DANCE_ZOOM;
+    if (Z.spot && director.spot !== Z.spot) { Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool; }   // something else took the camera
+    const blocked = !Z.on || !director.on || !!window.Beach?.active || !!events.running || !!director.follow || director.wantNext;
+    const n = blocked && !Z.spot ? 0 : dancersNow();
+    if (Z.spot) {
+      if (blocked || n < Z.need || now >= Z.spot.until) {
+        director.spot = null; Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool;
+        director.next = Math.max(director.next, now + director.every * 1000 * rnd(0.4, 0.7));
+      }
+      return;
+    }
+    if (blocked || n < Z.need || now < Z.coolUntil) { Z.since = 0; return; }
+    if (!Z.since) { Z.since = now; return; }
+    if (now - Z.since < Z.wait) return;
+    const d = peekSpots().find((x) => x.name === 'dance');
+    if (!d) return;
+    director.turnAt = 0;
+    Z.spot = director.spot = { ...d, until: now + Z.max, dance: true };
+  }
   function stepDirector(now) {
+    stepDanceZoom(now);
+    if (DANCE_ZOOM.spot) return;
     const beach = window.Beach?.active ? window.Beach : null;
     if (beach && beach.mode !== 'beach') return;
     if (director.spot && now > director.spot.until) { director.spot = null; director.next = now + director.every * 1000 * rnd(0.4, 0.7); }
@@ -3289,7 +3320,6 @@
     const ldt = 1 / ART_FPS;
     for (const a of art.lights) a.level = a.fn(t, ldt);
     compose();
-    drawRefl();
   }
 
   // ---------- loop ----------
@@ -3374,12 +3404,13 @@
       // and every frame: none. ?warmms= sets the interval, for tests)
       const hid = window.Beach?.clubHidden;
       if (art && (!hid || t - (tick.warm || 0) > WARM_MS)) { tick.warm = t; try { stepArt(t, dt); } catch (e) { artFail('step', e); } } else if (!art && !scene.occluders?.[0]?.file) drawDance(t);
+      if (!hid) drawRefl();   // every frame, with the chatters (not on the art's beat)
     }
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
 
-  window.stats = () => ({ doorQueue: queue.length, vip: life.vipUntil > performance.now(), refl: `${reflCost.ms.toFixed(3)} ms/frame, ${reflCost.n} drawn`, walkers: walkers.size, dancers: [...walkers.values()].filter(isDancer).length, onFloor: [...walkers.values()].filter((w) => onDance(w.x, w.y)).length, wrongSide: [...walkers.values()].filter((w) => w.pause > 0 && onDance(w.x, w.y) !== isDancer(w)).length, dgg: counts.d, kick: counts.k, bubbles: bubbles.length, dggStatus: SB.status,
+  window.stats = () => ({ danceZoom: DANCE_ZOOM.spot ? `on, ${Math.round((DANCE_ZOOM.spot.until - performance.now()) / 1000)} s left` : DANCE_ZOOM.since ? 'arming' : 'off', doorQueue: queue.length, vip: life.vipUntil > performance.now(), refl: `${reflCost.ms.toFixed(3)} ms/frame, ${reflCost.n} drawn`, walkers: walkers.size, dancers: [...walkers.values()].filter(isDancer).length, onFloor: [...walkers.values()].filter((w) => onDance(w.x, w.y)).length, wrongSide: [...walkers.values()].filter((w) => w.pause > 0 && onDance(w.x, w.y) !== isDancer(w)).length, dgg: counts.d, kick: counts.k, bubbles: bubbles.length, dggStatus: SB.status,
     jannies: activeJannies().map((j) => `${j.src}:${j.nick}${j.auto ? ' (stand-in)' : ''}`), emotes: SB.emotes.names.size, seven: Object.keys(seven).length, occluders: art ? art.holdouts.length : scene?.occluders?.length || 0, art: art ? `${art.lights.length} lights, ${art.doors.length} doors, ${art.motion?.length || 0} loops, ${art.sweeps?.size || 0} sweeps` : 'none', traffic: art ? trafficEls.map((x) => x.v.id).join(' ') : '', windFrames: art ? art.motion.filter((a) => a.group === 'wind').slice(0, 8).map((a) => a.frame).join(',') : '', rain: +weather.rain.toFixed(2), seated: [...walkers.values()].filter((w) => w.seat).length, doorsOpen: art ? art.doors.filter((a) => a.frame > 0.5).length : 0, live: status.live,
     groups: groups.map((g) => `${g.spot?.name || 'janny ' + g.jan?.nick}:${g.members.filter((m) => m.arrived).length}/${g.members.length}`).join(' | '), queued: [...walkers.values()].reduce((n, w) => n + (w.lines?.length || 0), 0),
     routed: [...walkers.values()].filter((w) => w.path?.length).length, leaving: [...walkers.values()].filter((w) => w.leaving).length, moves: [...walkers.values()].filter((w) => onDance(w.x, w.y) && w.pause > 0).map((w) => w.move).join(','), nav: nav ? `${nav.cols}x${nav.rows}` : '', poll: livePoll()?.question || '', mascots: Object.entries(art?.mascots || {}).map(([k, m]) => `${k}:${m.cur}${m.want !== m.cur ? '>' + m.want : ''}`).join(' '), event: events.status, eventLog: (events.log || []).join(' | '), cam: `${cam.z.toFixed(2)}${director.follow ? ' follow ' + director.follow.w.nick : director.spot ? ' spot ' + director.spot.name : events.camera ? ' show' : ''}${director.on ? '' : ' (director off)'}` });
