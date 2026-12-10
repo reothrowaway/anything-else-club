@@ -326,6 +326,8 @@ const TEXT_DEFAULTS = {
   limbo1: 'LIMBO!', limbo2: 'HOW LOW CAN YOU GO?', limboChamp2: 'LIMBO CHAMPION OF THE CLUB',
   leaderArrive2: 'HAS ARRIVED · ALL RISE', viceArrive2: 'HAS ARRIVED · ALL HAIL',
   sheepWelcome: 'WELCOME TO THE CLUB!',   // the DJ sheep's line when MrMouton chats (owner, 10 Dec 2026)
+  // the beach versions of the shows (Astra M34, 10 Dec 2026)
+  beachWelcome: 'WELCOME TO THE BEACH!', beachParty2: 'THE BONFIRE BEAT', beachLimboChamp2: 'LIMBO CHAMPION OF THE BEACH',
 };
 const textOk = (v) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -352,6 +354,9 @@ const CTL_DEFS = {
   directorEvery: { def: 60, check: (v) => Number.isInteger(v) && v >= 30 && v <= 1800 },
   directorZoom: { def: 2.5, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 3 },
   timedEvents: { def: true, check: (v) => typeof v === 'boolean' },
+  // the beach dance party's own instrumental from the page (Astra M34); off by default: in OBS it would play into the
+  // stream over the hosts' music (10 Dec 2026)
+  partyMusic: { def: false, check: (v) => typeof v === 'boolean' },
   // DinkDonk's general scene settings (owner, 7 Dec 2026: "anything that is not specific to dinkdonk should be also
   // here"; standby/shared/settings.js): bubble look and placement, bubbles on screen, wide shot zoom, janny clock-off,
   // most chatters, who walks in, and the screen text (the club's version of the lobby marquee's letterboard)

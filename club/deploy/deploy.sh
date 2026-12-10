@@ -44,7 +44,7 @@ fi
 OUT="$MM/dist/club-web-$INSTANCE"
 rm -rf "$OUT"
 mkdir -p "$OUT/club/data" "$OUT/club/assets" "$OUT/drafts/m03" "$OUT/shared"
-cp "$CLUB/server.mjs" "$CLUB/index.html" "$CLUB/control.html" "$CLUB/look.js" "$CLUB/look-director.js" "$CLUB/panel-key.js" "$CLUB/filter-menu.js" "$CLUB/loading.js" "$CLUB/beach.js" "$CLUB/beach-life.js" "$OUT/club/"
+cp "$CLUB/server.mjs" "$CLUB/index.html" "$CLUB/control.html" "$CLUB/look.js" "$CLUB/look-director.js" "$CLUB/panel-key.js" "$CLUB/filter-menu.js" "$CLUB/loading.js" "$CLUB/beach.js" "$CLUB/beach-shows.js" "$CLUB/beach-life.js" "$OUT/club/"
 # /club/index-qa.html on the hosted clubs is the live page (the local QA copy holds unpromoted work and its own scripts,
 # such as beach-qa.js, that never ship)
 cp "$CLUB/index.html" "$OUT/club/index-qa.html"

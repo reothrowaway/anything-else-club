@@ -85,6 +85,7 @@
     const sand = (ri >= 0 ? b.walk?.[ri] : (b.walk || []).at(-1))?.map(pt) || null;
     return {
       landing: box, sand, crosswalk: b.walk_regions?.find((r) => r.id === 'crosswalk')?.polygon?.map(pt),
+      sandObstacles: (b.avoid || []).filter((poly) => poly.some((p) => pt(p)[1] > 1782)).map((poly) => poly.map(pt)),
       route: (b.crossing_route || b.route || b.crossing || []).map(pt),
       spots: spots.map((p, i) => ({ i: p.id || i, x: pt(p)[0], y: pt(p)[1], kind: KIND[p.activity || p.kind] || 'open', facing: p.facing || null })),
       rake: (b.janny_spots || b.rake || b.rake_spots || []).map(pt),
@@ -122,7 +123,9 @@
     }
     B.ph = C.scene?.person?.hBottom || 70;
     removedActors.observe(C.people, { childList: true });
+    showPaths = buildShowPaths();
     moreSpots();
+    prepareRain();
     addRippleStyle();
     landing = P.s.landing;
     crossingBox = roadCrossing(P.s.route);
@@ -179,6 +182,64 @@
     const cols = a.cols || 1, fw = a.im.width / cols, fh = a.im.height / (a.rows || 1);
     g.drawImage(a.im, (f % cols) * fw, Math.floor(f / cols) * fh, fw, fh, dx, dy, dw, dh);
   }
+
+  // Rain uses world pixels, like the club's 12 fps road sheets. Their drops span
+  // 2–4 native pixels and move about two native pixels between successive exposures.
+  // Keeping the rain on the tall scene makes a camera pan travel through it.
+  const rainColors = ['#d3d9ff', '#ffd2ec', '#a7dded', '#ffe1a0'];
+  let drops = [], rings = [];
+  function prepareRain() {
+    let seed = 93743;
+    const sample = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let row = 0; row < cv.height + 38; row += 25) for (let col = -8; col < cv.width; col += 29) {
+      const x = col + sample() * 29, y = row + sample() * 25;
+      const nearFire = Math.hypot(x - FIRE[0] / 2, y - (FIRE[1] - CLUB_H) / 2) < 80;
+      drops.push({ x, y, phase: sample(), speed: 18 + sample() * 14, span: 25 + sample() * 20,
+        length: 2 + Math.floor(sample() * 3), color: nearFire && sample() < 0.6 ? 3 : Math.floor(sample() * 3),
+        alpha: 0.28 + sample() * 0.42 });
+    }
+    if (!shore) return;
+    // Sample the measured shore independently at each landing point. Some drops
+    // hit wet sand just above the break, the others land farther out in the water.
+    for (let x = 4; x < cv.width; x += 16) {
+      const xx = Math.round(x + sample() * 13);
+      const edge = shore.cols[clamp(Math.round((xx * 2 - shore.x0) / shore.sx / 4), 0, shore.cols.length - 1)];
+      if (!Number.isFinite(edge)) continue;
+      const top = (edge - CLUB_H) / 2;
+      for (let y = top - 13 + sample() * 8; y < cv.height; y += 14 + sample() * 16) {
+        rings.push({ x: xx, y: Math.round(y), sand: y < top, speed: 0.38 + sample() * 0.26,
+          phase: sample(), width: 3 + sample() * 5 });
+      }
+    }
+  }
+  function drawRain(t, x0, x1, y0, y1) {
+    const rain = C.weather.rain;
+    if (rain < 0.006) return;
+    const seconds = Math.floor(t * 0.012) / 12;
+    for (const r of rings) {
+      if (r.x < x0 - 8 || r.x > x1 + 8 || r.y < y0 - 2 || r.y > y1 + 2) continue;
+      const p = (seconds * r.speed + r.phase) % 1;
+      if (p > 0.42) continue;
+      const u = p / 0.42, rx = Math.round(1 + r.width * u), ry = Math.max(1, Math.round(rx * 0.29));
+      ctx.globalAlpha = rain * (1 - u) * (r.sand ? 0.66 : 0.83);
+      ctx.fillStyle = r.sand ? '#ffd6aa' : '#f6d2f3';
+      ctx.fillRect(r.x - rx + 1, r.y + ry, rx * 2 - 1, 1);
+      ctx.fillRect(r.x - rx, r.y, 1, ry);
+      ctx.fillRect(r.x + rx, r.y, 1, ry);
+      ctx.globalAlpha *= 0.55;
+      ctx.fillRect(r.x - rx + 1, r.y - ry, rx * 2 - 1, 1);
+    }
+    for (const d of drops) {
+      if (d.x < x0 - 8 || d.x > x1 + 8 || d.y < y0 - d.span || d.y > y1 + d.span) continue;
+      const p = (seconds * d.speed / d.span + d.phase) % 1;
+      const x = Math.round(d.x + p * d.span * 0.17), y = Math.round(d.y + (p - 0.5) * d.span);
+      const a = rain * d.alpha * Math.min(1, p * 7, (1 - p) * 7, Math.max(0, y / 16));
+      ctx.fillStyle = rainColors[d.color];
+      ctx.globalAlpha = a * 0.55; ctx.fillRect(x - 1, y - d.length, 1, 2);
+      ctx.globalAlpha = a; ctx.fillRect(x, y - d.length + 2, 1, d.length - 1);
+    }
+    ctx.globalAlpha = 1;
+  }
   function draw(t) {
     if (!cv || t - lastDraw < 1000 / 24) return;
     // only what the camera sees (8 Dec 2026: on the way back up the beach redrew all 147 pieces, both looks during the
@@ -200,6 +261,7 @@
       sheetDraw(ctx, a, frameOf(a, t), a.x / 2, (a.y - CLUB_H) / 2, a.w / 2, a.h / 2);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1);
     for (const o of occl) {
       const on = holdoutOn(o.a);
       if (on !== o.on) { o.on = on; o.c.style.display = on ? 'block' : 'none'; }
@@ -455,6 +517,216 @@
     walkTo(w, spot.x, spot.y, slow, via);
     w.pose = spot.kind === 'wading' ? wadePose(w) : null;
   }
+
+  // The beach already scripts each chatter. A show temporarily owns that same walker,
+  // with no regular spot reserved, until the regular beach activity takes over again.
+  const onSand = (w) => !!w.beach && !w.beach.back && !w.beach.gone && !w.leaving && inSand(w.x, w.y);
+  const canCast = (w) => onSand(w) && free(w) && !w.beach.show && !w.jan && !w.couple && !w.performer;
+  // The park pack gives each post, stair and the volleyball net its own convex
+  // footprint. A crowd coming from all sides needs to pass around those as well
+  // as the two large obstacles in the ordinary beach routes.
+  let showPaths;
+  function buildShowPaths(extra = []) {
+    const nodes = [...corners], obstacles = [...P.s.sandObstacles, ...extra].map((poly) => {
+      const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+      const bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const cx = (bounds[0] + bounds[2]) / 2, cy = (bounds[1] + bounds[3]) / 2;
+      const stride = Math.max(1, Math.floor(poly.length / 8));
+      for (let i = 0; i < poly.length; i += stride) {
+        const dx = xs[i] - cx, dy = ys[i] - cy, k = 1.12 + 3 / (Math.hypot(dx, dy) || 1);
+        nodes.push([cx + dx * k, cy + dy * k]);
+      }
+      return { poly, bounds };
+    });
+    const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const clear = (a, b) => {
+      if (!clearSandPath(a, b)) return false;
+      for (const { poly, bounds: [left, top, right, bottom] } of obstacles) {
+        if (Math.max(a[0], b[0]) < left || Math.min(a[0], b[0]) > right ||
+            Math.max(a[1], b[1]) < top || Math.min(a[1], b[1]) > bottom) continue;
+        // A seated guest may start inside their own activity's footprint.
+        if (inPoly(...a, poly) || inPoly(...b, poly)) continue;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const v = poly[j], w = poly[i];
+          if (side(a, b, v) * side(a, b, w) < 0 && side(v, w, a) * side(v, w, b) < 0) return false;
+        }
+      }
+      return true;
+    };
+    // Overlapping stair and tower footprints share a perimeter. Interior vertices
+    // are never used as shortcuts through the footprint they happen to lie inside.
+    const valid = nodes.filter((p) => ROUND.every(([cx, cy, r]) => Math.hypot(p[0] - cx, p[1] - cy) >= r) &&
+      obstacles.every(({ poly }) => !inPoly(...p, poly)));
+    const links = valid.map(() => []);
+    for (let i = 0; i < valid.length; i++) for (let j = 0; j < i; j++) if (clear(valid[i], valid[j])) {
+      const len = Math.hypot(valid[i][0] - valid[j][0], valid[i][1] - valid[j][1]);
+      links[i].push([j, len]); links[j].push([i, len]);
+    }
+    return { clear, nodes: valid, links };
+  }
+  function showDetour(from, to, paths = showPaths) {
+    const { clear, nodes, links } = paths;
+    if (clear(from, to)) return [];
+    const prev = nodes.map(() => -1), used = new Set();
+    const dist = nodes.map((p) => clear(from, p) ? Math.hypot(from[0] - p[0], from[1] - p[1]) : Infinity);
+    let best = Infinity, end = -1;
+    for (;;) {
+      let i = -1;
+      for (let j = 0; j < nodes.length; j++) if (!used.has(j) && (i < 0 || dist[j] < dist[i])) i = j;
+      if (i < 0 || dist[i] >= best) break;
+      used.add(i);
+      const p = nodes[i], through = dist[i] + Math.hypot(p[0] - to[0], p[1] - to[1]);
+      if (through < best && clear(p, to)) { best = through; end = i; }
+      for (const [j, len] of links[i]) if (dist[i] + len < dist[j]) { dist[j] = dist[i] + len; prev[j] = i; }
+    }
+    if (end < 0) return detour(...from, ...to);
+    const path = [];
+    for (let i = end; i >= 0; i = prev[i]) path.unshift(nodes[i]);
+    return path;
+  }
+  function stageWalk(w, to, speed = 1, via = []) {
+    const from = via.at(-1) || [w.x, w.y];
+    w.atMark = false; w.pause = 0; w.slow = speed;
+    const paths = limboLane && w !== limboLane.w ? limboLane.paths : showPaths;
+    w.path = [...via, ...showDetour(from, to, paths)];
+    [w.tx, w.ty] = to;
+  }
+  const dryMark = ([x, y]) => inSand(x, y) && !isWater(x, y + 12) &&
+    ROUND.every(([cx, cy, r]) => Math.hypot(x - cx, y - cy) > r + 12) &&
+    P.s.sandObstacles.every((poly) => !inPoly(x, y, poly));
+  function showPoint(p) {
+    if (dryMark(p)) return p;
+    for (let r = 12; r <= 300; r += 12) {
+      for (let i = 0; i < 24; i++) {
+        const a = i * Math.PI / 12, near = [p[0] + r * Math.cos(a), p[1] + r * Math.sin(a)];
+        if (dryMark(near)) return near;
+      }
+    }
+    return showCenter('sand');
+  }
+  function showCenter(kind) {
+    if (kind === 'party') return FIRE.slice();
+    if (kind === 'leader') {
+      // Turn west at the foot of the park ladder. The welcoming crowd fits
+      // above the court here, in front of the camera and clear of tower masks.
+      const [x, y] = P.s.route.at(-1) || [904, 1846];
+      return [x - 296, y + 46];
+    }
+    if (kind === 'limbo') {
+      const s = P.s.spots.find((sp) => sp.i === 'open-sand-9');
+      return s ? [s.x, s.y] : [824, 2173];
+    }
+    // The full duel horseshoe needs 424 px of clear frontage. North of the
+    // east disc court it fits above the painted cones and away from the tower
+    // stairs and umbrella canopies, including spectators' heads and names.
+    const disc = P.s.spots.find((sp) => sp.i === 'frisbee-3');
+    return disc ? [disc.x + 13, disc.y - 48] : [1552, 1896];
+  }
+  function holdForShow(w) {
+    if (!w || w.beach?.show || C.walkers.get(w.key) !== w) return;
+    actorElements.set(w.el, w);
+    const former = w.beach?.spot;
+    if (former) release(former.key, w);
+    else C.cast(w, [w.x, w.y]); // also frees a seat/group for a newly arrived VIP
+    unwade(w);
+    w.beach = { show: true, former };
+    w.script = true; w.queued = false; w.upAt = 0; w.departAt = null;
+    w.pose = null; w.zy = undefined; w.path = [];
+    w.tx = w.x; w.ty = w.y; w.atMark = true; w.pause = 9999; w.slow = 1;
+  }
+  function releaseFromShow(w) {
+    if (!w?.beach?.show || C.walkers.get(w.key) !== w) return;
+    const former = w.beach.former;
+    C.release(w);
+    w.script = true;
+    const spot = former && !held(former.key) ? former : (w.jan && rakeSpot(w)) || pickSpot(w);
+    spotsTaken.set(spot.key, w);
+    const route = spread(P.s.route, w.lane ?? 0);
+    const via = inSand(w.x, w.y) ? [] : route.slice(routeSegment(w, route) + 1);
+    setOff(w, spot, 1, via);
+  }
+
+  // A low contestant disappears behind someone standing just past the bar.
+  // Route walkers around the set and temporarily give up a spot inside the
+  // crossing lane. Jannies use their own walker, emote and reservation rules.
+  let limboLane = null, savedLimboPaths = null;
+  function beginLimbo(w, marks) {
+    endLimbo();
+    const [x, y] = marks.under;
+    const left = x - 112, right = x + 112;
+    const top = Math.min(marks.from[1], marks.to[1]) - 33, bottom = Math.max(marks.from[1], marks.to[1]) + 58;
+    if (!savedLimboPaths || savedLimboPaths.x !== x || savedLimboPaths.top !== top || savedLimboPaths.bottom !== bottom) {
+      const poly = [[left, top], [right, top], [right, bottom], [left, bottom]];
+      savedLimboPaths = { x, top, bottom, paths: buildShowPaths([poly]) };
+    }
+    limboLane = { w, left, right, top, bottom, paths: savedLimboPaths.paths,
+      inside: ([px, py]) => px >= left && px <= right && py >= top && py <= bottom,
+      displaced: new Set(), rerouted: new Map(), checked: new WeakMap() };
+  }
+  function clearLimboLane() {
+    const lane = limboLane;
+    if (!lane) return;
+    const intersects = (a, b) => {
+      let enter = 0, leave = 1;
+      for (const [axis, low, high] of [[0, lane.left, lane.right], [1, lane.top, lane.bottom]]) {
+        const delta = b[axis] - a[axis];
+        if (!delta) { if (a[axis] < low || a[axis] > high) return false; continue; }
+        const u = (low - a[axis]) / delta, v = (high - a[axis]) / delta;
+        enter = Math.max(enter, Math.min(u, v)); leave = Math.min(leave, Math.max(u, v));
+        if (enter > leave) return false;
+      }
+      return true;
+    };
+    for (const w of C.walkers.values()) {
+      const b = w.beach;
+      if (!b || b.show || b.back || w.couple || lane.checked.get(w) === w.path || !inSand(w.x, w.y)) continue;
+      const to = [w.tx, w.ty], at = [w.x, w.y];
+      if (lane.inside(to)) {
+        holdForShow(w);
+        lane.displaced.add(w);
+        if (lane.inside(at)) {
+          // Use the nearest side with clear footing. Spread multiple displaced
+          // guests along the perimeter just as we do for the show audience.
+          const xx = clamp(w.x, lane.left, lane.right), yy = clamp(w.y, lane.top, lane.bottom);
+          const exits = [[xx, lane.top - 20], [xx, lane.bottom + 20], [lane.left - 20, yy], [lane.right + 20, yy]];
+          const score = (p) => Math.hypot(w.x - p[0], w.y - p[1]) +
+            90 * [...lane.displaced].filter(o => o !== w && Math.hypot(o.tx - p[0], o.ty - p[1]) < 45).length;
+          exits.sort((a, b) => score(a) - score(b));
+          stageWalk(w, exits.find(dryMark) || showPoint(exits[0]), 1.4);
+        }
+      } else {
+        // Avoid changing a walk that already goes around the set. A steady
+        // walker retains their reservation, pose and intended destination.
+        const path = [at, ...(w.path || []), to];
+        const crosses = path.some((p, i) => i && intersects(path[i - 1], p));
+        if (crosses) {
+          stageWalk(w, to, w.slow || 1);
+          lane.rerouted.set(w, w.path);
+        }
+      }
+      lane.checked.set(w, w.path);
+    }
+  }
+  function limboReady() {
+    return !limboLane || ![...C.walkers.values()].some(w => w !== limboLane.w && w.beach &&
+      limboLane.inside([w.x, w.y]));
+  }
+  function endLimbo() {
+    const lane = limboLane;
+    if (!lane) return;
+    limboLane = null;
+    for (const w of lane.displaced) releaseFromShow(w);
+    for (const [w, path] of lane.rerouted) {
+      if (C.walkers.get(w.key) === w && w.path === path && !w.atMark) walkTo(w, w.tx, w.ty, w.slow || 1);
+    }
+  }
+  B.show = {
+    candidates: () => [...C.walkers.values()].filter(canCast),
+    hold: holdForShow, release: releaseFromShow, point: showPoint, center: showCenter,
+    move: stageWalk, beginLimbo, limboReady, endLimbo,
+    entry: () => P.s.route.slice(-4),
+    tower: () => P.s.lifeguard || [1128, 2007],
+  };
   // send one chatter down to the beach: out of the club by its own routes, then the crossing (from where they are if
   // already outside); instant = straight onto their spot (a page reloaded at the beach)
   function toBeach(w, instant = false) {
@@ -599,7 +871,7 @@
         continue;
       }
       const b = w.beach;
-      if (!b || w.couple) continue;   // (the ending's couple walks its own path)
+      if (!b || b.show || w.couple) continue;   // the show and the ending's couple walk their own paths
       if (b.gone) { if (w.atMark) { finishExit(w); } continue; }
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
@@ -863,6 +1135,7 @@
     const from = reversing ? B.camAt(now) : C.cam;
     const before = reversing ? B.camAt(now - 1) : from;
     camFrom = { x: from.x, y: from.y, z: from.z }; t0 = now;
+    clearBeachShot();
     turn = null;
     if (!reversing) return;
     const to = toBeach ? landingCam() : clubCam();
@@ -883,7 +1156,9 @@
   function go(mode) {
     if (!B.ready) { pending = mode; note(`${mode}: waiting for the pack`); return; }
     if (mode === 'beach' && (B.mode === 'ending' || B.mode === 'ended')) {
-      gen++; pending = null; stopEnding(); B.mode = 'beach'; note('at the beach'); return;
+      gen++; pending = null; stopEnding(); B.mode = 'beach';
+      beachShot = { x: C.cam.x, y: C.cam.y, z: C.cam.z, vx: 0, vy: 0, vz: 0 };
+      note('at the beach'); return;
     }
     if (mode === 'beach' && (B.mode === 'club' || B.mode === 'toClub')) {
       gen++;
@@ -895,6 +1170,7 @@
       note('to the beach');
     } else if (mode === 'club' && ['beach', 'toBeach', 'ending', 'ended'].includes(B.mode)) {
       gen++; pending = null;
+      C.events.interrupt('club');
       stopEnding();
       beginTrip(false);
       B.mode = 'toClub';
@@ -917,11 +1193,102 @@
     B.instantUntil = performance.now() + 30_000;   // chatters already here and those arriving right after: straight on their spots
     note('reloaded at the beach');
   }
-  // the panel's camera and show commands mean nothing at the beach: swallowed there (not saved for later)
-  const CLUB_ONLY = ['next', 'random', 'wide', 'follow', 'peek', 'runEvent'];
+  // The park trip and the ending own their cameras. A landed beach uses the ordinary
+  // club director's follow / spot and event camera state, in beach world coordinates.
+  const CAMERA_COMMANDS = ['next', 'random', 'wide', 'follow', 'peek'];
+  let beachShot = null, nextArrivals = null, endingLanding = null;
+  const followSeconds = clamp(Number(q.get('followmax')) || 22, 8, 150);
+  const beachCrowd = () => [...C.walkers.values()].filter((w) => onSand(w) && free(w) && !w.performer);
+  function clearBeachShot() {
+    C.endFollow(); C.director.spot = null; C.director.wantNext = false; C.director.turnAt = 0;
+    nextArrivals = null; beachShot = null; endingLanding = null;
+  }
+  function busyGroup(list) {
+    let best = [];
+    for (const w of list) {
+      const near = list.filter((v) => Math.hypot(v.x - w.x, (v.y - w.y) * 1.4) <= 165);
+      if (near.length > best.length) best = near;
+    }
+    return best.length ? [best.reduce((n, w) => n + w.x, 0) / best.length,
+      best.reduce((n, w) => n + w.y, 0) / best.length] : showCenter('sand');
+  }
+  function peekBeach(name, crowd) {
+    const spots = ['dance', 'dj', 'bar', 'jukebox', 'screen', 'talk'];
+    const pick = spots.includes(name) ? name : spots[Math.floor(Math.random() * spots.length)];
+    let at, label;
+    if (pick === 'dance') { at = showCenter('party'); label = 'bonfire dance circle'; }
+    else if (pick === 'dj') { at = B.show.tower(); label = 'lifeguard tower'; }
+    else if (pick === 'bar') {
+      const cart = [445, 1002], cam = C.cam;
+      const visible = Math.abs(cart[0] - cam.x) <= 960 / cam.z && Math.abs(cart[1] - cam.y) <= 540 / cam.z;
+      at = visible ? cart : FIRE; label = visible ? 'cafecito cart' : 'bonfire';
+    } else { at = busyGroup(crowd); label = crowd.length ? 'busiest beach group' : 'open sand'; }
+    C.endFollow();
+    C.director.turnAt = 0;
+    C.director.spot = { name: label, x: at[0], y: at[1] - 42, z: C.director.zoom, until: performance.now() + 7000 };
+    return label;
+  }
+  // The page owns the director's settings, interval and choice of turn. Pick from walkers physically on the sand.
+  B.autoCamera = (cmd) => {
+    const crowd = beachCrowd();
+    if (cmd === 'peek') return peekBeach(null, crowd);
+    if (cmd === 'next') nextArrivals = new WeakSet(crowd);
+    else if (cmd === 'random' && crowd.length) {
+      nextArrivals = null;
+      C.startFollow(crowd[Math.floor(Math.random() * crowd.length)]);
+    }
+  };
+  function beachCameraCommand(m) {
+    const d = C.director, crowd = beachCrowd();
+    C.events.interrupt('panel ' + m.cmd);
+    if (m.cmd === 'next') {
+      d.wantNext = true; nextArrivals = new WeakSet(crowd);
+      note('next: waiting for the next beach arrival');
+    } else if (m.cmd === 'wide') {
+      d.wantNext = false; nextArrivals = null; C.endFollow(); d.spot = null;
+      d.turnAt = 0; d.next = performance.now() + d.every * 1000 * rnd(0.85, 1.2);
+      note('wide: beach landing view');
+    } else if (m.cmd === 'peek') {
+      d.wantNext = false; nextArrivals = null;
+      note('peek: ' + peekBeach(m.spot, crowd));
+    } else {
+      const w = m.cmd === 'follow' ? crowd.find((v) => v.nick.toLowerCase() === String(m.nick).toLowerCase()) :
+        crowd[Math.floor(Math.random() * crowd.length)];
+      if (w) { nextArrivals = null; C.startFollow(w); note(m.cmd + ': following ' + w.nick + ' at the beach'); }
+      else note(m.cmd + ': ' + (m.cmd === 'follow' ? m.nick + ' is not at the beach' : 'no beach chatters yet'));
+    }
+  }
+  function stepBeachCamera(t, dt) {
+    const d = C.director;
+    const autoNext = d.on && d.turnAt && t >= d.next && !d.follow && !d.spot;
+    if ((d.wantNext || autoNext) && nextArrivals && !C.events.running) {
+      const w = beachCrowd().find((v) => !nextArrivals.has(v));
+      if (w) {
+        const manual = d.wantNext;
+        C.startFollow(w); nextArrivals = null;
+        if (manual) note('next: following ' + w.nick + ' at the beach');
+      }
+    }
+    if (d.follow && (!onSand(d.follow.w) || C.walkers.get(d.follow.w.key) !== d.follow.w ||
+        t - d.follow.since > (d.follow.max || followSeconds * 1000))) C.endFollow();
+    const L = landingCam(), f = d.follow;
+    const target = C.events.camera || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
+    if (!beachShot) beachShot = { ...L, vx: 0, vy: 0, vz: 0 };
+    const s = beachShot, z = clamp(target.z, 1, 3), h = P.m.stage?.[1] || 2688;
+    const bounded = (x, y, zoom) => [clamp(x, 960 / zoom, 1920 - 960 / zoom), clamp(y, 540 / zoom, h - 540 / zoom)];
+    const [x, y] = bounded(target.x, target.y, z);
+    [s.z, s.vz] = C.damp(s.z, s.vz, z, 1.5, dt);
+    [s.x, s.vx] = C.damp(s.x, s.vx, x, f ? 0.75 : 1.4, dt);
+    [s.y, s.vy] = C.damp(s.y, s.vy, y, f ? 0.75 : 1.4, dt);
+    [s.x, s.y] = bounded(s.x, s.y, s.z);
+  }
   B.onCmd = (m) => {
     if (m.cmd === 'beach' || m.cmd === 'club' || m.cmd === 'ending') { if (m.cmd !== 'ending') pending = null; go(m.cmd); remember(m.cmd === 'club' ? 'club' : 'beach'); return true; }   // (the ending is at the beach too: a reload during it stays there)
-    if (B.active && CLUB_ONLY.includes(m.cmd)) { note(`${m.cmd}: ignored at the beach`); return true; }
+    if (B.active && (CAMERA_COMMANDS.includes(m.cmd) || m.cmd === 'runEvent')) {
+      if (B.mode !== 'beach') { note(m.cmd + ': unavailable during ' + B.mode); return true; }
+      if (m.cmd === 'runEvent') return false;
+      beachCameraCommand(m); return true;
+    }
     return false;
   };
   // the camera while the beach owns it (null = the club's own camera)
@@ -950,7 +1317,11 @@
       const e = smoother(clamp((now - t0) / SCROLL_MS, 0, 1)), to = { x: 960, y: 540, z: C.WIDE_Z };
       return { x: lerp(camFrom.x, to.x, e), y: lerp(camFrom.y, to.y, e), z: lerp(camFrom.z, to.z, e) };
     }
-    return L;
+    if (B.mode === 'ending' && endingLanding) {
+      const { from, at, duration } = endingLanding, e = smoother((now - at) / duration);
+      return { x: lerp(from.x, L.x, e), y: lerp(from.y, L.y, e), z: lerp(from.z, L.z, e) };
+    }
+    return B.mode === 'beach' && beachShot ? beachShot : L;
   };
   B.step = (t, dt) => {
     if (!C) return;
@@ -972,6 +1343,8 @@
     const cam = C.cam, half = 540 / cam.z;
     B.clubHidden = B.mode !== 'club' && cam.y - half > CLUB_H + 4;   // the club's room isn't on screen: it needn't draw
     stepWalkers(t);
+    if (limboLane) clearLimboLane();
+    if (B.mode === 'beach') stepBeachCamera(t, dt);
     stepCrossing();
     stepLifeguard(t);
     stepBall(t); stepFrisbee(t);
@@ -1012,7 +1385,13 @@
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
   })());
   async function playEnding() {
+    C.events.interrupt('ending');
+    clearBeachShot();
     if (B.mode === 'ended') stopEnding();
+    const L = landingCam(), from = { x: C.cam.x, y: C.cam.y, z: C.cam.z };
+    if (Math.hypot(L.x - from.x, L.y - from.y, 500 * (L.z - from.z)) > 2) {
+      endingLanding = { from, at: performance.now(), duration: 1800 };
+    }
     const my = ++gen;
     const active = (mode = 'ending') => gen === my && B.mode === mode;
     B.mode = 'ending'; hideTitle();
@@ -1036,6 +1415,12 @@
       video.addEventListener('loadeddata', ready);
     });
     if (!active()) return;
+    if (endingLanding) {
+      const remaining = endingLanding.at + endingLanding.duration - performance.now();
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+      if (!active()) return;
+      endingLanding = null;
+    }
     video.onended = async () => {
       if (!active() || !video.ended) return;
       B.mode = 'ended';
@@ -1367,5 +1752,7 @@
     onBeach: C ? [...C.walkers.values()].filter((w) => w.beach?.there).length : 0,
     walking: C ? [...C.walkers.values()].filter((w) => w.beach && !w.beach.there).length : 0,
     spots: spotsTaken.size, lifeguard: lifeguard?.name || null, video: video ? { t: +video.currentTime.toFixed(2), paused: video.paused } : null,
+    showHeld: C ? [...C.walkers.values()].filter((w) => w.beach?.show).length : 0,
+    rain: C?.weather?.rain || 0, cameraTarget: C?.events.camera || C?.director.spot?.name || C?.director.follow?.w.nick || null,
     anchors: !!anchors, log: B.log.slice(-8), water: (x, y) => isWater(x, y) });
 })();
