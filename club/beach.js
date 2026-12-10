@@ -624,7 +624,7 @@
     // (only while more are here than the limit, not counting those already walking off: one at a time)
     const off = [...C.walkers.values()].filter((w) => w.beach?.gone).length;
     if (landed && !playing && C.walkers.size - off > C.MAX + 2) {
-      const quiet = [...C.walkers.values()].filter((w) => w.beach?.there && !w.jan && !w.couple && !C.tierOf?.(w)).sort((a, b) => a.last - b.last)[0];   // (VIPs and supporters stay; owner 10 Dec 2026)
+      const quiet = [...C.walkers.values()].filter((w) => w.beach?.there && !w.jan && !w.couple).sort((a, b) => a.last - b.last)[0];
       if (quiet) walkOff(quiet);
     }
   }
