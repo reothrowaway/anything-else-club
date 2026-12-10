@@ -125,6 +125,7 @@
     landing = P.s.landing;
     crossingBox = roadCrossing(P.s.route);
     props = Object.fromEntries(P.assets.filter((x) => x.draw === 'page').map((x) => [x.id, x]));
+    B.assets = P.assets;   // (club life session, 10 Dec 2026: beach-life.js sets a light's .gain for its flicker)
     makeBall(); makeFrisbee();
     B.ready = true;
     setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(() => loadAnchors(), { timeout: 4000 }); else loadAnchors(); }, 4000);   // (see prepEnding)
@@ -192,7 +193,7 @@
       if (a.dom || a.draw === 'page' || a.y + a.h <= CLUB_H || !seen(a)) continue;
       const al = stateAlpha(a);
       if (al <= 0.003) continue;
-      ctx.globalAlpha = clamp(al, 0, 1);   // (the pack's light circuits carry their own flicker, phase-locked to the loops)
+      ctx.globalAlpha = clamp(al * (a.gain ?? 1), 0, 1);   // (the pack's light circuits carry their own flicker, phase-locked to the loops)
       ctx.globalCompositeOperation = a.kind === 'light' || a.blend === 'lighter' || a.blend === 'add' ? 'lighter' : 'source-over';
       sheetDraw(ctx, a, frameOf(a, t), a.x / 2, (a.y - CLUB_H) / 2, a.w / 2, a.h / 2);
     }
@@ -803,9 +804,12 @@
   }
   function stepFrisbee(t) {
     if (!disc) return;
-    const show = B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub';
+    // (Terra QA3 6, 10 Dec 2026) an ending rendered without the painted disc (its anchors carry frisbee-a) keeps the
+    // live disc going over the video, projected like the volleyball; an older ending has the disc in its frames
+    const over = discOver();
+    const show = B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub' || over;
     if (show !== disc.on) { disc.on = show; disc.img.style.display = show ? 'block' : 'none'; }
-    if (!show) { disc.fly = disc.hold = null; return; }
+    if (!show) { disc.fly = disc.hold = null; disc.pos = null; return; }
     const players = [...C.walkers.values()].filter((w) => w.beach?.there && w.beach.spot?.kind === 'frisbee' && C.walkers.get(w.key) === w);
     const hand = (w, other) => [w.x + Math.sign((other?.x ?? w.x + 1) - w.x || 1) * 18, w.y - 32];
     let x, y, gy, f = 1;
@@ -835,9 +839,11 @@
     }
     const bp = `${-f * disc.A.w}px 0`;
     if (disc.img.style.backgroundPosition !== bp) disc.img.style.backgroundPosition = bp;
-    disc.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    disc.pos = { x, y, gy };
+    if (!over) disc.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;   // (over the video: stepOverlay places it)
     disc.el.style.zIndex = String(Math.round(gy * 8) + 12);
   }
+  const discOver = () => !!(disc && live && video && overlay && (B.mode === 'ending' || B.mode === 'ended') && anchors?.frames?.[0]?.['frisbee-a']);
 
   // ---------- modes ----------
   function show(on) {
@@ -1087,6 +1093,7 @@
       if (ball) for (const el of [ball.el, ball.sh]) if (el) {
         el.style.display = ''; el.style.opacity = ''; C.people.append(el);
       }
+      if (disc && disc.el.parentNode === overlay) { disc.el.style.display = ''; disc.el.style.opacity = ''; C.people.append(disc.el); }
     }
     live = false; couple = null; frontImg = null;
     overlay.replaceChildren(); clones.clear();
@@ -1107,6 +1114,7 @@
         h.append(lifeguard.el); overlay.append(h); lifeguard.holder = h;
       }
       if (ball) { overlay.append(ball.el); if (ball.sh) overlay.append(ball.sh); }
+      if (disc && anchors.frames?.[0]?.['frisbee-a']) overlay.append(disc.el);
       couple = anchors.couple ? { data: anchors.couple, state: 'wait', who: [], hearts: [], nextHeart: 0 } : null;
       return;
     }
@@ -1176,14 +1184,15 @@
     const near = u < 0.5 ? (v < 0.5 ? p00 : p01) : (v < 0.5 ? p10 : p11);
     return [bl(0), bl(1), bl(2), near[3]];
   }
-  // close to the camera a chatter would fill the screen: they fade out from 1.6x their beach size, gone at 2.4x
-  const fadeAt = (a) => (a && a[3] ? clamp((2.4 - a[2]) / 0.8, 0, 1) : 0);
+  // (owner, 10 Dec 2026: no fade) a chatter close to the camera stays fully drawn at their true size; only a point
+  // the video marks hidden (behind something, or off the ground grid) hides them
+  const fadeAt = (a) => (a && a[3] ? 1 : 0);
   function putAt(el, a, extraY = 0) {
     const fade = fadeAt(a);
     if (fade <= 0) { if (el.style.display !== 'none') el.style.display = 'none'; return null; }
     if (el.style.display === 'none') el.style.display = '';
     el.style.opacity = fade < 1 ? fade.toFixed(2) : '';
-    const k = Math.min(a[2], 2.4) * C.cam.z;
+    const k = a[2] * C.cam.z;
     const tr = `translate(${a[0].toFixed(1)}px, ${(a[1] + extraY * k).toFixed(1)}px) scale(${k.toFixed(3)})`;
     el.style.transform = tr;
     return tr;
@@ -1198,7 +1207,7 @@
         if (fade <= 0) { d.style.display = 'none'; continue; }
         d.style.display = 'block'; d.style.opacity = fade.toFixed(2);
         // the copies keep their own stage-px size (the walker's scale is inside them); the camera's zoom times the table's
-        d.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) scale(${(Math.min(a[2], 2.4) * C.cam.z).toFixed(3)})`;
+        d.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) scale(${(a[2] * C.cam.z).toFixed(3)})`;
       }
       return;
     }
@@ -1214,6 +1223,7 @@
       putAt(ball.el, a, -(ball.pos.h > 0.5 ? ball.pos.h : half));
       if (ball.sh) { const s = putAt(ball.sh, a); if (s) ball.sh.style.transform = `${s} scale(${clamp(1 - ball.pos.h / 300, 0.45, 1).toFixed(2)})`; }
     }
+    if (disc?.pos && disc.el.parentNode === overlay) putAt(disc.el, project(fr, disc.pos.x, disc.pos.gy), disc.pos.y - disc.pos.gy);
   }
   // two chatters walk in from the right along the sand and stand together looking at the sunset, hearts rising
   function stepCouple(t) {

@@ -354,12 +354,17 @@
     };
     let bx0 = W, by0 = H, bx1 = 0, by1 = 0;
     for (const h of pieces) { bx0 = Math.min(bx0, h.x); by0 = Math.min(by0, h.y); bx1 = Math.max(bx1, h.x + h.w); by1 = Math.max(by1, h.y + h.h); }
+    // (owner, 10 Dec 2026, screenshot of a chatter standing "on" the windows: "make emotes avoid this area inside the
+    // club ... they can still walk on the sidewalk that's there outside") the whole strip of the club's floor that lies
+    // behind the wall in the picture (between the wall's top and its foot, and 30 px to its right) is off limits too,
+    // whatever the emote's own shape; the sidewalk outside isn't club floor and stays open
+    const behindWall = (x, y) => pieces.some((h) => x >= h.x && x < h.x + h.w + 30 && y >= h.y - 10 && y <= (h.base_y ?? h.y + h.h));
     const STEP = 3;
     for (let y = Math.max(0, by0); y < Math.min(H, by1 + 260); y += STEP) {
       const eh = personH(y) * K * SIZE * 1.05, hw = eh * 0.55 + 4;   // a standing emote's box, a little wider than tall
       for (let x = Math.max(0, bx0 - 140); x < Math.min(W, bx1 + 160); x += STEP) {
         if (!a[y * W + x] || !inClubFloor(x, y)) continue;
-        if (!any(x - hw, y - eh, x + hw, y + 2)) continue;
+        if (!any(x - hw, y - eh, x + hw, y + 2) && !behindWall(x, y)) continue;
         for (let yy = y; yy < Math.min(H, y + STEP); yy++) for (let xx = x; xx < Math.min(W, x + STEP); xx++) a[yy * W + xx] = 0;
       }
     }
@@ -2380,6 +2385,35 @@
     const c = frame % (a.cols || 1), r = Math.floor(frame / (a.cols || 1));
     g.drawImage(a.img, c * fw, r * fh, fw, fh, a.x / 2, a.y / 2, a.w / 2, a.h / 2);
   }
+  // (owner, 10 Dec 2026: "the screen is on top of the dj") the DJ sheep's head reaches up in front of the big screen,
+  // but the screen's text layer sits above the room canvas: the part of the sheep that overlaps the screen is drawn
+  // again in a small canvas just above the screen (only down to the screen's lower edge, so chatters in front of the
+  // booth still cover the sheep as before)
+  let djTop;
+  function drawDjTop() {
+    if (djTop === undefined) {
+      if (!scene) return;   // (the scene, with the screen's corners, loads after the art)
+      djTop = null;
+      const S = art.mascots?.sheep, c = scene?.screen?.corners;
+      if (S && c) {
+        const st = [...S.states.values()];
+        const x0 = Math.min(...st.map((a) => a.x)), y0 = Math.min(...st.map((a) => a.y)), x1 = Math.max(...st.map((a) => a.x + a.w));
+        const sb = Math.max(...c.map((p) => p[1])), h = Math.ceil((Math.min(Math.max(...st.map((a) => a.y + a.h)), sb + 4) - y0) / 2) * 2;
+        if (h > 0) {
+          const cv = document.createElement('canvas');
+          cv.width = (x1 - x0) / 2; cv.height = h / 2;
+          cv.style.cssText = `position:absolute;left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${h}px;z-index:4;pointer-events:none;image-rendering:pixelated`;
+          $('cam').append(cv);
+          djTop = { st, x0, y0, cv, g: cv.getContext('2d') };
+        }
+      }
+    }
+    if (!djTop) return;
+    const { g, cv, st, x0, y0 } = djTop;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height);
+    g.setTransform(1, 0, 0, 1, -x0 / 2, -y0 / 2);
+    for (const a of st) if (a.level > 0.01) { g.globalAlpha = Math.min(1, a.level); drawAsset(a, a.frame | 0, g); }
+  }
   // PERF-02 (7 Dec 2026): the still part of the room (the base, the ~130 props at rest and the 20 lights that never
   // change: 19 lanterns and the moon) is drawn once into its own canvas, and every art frame starts from that one
   // picture instead of ~150 separate draws (about 5 of the ~29 frame-areas of blending, and the main-thread work of
@@ -2452,7 +2486,9 @@
       let need = false;
       // pieces people stand on (the bar stairs) are floor, not something in front of them: never drawn over a chatter
       // (owner, 7 Dec 2026: "some show in front of users like these stair steps")
-      if (h.surface ?? (h.surface = WALK_ON.test(`${h.id} ${h.name || ''}`) || WALL_NEVER_OVER.test(`${h.id} ${h.name || ''}`))) { if (h.need !== false) { h.need = false; h.cv.style.visibility = 'hidden'; } continue; }
+      // (owner, 10 Dec 2026: "people still walk behind this vendor, just make it so its always behind emotes") the
+      // cafecito cart and its vendor never draw over a chatter either
+      if (h.surface ?? (h.surface = WALK_ON.test(`${h.id} ${h.name || ''}`) || WALL_NEVER_OVER.test(`${h.id} ${h.name || ''}`) || /mascot-vendor/.test(`${h.id} ${h.name || ''}`))) { if (h.need !== false) { h.need = false; h.cv.style.visibility = 'hidden'; } continue; }
       if (!(h.mover && (h.mover.rest ?? 1) === 0 && h.mover.level <= 0.01)) for (const b of boxes) if (b[4] < hz && b[0] < h.x + h.w && b[2] > h.x && b[1] < h.y + h.h && b[3] > h.y) { need = true; break; }
       if (need !== h.need) { h.need = need; h.cv.style.visibility = need ? '' : 'hidden'; }
       if (window.__depthAudit && need) {   // (test only) whom does this piece cover, and where are their feet
@@ -2495,6 +2531,7 @@
       drawAsset(a, a.frame | 0);
     }
     if (art.drinks) drawDrinks();
+    drawDjTop();
     for (const g of art.sweeps?.values() || []) {
       if (g.on <= 0) continue;
       for (const a of g.parts) {
