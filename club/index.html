@@ -770,7 +770,8 @@
     else if (w.mopping && moving) { tilt = Math.sin(t / 190 + w.phase) * 9; bob = Math.abs(Math.sin(t / 190 + w.phase)) * 1.2 * s; }   // swinging the mop
     else if (moving) bob = Math.abs(Math.sin(t / 160 + w.phase)) * 3 * s;
     else if (w.jan && !w.leaving && !w.held) { tilt = Math.sin(t / 230 + w.phase) * 7; bob = Math.abs(Math.sin(t / 230 + w.phase)) * 1.5 * s; }
-    else if (onDance(w.x, w.y) || (w.partyDance && w.beach?.show && w.atMark)) {
+    else if (onDance(w.x, w.y) || (w.partyDance && w.beach?.show && w.atMark) ||
+      (w.beach?.spot?.kind === 'dance' && w.beach.there && w.atMark && isDancer(w) && !w.couple)) {   // (Sol M37) dancing by the beach boombox
       // owner's list ("Animation"): varied moves on the floor, all on the beat; each dancer picks one when they get
       // to their spot (bounce, sway, spin, jump, shuffle)
       const ph = w.phase * 0.2;
@@ -1805,7 +1806,8 @@
         const n = Math.min(12, candidates.length), dancers = [], marks = [];
         for (let i = 0; i < n; i++) {
           const angle = 2 * Math.PI * i / n;
-          const mark = beach.point([center[0] + 175 * Math.cos(angle), center[1] + 79 * Math.sin(angle)]);
+          const mark = beach.point(i === 0 ? [center[0] + 128, center[1]] :   // (Sol M37) the east mark clears the boombox
+            [center[0] + 175 * Math.cos(angle), center[1] + 79 * Math.sin(angle)]);
           candidates.sort((a, b) => distanceTo(a, mark) - distanceTo(b, mark));
           marks.push(mark); dancers.push(candidates.shift());
         }
@@ -1814,6 +1816,7 @@
       start(c) {
         floorFlash = performance.now() + 20_000;
         if (c.center) {
+          beachShows().beginParty(c.marks);   // (Sol M37) the boombox dancers make room
           c.dancers.forEach((w, i) => {
             w.partyDance = true;
             w.move = ['bounce', 'sway', 'spin', 'jump', 'shuffle'][i % 5];
@@ -1844,7 +1847,11 @@
         if (!s.lc || t - s.lc > 3000) { s.lc = t; cheer('__party'); }
         return t - s.start > 22_000 ? 'end' : 'play';
       },
-      end(s) { s.caption?.remove(); s.music?.stop(); for (const w of s.c.dancers) { w.partyDance = false; showRelease(w); } },
+      end(s) {
+        s.caption?.remove(); s.music?.stop();
+        for (const w of s.c.dancers) { w.partyDance = false; showRelease(w); }
+        if (s.c.center) window.Beach.show.endParty();   // (Sol M37) the boombox dancers come back
+      },
     },
     limbo: {   // A2 (look-01): the limbo set goes up on the dance floor and a dancer leans back under the pole
       automatic: true, small: true,
@@ -3459,7 +3466,7 @@
 
   // for /club/beach.js (look-02): the pieces of the club it drives
   window.__club = { walkers, people, cam, weather, get scene() { return scene; }, go, cast, release, nearestClear, events, director, startFollow, endFollow, damp, SB,
-    K, H0, scaleAt, emoteStill, set bandHook(f) { bandHook = f; }, get armbands() { return ctl.armbands !== false; }, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf };
+    K, H0, scaleAt, emoteStill, isDancer, beatAt, set bandHook(f) { bandHook = f; }, get armbands() { return ctl.armbands !== false; }, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf };
 
   async function loadScene() {
     for (const u of [...(art ? [art.from + 'scene.json'] : []), '/club/data/scene-04.json', '/mm/drafts/m03/floor-04.json']) {

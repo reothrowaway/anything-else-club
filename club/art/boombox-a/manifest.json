@@ -1,0 +1,106 @@
+{
+  "schema": "anythingelse.boombox.v1",
+  "anchor": {
+    "world": [
+      1259.2,
+      2234.4
+    ],
+    "landing": [
+      1334,
+      543
+    ],
+    "nativeCapture": [
+      630,
+      271
+    ]
+  },
+  "nativeResolution": [
+    960,
+    540
+  ],
+  "stagePixelsPerNativePixel": 2,
+  "frames": [
+    "rest",
+    "kick",
+    "decay",
+    "release"
+  ],
+  "assets": {
+    "rest": {
+      "file": "rest.png",
+      "size": [
+        38,
+        28
+      ],
+      "sha256": "2fdf6c54046a2b960c7bedca50e368b99bfe5d5723adc130e611e27e588a3c7f",
+      "offset": [
+        -17,
+        -25
+      ]
+    },
+    "kick": {
+      "file": "kick.png",
+      "size": [
+        38,
+        27
+      ],
+      "sha256": "e70aaa26ac3d58456fd6e4458e2edccfc6f6dbbc6c15895f20c0ead317637b7a",
+      "offset": [
+        -17,
+        -24
+      ]
+    },
+    "decay": {
+      "file": "decay.png",
+      "size": [
+        38,
+        28
+      ],
+      "sha256": "e5b51b83249840fc357fff1ed6c92120e55cf9da1b765b983369e5c8b8e3ff5f",
+      "offset": [
+        -17,
+        -25
+      ]
+    },
+    "release": {
+      "file": "release.png",
+      "size": [
+        38,
+        28
+      ],
+      "sha256": "2fdf6c54046a2b960c7bedca50e368b99bfe5d5723adc130e611e27e588a3c7f",
+      "offset": [
+        -17,
+        -25
+      ]
+    },
+    "shadow": {
+      "file": "shadow.png",
+      "size": [
+        53,
+        14
+      ],
+      "sha256": "1e606c08f260eb35dcfd23bed83fe18a43c00e78156f3e6ae05230dc03975e66",
+      "offset": [
+        -22,
+        -9
+      ]
+    },
+    "note-single": {
+      "file": "note-single.png",
+      "size": [
+        7,
+        9
+      ],
+      "sha256": "31082c9e9bd9190c7e618f1147013a7f6df4503809852eadd53a1dc1c4c64fa8"
+    },
+    "note-double": {
+      "file": "note-double.png",
+      "size": [
+        9,
+        9
+      ],
+      "sha256": "1dc745154299913b1c949c3929e6d666eb5d2ad94133b157ddbc692b17124a04"
+    }
+  }
+}

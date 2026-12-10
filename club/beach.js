@@ -45,6 +45,19 @@
   // time over the next ~55 s, thinning out, so people keep trickling onto the sand after the camera has landed
   const departDelay = () => Math.random() < 0.32 ? rnd(300, HOLD_MS) : HOLD_MS + 55_000 * Math.pow(Math.random(), 1.4);
   const CLUB_H = 1080;
+  const BOX = [1259.2, 2234.4];
+  const BOX_ART = '/club/art/boombox-a/';
+  // Fill the flanks and the near arc within 150 landing pixels first.
+  // Fill the far north next, then open the foreground last.
+  const DANCE_MARKS = [
+    [1207.2, 2208], [1328, 2212], [1158.4, 2206.4], [1282.4, 2160.8],
+    [1232, 2164], [1332.8, 2164], [1181.6, 2165.6], [1221.6, 2109.6],
+    [1322.4, 2109.6], [1171.2, 2116], [1272, 2116], [1131.2, 2164],
+    [1221.6, 2069.6], [1304, 2069.6], [1185.6, 2252.8], [1312, 2255.2],
+    [1161.6, 2292], [1360, 2252], [1151, 2340], [1320, 2300],
+  ].map(([x, y], i) => ({ x, y, kind: 'dance', key: `music-${i + 1}` }));
+  const overlap = (x, y, otherX, otherY) => Math.abs(x - otherX) < 40 && Math.abs(y - otherY) < 32;
+  const MOVES = ['bounce', 'sway', 'spin', 'jump', 'shuffle'];
 
   const B = { active: false, mode: 'club', ready: false, sun: 0, ph: 0, clubHidden: false, pack: null, log: [], logCount: 0 };
   window.Beach = B;
@@ -56,6 +69,100 @@
 
   // ---------- the pack ----------
   const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  let boxArt = null;
+  const raisedNames = new Map();
+  async function loadBox() {
+    const response = await fetch(BOX_ART + 'manifest.json');
+    if (!response.ok) throw Error(`boombox manifest HTTP ${response.status}`);
+    const m = await response.json();
+    const files = Object.fromEntries(await Promise.all(Object.entries(m.assets).map(async ([name, a]) =>
+      [name, { ...a, im: await img(BOX_ART + a.file) }])));
+    const el = document.createElement('div'), cv = document.createElement('canvas');
+    const x = Math.round(BOX[0] / 2), y = Math.round((BOX[1] - CLUB_H) / 2);
+    el.id = 'beach-boombox';
+    el.style.cssText = `position:absolute;left:${x * 2}px;top:${y * 2 + CLUB_H}px;width:0;height:0;
+      z-index:${Math.round(BOX[1] * 8) + 12};pointer-events:none;display:none`;
+    cv.width = 98; cv.height = 59;
+    cv.style.cssText = `position:absolute;left:-98px;top:-110px;width:196px;height:118px;image-rendering:pixelated`;
+    el.append(cv); C.people.append(el);
+    const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+    boxArt = { el, cv, g, x, y, frames: m.frames.map((name) => files[name]),
+      shadow: files.shadow, notes: [files['note-single'], files['note-double']],
+      voices: [], idleAt: 0, lastBeat: -1, phase: '', index: 0, count: 0, cut: false };
+  }
+  function paintBox(t) {
+    if (!boxArt) return;
+    const box = boxArt;
+    const party = !!partyMarks;
+    const count = [...C.walkers.values()].filter((w) =>
+      w.beach?.spot?.kind === 'dance' && w.beach.there && w.atMark && wantsDance(w)).length;
+    const phase = party ? 'party' : count ? 'dancing' : 'idle';
+    const beat = C.beatAt(t), tick = Math.floor(beat), f = beat - tick;
+    if (box.phase !== phase) {
+      box.phase = phase; box.voices.length = 0;
+      box.idleAt = phase === 'idle' ? beat + rnd(11.8, 15.7) : beat;
+    }
+    box.count = count;
+    const kick = party || count > 0;
+    const index = kick ? (f < 0.19 ? 1 : f < 0.42 ? 2 : f < 0.82 ? 3 : 0) : 0;
+    box.index = index;
+    const g = box.g, a = box.frames[index];
+    g.clearRect(0, 0, box.cv.width, box.cv.height);
+    g.drawImage(a.im, 49 + a.offset[0], 55 + a.offset[1]);
+    // Repeat just the falling strokes across opaque prop pixels, at the same
+    // world positions and time as the beach rain behind this depth layer.
+    if (!box.cut) {
+      g.save();
+      g.globalCompositeOperation = 'source-atop';
+      g.translate(49 - box.x, 55 - box.y);
+      const left = box.x + a.offset[0], top = box.y + a.offset[1];
+      drawDrops(g, t, left, left + a.size[0], top, top + a.size[1]);
+      g.restore();
+    }
+    box.voices = box.voices.filter((v) => beat - v.from < v.life);
+    if (!party && !box.cut && box.voices.length < 3 &&
+        (count ? tick !== box.lastBeat : beat >= box.idleAt)) {
+      const i = tick % 3;
+      box.voices.push({ from: beat, life: count ? 2.45 : 4.1, x: [-25, 19, -4][i],
+        y: i === 2 ? 24 : 30, shape: count ? tick % 2 : 0, drift: i - 1 });
+      if (!count) box.idleAt = beat + rnd(11.8, 15.7);
+    }
+    box.lastBeat = tick;
+    for (const v of box.voices) {
+      const age = (beat - v.from) / v.life;
+      g.globalAlpha = Math.min(1, age * 10, (1 - age) * 2.3);
+      g.drawImage(box.notes[v.shape].im, 49 + v.x + Math.round(4 * v.drift * age), v.y - Math.round(12 * age));
+    }
+    g.globalAlpha = 1;
+  }
+  function lowerName(w) {
+    const h = raisedNames.get(w);
+    if (!h) return;
+    w.el.append(w.nm);
+    h.remove();
+    raisedNames.delete(w);
+  }
+  function liftNames() {
+    for (const w of C.walkers.values()) {
+      const projected = overlay && w.el.parentNode === overlay;
+      const near = w.nm && w.beach && w.placed && (projected ||
+        (Math.abs(w.x - BOX[0]) < 115 && Math.abs(w.y - BOX[1]) < 58));
+      if (!near) { lowerName(w); continue; }
+      let h = raisedNames.get(w);
+      if (!h) {
+        h = document.createElement('div');
+        h.style.zIndex = '970000';
+        h.append(w.nm);
+        raisedNames.set(w, h);
+      }
+      const layer = projected ? overlay : C.people;
+      if (h.parentNode !== layer) layer.append(h);
+      h.className = `w${w.src === 'k' ? ' k' : ''}${w.named ? '' : ' noname'}`;
+      h.style.transform = w.el.style.transform;
+      h.style.display = w.el.style.display;
+      h.style.opacity = w.el.style.opacity;
+    }
+  }
   async function loadPack() {
     for (const base of PACKS) {
       try {
@@ -123,8 +230,8 @@
     }
     B.ph = C.scene?.person?.hBottom || 70;
     removedActors.observe(C.people, { childList: true });
-    showPaths = buildShowPaths();
     moreSpots();
+    showPaths = buildShowPaths();
     prepareRain();
     addRippleStyle();
     landing = P.s.landing;
@@ -229,16 +336,22 @@
       ctx.globalAlpha *= 0.55;
       ctx.fillRect(r.x - rx + 1, r.y - ry, rx * 2 - 1, 1);
     }
+    drawDrops(ctx, t, x0, x1, y0, y1);
+  }
+  function drawDrops(g, t, x0, x1, y0, y1) {
+    const rain = C.weather.rain;
+    if (rain < 0.006) return;
+    const seconds = Math.floor(t * 0.012) / 12;
     for (const d of drops) {
       if (d.x < x0 - 8 || d.x > x1 + 8 || d.y < y0 - d.span || d.y > y1 + d.span) continue;
       const p = (seconds * d.speed / d.span + d.phase) % 1;
       const x = Math.round(d.x + p * d.span * 0.17), y = Math.round(d.y + (p - 0.5) * d.span);
       const a = rain * d.alpha * Math.min(1, p * 7, (1 - p) * 7, Math.max(0, y / 16));
-      ctx.fillStyle = rainColors[d.color];
-      ctx.globalAlpha = a * 0.55; ctx.fillRect(x - 1, y - d.length, 1, 2);
-      ctx.globalAlpha = a; ctx.fillRect(x, y - d.length + 2, 1, d.length - 1);
+      g.fillStyle = rainColors[d.color];
+      g.globalAlpha = a * 0.55; g.fillRect(x - 1, y - d.length, 1, 2);
+      g.globalAlpha = a; g.fillRect(x, y - d.length + 2, 1, d.length - 1);
     }
-    ctx.globalAlpha = 1;
+    g.globalAlpha = 1;
   }
   function draw(t) {
     if (!cv || t - lastDraw < 1000 / 24) return;
@@ -261,7 +374,9 @@
       sheetDraw(ctx, a, frameOf(a, t), a.x / 2, (a.y - CLUB_H) / 2, a.w / 2, a.h / 2);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (boxArt && !boxArt.onVideo) ctx.drawImage(boxArt.shadow.im, boxArt.x + boxArt.shadow.offset[0], boxArt.y + boxArt.shadow.offset[1]);
     drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1);
+    paintBox(t);
     for (const o of occl) {
       const on = holdoutOn(o.a);
       if (on !== o.on) { o.on = on; o.c.style.display = on ? 'block' : 'none'; }
@@ -338,7 +453,7 @@
     return { at: [left ? 60 : 1860, 2150], via: [] };
   }
   // the big things on the sand a straight walk must go round (the fire ring, the lifeguard tower's piers)
-  const ROUND = [[1053, 2238, 78], [1059, 1998, 96]];
+  const ROUND = [[1053, 2238, 78], [1059, 1998, 96], [BOX[0], BOX[1] - 6, 39]];
   // A segment touching an occupied activity spot may enter its obstacle on the final
   // approach (or leave it on return). It must travel away from the center on exit.
   function clearSandPath(a, b) {
@@ -385,21 +500,48 @@
   // when its chatter left (the panel's reset, a janny off duty, the club's own removals) or went elsewhere.
   const held = (key) => { const w = spotsTaken.get(key); if (w && C.walkers.get(w.key) === w && w.beach?.spot?.key === key) return true; spotsTaken.delete(key); return false; };
   const ACTIVE = ['bonfire', 'court', 'towel', 'wading', 'frisbee'];
+  let partyMarks = null;
+  let danceSpots = [];
+  const atParty = (x, y) => partyMarks?.some(([px, py]) => overlap(x, y, px, py));
+  const danceOpen = () => boxArt && !partyMarks && !pending && ['beach', 'toBeach'].includes(B.mode);
+  const wantsDance = (w) => free(w) && !w.jan && !w.performer && !w.couple && C.isDancer(w);
+  function spotAvailable(key, x, y, not, moving) {
+    if (key === not || key === 'overflow-62' || held(key) || atParty(x, y)) return false;
+    if (!key.startsWith('music-')) {
+      return !danceSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key));
+    }
+    for (const [otherKey, other] of spotsTaken) {
+      if (other === moving || !held(otherKey)) continue;
+      const spot = other.beach.spot;
+      if (overlap(x, y, spot.x, spot.y)) return false;
+    }
+    return true;
+  }
+  function takeDance(w) {
+    if (!danceOpen() || !wantsDance(w)) return null;
+    const spot = danceSpots.find((s) => spotAvailable(s.key, s.x, s.y, w.beach?.spot?.key, w));
+    if (!spot) return null;
+    spotsTaken.set(spot.key, w);
+    return spot;
+  }
   function pickSpot(w, not) {
-    const open = P.s.spots.filter((s) => !held(String(s.i)) && String(s.i) !== not);
+    const dance = takeDance(w);
+    if (dance) return dance;
+    const open = P.s.spots.filter((s) => spotAvailable(String(s.i), s.x, s.y, not));
     const act = open.filter((s) => ACTIVE.includes(s.kind));
     const list = act.length && Math.random() < 0.85 ? act : open;   // mostly something to do, sometimes just standing about
     if (list.length) { const s = list[Math.floor(Math.random() * list.length)]; spotsTaken.set(String(s.i), w); return { ...s, key: String(s.i) }; }
-    const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([, key]) => !held(key) && key !== not);
-    if (o.length) { const [p, key] = o[Math.floor(Math.random() * o.length)]; spotsTaken.set(key, w); return { key, x: p[0] + rnd(-6, 6), y: p[1] + rnd(-4, 4), kind: isWater(p[0], p[1]) ? 'wading' : 'open' }; }
+    const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => spotAvailable(key, ...p, not));
+    if (o.length) { const [p, key] = o[Math.floor(Math.random() * o.length)]; spotsTaken.set(key, w); return { key, x: p[0], y: p[1], kind: isWater(p[0], p[1]) ? 'wading' : 'open' }; }
     const key = `extra-${Math.random().toString(36).slice(2, 7)}`;
     spotsTaken.set(key, w);
-    return { key, x: rnd(landing[0] + 200, landing[2] - 200), y: rnd(landing[1] + 200, landing[3] - 260), kind: 'open' };
+    return { key, x: rnd(280, 715), y: rnd(1990, 2300), kind: 'open' };
   }
   // more to do than the pack's 32 activity spots (8 Dec 2026: with 100+ chatters most stood about on open sand): a
   // second ring standing round the bonfire and two deeper rows of waders behind the pack's line, all on the sand/water
   function moreSpots() {
     findShore();
+    danceSpots = DANCE_MARKS.filter((s) => dryMark([s.x, s.y]));
     const S = P.s.spots, add = [];
     for (const s of S) if (s.kind === 'open' && isWater(s.x, s.y)) s.kind = 'wading';   // an "open sand" spot in the water
     const fire = S.filter((s) => s.kind === 'bonfire');
@@ -416,7 +558,7 @@
   }
   // a janny's next patch of sand: a free overflow point (they have keys in the ending's spot table), not in the water
   function rakeSpot(w) {
-    const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => !held(key) && !isWater(p[0], p[1] + 10) && inSand(p[0], p[1]));
+    const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => spotAvailable(key, ...p) && !isWater(p[0], p[1] + 10) && inSand(p[0], p[1]));
     const near = o.filter(([p]) => Math.hypot(p[0] - w.x, p[1] - w.y) < 520);
     const pool = near.length ? near : o;
     if (!pool.length) return null;
@@ -507,6 +649,13 @@
     const sp = b.spot;
     b.until = t + (w.jan ? rnd(7, 15) : rnd(70, 180)) * 1000;   // how long before they may move on
     if (sp.kind === 'wading') { b.wet = true; b.home = [sp.x, sp.y]; b.wander = t + rnd(10, 60) * 1000; return; }   // (its pose is on since they set off)
+    if (sp.kind === 'dance') {
+      w.pose = null;
+      b.danceEmote = w.emote.name;
+      w.move = MOVES[Math.floor(Math.random() * MOVES.length)];
+      face(w, BOX[0] - w.x);
+      return;
+    }
     w.pose = (POSES[sp.kind] || POSES.open)(Math.random() * 6.3, w);
     if (sp.kind === 'bonfire') { face(w, FIRE[0] - sp.x); if (!/outer/.test(sp.i)) w.zy = sp.y + 18; }   // on the stump: in front of it, not buried behind
     else if (sp.facing === 'left' || sp.facing === 'right') face(w, sp.facing === 'left' ? -1 : 1);
@@ -514,8 +663,13 @@
   function setOff(w, spot, slow, via) {   // head for a beach spot along the sand
     w.beach = { spot, there: false };
     unwade(w); w.zy = undefined;
-    walkTo(w, spot.x, spot.y, slow, via);
+    walkToSpot(w, spot, slow, via);
     w.pose = spot.kind === 'wading' ? wadePose(w) : null;
+  }
+  function walkToSpot(w, spot, speed, via = []) {
+    const from = via.at(-1) || [w.x, w.y];
+    if ((spot.kind === 'dance' || limboLane) && inSand(...from)) stageWalk(w, [spot.x, spot.y], speed, via);
+    else walkTo(w, spot.x, spot.y, speed, via);
   }
 
   // The beach already scripts each chatter. A show temporarily owns that same walker,
@@ -639,7 +793,9 @@
     const former = w.beach.former;
     C.release(w);
     w.script = true;
-    const spot = former && !held(former.key) ? former : (w.jan && rakeSpot(w)) || pickSpot(w);
+    const dance = takeDance(w);
+    const available = former && former.kind !== 'dance' && spotAvailable(former.key, former.x, former.y);
+    const spot = dance || (available ? former : (w.jan && rakeSpot(w)) || pickSpot(w));
     spotsTaken.set(spot.key, w);
     const route = spread(P.s.route, w.lane ?? 0);
     const via = inSand(w.x, w.y) ? [] : route.slice(routeSegment(w, route) + 1);
@@ -717,13 +873,17 @@
     limboLane = null;
     for (const w of lane.displaced) releaseFromShow(w);
     for (const [w, path] of lane.rerouted) {
-      if (C.walkers.get(w.key) === w && w.path === path && !w.atMark) walkTo(w, w.tx, w.ty, w.slow || 1);
+      if (C.walkers.get(w.key) !== w || w.path !== path || w.atMark) continue;
+      if (w.beach?.spot?.kind === 'dance') walkToSpot(w, w.beach.spot, w.slow || 1);
+      else walkTo(w, w.tx, w.ty, w.slow || 1);
     }
   }
   B.show = {
     candidates: () => [...C.walkers.values()].filter(canCast),
     hold: holdForShow, release: releaseFromShow, point: showPoint, center: showCenter,
     move: stageWalk, beginLimbo, limboReady, endLimbo,
+    beginParty: (marks) => { partyMarks = marks; },
+    endParty: () => { partyMarks = null; },
     entry: () => P.s.route.slice(-4),
     tower: () => P.s.lifeguard || [1128, 2007],
   };
@@ -752,7 +912,7 @@
       C.cast(w, [w.x, w.y]);
       via = route.slice(routeSegment(w, route) + 1);
     }
-    walkTo(w, spot.x, spot.y, TRIP, via);
+    walkToSpot(w, spot, TRIP, via);
     w.beach = { spot, there: false };
     w.pose = spot.kind === 'wading' ? wadePose(w) : null;
   }
@@ -784,6 +944,7 @@
     }
   });
   function forgetWalker(w) {
+    lowerName(w);
     if (w.beach?.spot) release(w.beach.spot.key, w);
     w.beach = null; w.upAt = 0; w.departAt = null;
     wanted.delete(w);
@@ -849,6 +1010,24 @@
     return new Set([...C.walkers.values()].filter((w) => w.jan && !w.leaving && C.walkers.get(w.key) === w).sort((a, b) => b.last - a.last).slice(0, n));
   }
   let janCheck = 0, wanted = new Set();
+  function refreshDance(w) {
+    const b = w.beach, spot = b.spot;
+    if (!spot || !onSand(w) || !['toBeach', 'beach'].includes(B.mode)) return false;
+    if (atParty(spot.x, spot.y) || (spot.kind === 'dance' && (!danceOpen() || !wantsDance(w)))) {
+      release(spot.key, w);
+      setOff(w, (w.jan && rakeSpot(w)) || pickSpot(w, spot.key), w.jan ? 0.8 : 1);
+      return true;
+    }
+    if (spot.kind === 'dance') {
+      if (!b.there || b.danceEmote === w.emote.name) return false;
+      b.danceEmote = w.emote.name;
+    }
+    const next = takeDance(w);
+    if (!next) return false;
+    release(spot.key, w);
+    setOff(w, next, 1);
+    return true;
+  }
   function stepWalkers(t) {
     const goingDown = B.mode === 'toBeach' || B.mode === 'beach' || B.mode === 'ending' || B.mode === 'ended';
     const landed = B.mode === 'beach' || B.mode === 'ending' || B.mode === 'ended';
@@ -873,6 +1052,7 @@
       const b = w.beach;
       if (!b || b.show || w.couple) continue;   // the show and the ending's couple walk their own paths
       if (b.gone) { if (w.atMark) { finishExit(w); } continue; }
+      if (refreshDance(w)) continue;
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
       if (!landed || playing || !b.there) continue;
@@ -886,7 +1066,7 @@
       }
       // a janny the beach doesn't need now: off the end of the beach, then back in the club (out of sight)
       if (w.jan && !wanted.has(w)) { walkOff(w); w.beach = { gone: true, jan: true }; continue; }
-      if (t > b.until) {
+      if (t > b.until && b.spot.kind !== 'dance') {
         if (w.jan) { const s = rakeSpot(w); if (s) { release(b.spot.key, w); setOff(w, s, 0.8); } else b.until = t + 5000; }
         else if (Math.random() < 0.45) { const s = pickSpot(w, b.spot.key); if (s && s.kind !== 'open') { release(b.spot.key, w); setOff(w, s, 1); } else { if (s) release(s.key, w); b.until = t + rnd(40, 90) * 1000; } }
         else b.until = t + rnd(40, 90) * 1000;
@@ -1124,6 +1304,7 @@
   // ---------- modes ----------
   function show(on) {
     if (cv) cv.style.display = on ? 'block' : 'none';
+    if (boxArt) boxArt.el.style.display = on ? 'block' : 'none';
     if (clubSun) clubSun.style.display = on ? 'block' : 'none';
     for (const o of occl) o.c.style.display = on && holdoutOn(o.a) ? 'block' : 'none';
   }
@@ -1350,6 +1531,7 @@
     stepBall(t); stepFrisbee(t);
     if (B.mode !== 'club') draw(t);
     if (B.mode === 'ending' || B.mode === 'ended') { stepOverlay(); stepCouple(t); stepTitle(); }
+    if (boxArt) liftNames();
   };
 
   // ---------- the stream-ending video ----------
@@ -1382,6 +1564,8 @@
       removedActors.observe(overlay, { childList: true });
       overlay.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:60;display:none;pointer-events:none;overflow:hidden';
       document.getElementById('stage').append(overlay);
+      const endingAnchors = await loadAnchors();
+      if (endingAnchors && !endingAnchors.grid && !endingAnchors.loop) return; // the original anchor-key pack holds the last frame
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
   })());
   async function playEnding() {
@@ -1442,6 +1626,7 @@
     // the copies take over at once (live figures hidden), the picture under them fades from the live beach to the video
     video.style.transition = 'none'; video.style.opacity = '0'; video.style.display = 'block';
     overlay.style.transition = 'none'; overlay.style.opacity = '1'; overlay.style.display = anchors ? 'block' : 'none';
+    putBoxOnEnding();
     stepOverlay();
     if (anchors) C.people.style.visibility = 'hidden';
     document.getElementById('bubbles').style.visibility = 'hidden';
@@ -1484,10 +1669,44 @@
       }
       if (disc && disc.el.parentNode === overlay) { disc.el.style.display = ''; disc.el.style.opacity = ''; C.people.append(disc.el); }
     }
+    restoreBoxFromEnding();
     live = false; couple = null; frontImg = null;
     overlay.replaceChildren(); clones.clear();
     C.people.style.visibility = '';
     document.getElementById('bubbles').style.visibility = '';
+  }
+  function putBoxOnEnding() {
+    if (!boxArt) return;
+    const box = boxArt, el = box.el;
+    box.cut = true;
+    box.voices.length = 0;
+    if (!live) {
+      // The old table lacks a prop key. Keep it in world space under the
+      // incoming video and let the existing cut fade it out.
+      el.style.zIndex = '3';
+      C.people.parentNode.append(el);
+      return;
+    }
+    box.onVideo = true;
+    el.style.left = el.style.top = '0px';
+    overlay.append(el);
+    const shadow = box.shadow.im.cloneNode();
+    shadow.style.cssText = `position:absolute;left:${box.shadow.offset[0] * 2}px;top:${box.shadow.offset[1] * 2}px;
+      width:${box.shadow.size[0] * 2}px;height:${box.shadow.size[1] * 2}px;image-rendering:pixelated`;
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:0';
+    holder.append(shadow); overlay.prepend(holder);
+    box.videoShadow = holder;
+  }
+  function restoreBoxFromEnding() {
+    if (!boxArt?.cut) return;
+    const box = boxArt, el = box.el;
+    box.onVideo = box.cut = false;
+    box.videoShadow?.remove(); box.videoShadow = null;
+    el.style.left = `${box.x * 2}px`; el.style.top = `${box.y * 2 + CLUB_H}px`;
+    el.style.transform = ''; el.style.display = 'block';
+    el.style.zIndex = String(Math.round(BOX[1] * 8) + 12);
+    C.people.append(el);
   }
   // each chatter at a beach spot gets one copy of their whole figure (emote, shadow, name box, as the page draws it
   // at the beach) over the video, placed per frame from the spot table; at the cut the live figures hide and the copies
@@ -1520,7 +1739,7 @@
     // their occupants vanished at the cut) a spot that isn't visible in the first frame counts as unknown too
     const f0 = anchors.frames?.[0] || {}, seen = (k) => !!(f0[k] && f0[k][3]);
     const used = new Set(list.map((w) => String(w.beach.spot.key)).filter(seen));
-    const known = [...P.s.spots.map((s) => [String(s.i), s.x, s.y]), ...P.s.overflow.map((p, k) => [`overflow-${k + 1}`, p[0], p[1]])].filter(([k]) => seen(k));
+    const known = [...P.s.spots.map((s) => [String(s.i), s.x, s.y]), ...P.s.overflow.map((p, k) => [`overflow-${k + 1}`, p[0], p[1]])].filter(([k]) => k !== 'overflow-62' && seen(k));
     for (const w of list) {
       let key = String(w.beach.spot.key);
       if (!seen(key)) {
@@ -1530,7 +1749,9 @@
       }
       const d = document.createElement('div');
       d.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;will-change:transform';
-      d.append(copy(w.el)); overlay.append(d);
+      const who = copy(w.el);
+      if (raisedNames.has(w)) who.append(w.nm.cloneNode(true));
+      d.append(who); overlay.append(d);
       clones.set(d, { key });
     }
     // the ball at its rest spot, placed per frame from the video's 'ball' anchor (the ground point under it, as for
@@ -1599,6 +1820,10 @@
         d.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) scale(${(a[2] * C.cam.z).toFixed(3)})`;
       }
       return;
+    }
+    if (boxArt?.onVideo) {
+      const a = project(fr, ...BOX);
+      putAt(boxArt.el, a); putAt(boxArt.videoShadow, a);
     }
     for (const w of C.walkers.values()) {
       if (!w.beach || w.couple) continue;   // (chatters in the club stay hidden with the people layer)
@@ -1745,6 +1970,7 @@
     P = await loadPack();
     B.pack = P?.base || null;
     if (!P) { note('no beach pack'); return; }
+    try { await loadBox(); } catch (e) { note(`boombox: ${e.message || e}`); }
     try { build(); } catch (e) { note(`build: ${e.message || e}`); return; }
     if (pending) { const p = pending; pending = null; go(p); } else recall();
   })();
@@ -1754,5 +1980,7 @@
     spots: spotsTaken.size, lifeguard: lifeguard?.name || null, video: video ? { t: +video.currentTime.toFixed(2), paused: video.paused } : null,
     showHeld: C ? [...C.walkers.values()].filter((w) => w.beach?.show).length : 0,
     rain: C?.weather?.rain || 0, cameraTarget: C?.events.camera || C?.director.spot?.name || C?.director.follow?.w.nick || null,
+    boombox: boxArt && { marks: danceSpots.length, dancing: boxArt.count, notes: boxArt.voices.length, frame: boxArt.index,
+      phase: boxArt.phase, projected: !!boxArt.onVideo, party: !!partyMarks },
     anchors: !!anchors, log: B.log.slice(-8), water: (x, y) => isWater(x, y) });
 })();
