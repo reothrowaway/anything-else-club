@@ -751,6 +751,8 @@
   // (owner, 7 Dec 2026: emotes 25% larger by default; panel "Emote size", ?size= in %)
   let SIZE = clamp(Number(q.get('size')) || 125, 50, 200) / 100;
   const scaleAt = (w) => (personH(depthY(w)) * K * SIZE * (w.big || 1)) / H0;
+  // the admission ring (club/armband.js, owner's design 3, 10 Dec 2026) follows the shadow's scale: told only when it changes
+  let bandHook = null;
   function place(w, t) {
     // a supporter grows (or shrinks back when their time is up) over about a second
     if (w.bigTo && w.big !== w.bigTo) {
@@ -789,7 +791,7 @@
     if (bt !== w.bodT || !FIX.quiet) { w.bodT = bt; w.bod.style.transform = bt; }
     if (ct !== w.bscT || !FIX.quiet) { w.bscT = ct; w.bsc.style.transform = ct; }
     const st = `scale(${s.toFixed(3)})`;
-    if (st !== w.shT || !FIX.quiet) { w.shT = st; w.sh.style.transform = st; }
+    if (st !== w.shT || !FIX.quiet) { w.shT = st; w.sh.style.transform = st; if (bandHook && w.band) bandHook(w, s); }
     const et = `translate(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px)`;
     if (et !== w.elT || !FIX.quiet) { w.elT = et; w.el.style.transform = et; }
     // (owner, 7 Dec 2026: two chatters side by side flickered in front of each other) Depth used to be whole pixels:
@@ -2261,6 +2263,7 @@
     if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]); }
     if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 1.6);
     if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
+    if (!q.has('band') && typeof v.armbands === 'boolean') window.ClubArmbands?.on(v.armbands);   // the chat rings (armband.js)
     if (!q.has('max') && Number.isInteger(v.maxChatters)) { const was = MAX; MAX = clamp(v.maxChatters, 20, 250); if (MAX < was && scene) retire(); }
     if (!q.has('fps') && [0, 30, 60].includes(v.fps)) FPS = v.fps;
     if (!q.has('names')) { if (NAME_MODES.includes(v.names)) NAMES = v.names; else if (typeof v.showNames === 'boolean') NAMES = v.showNames ? 'always' : 'auto'; }
@@ -3456,7 +3459,7 @@
 
   // for /club/beach.js (look-02): the pieces of the club it drives
   window.__club = { walkers, people, cam, weather, get scene() { return scene; }, go, cast, release, nearestClear, events, director, startFollow, endFollow, damp, SB,
-    K, H0, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf };
+    K, H0, scaleAt, emoteStill, set bandHook(f) { bandHook = f; }, get armbands() { return ctl.armbands !== false; }, get SIZE() { return SIZE; }, get MAX() { return MAX; }, get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf };
 
   async function loadScene() {
     for (const u of [...(art ? [art.from + 'scene.json'] : []), '/club/data/scene-04.json', '/mm/drafts/m03/floor-04.json']) {
@@ -3536,5 +3539,6 @@
   })();
 })();
 </script>
+<script src="/club/armband.js"></script>
 </body>
 </html>

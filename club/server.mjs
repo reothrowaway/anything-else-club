@@ -383,6 +383,7 @@ const CTL_DEFS = {
   // supporters grow (10% per sub's worth, up to 2.5x), glow in their chat's colour and stay this many minutes per sub's
   // worth (a $5 donation or 500 KICKs = one sub), up to 4 h; someone not in the club walks in
   supporters: { def: true, check: (v) => typeof v === 'boolean' },
+  armbands: { def: true, check: (v) => typeof v === 'boolean' },   // the chat rings at the feet (club/armband.js; owner's design 3, 10 Dec 2026)
   supMinutes: { def: 10, check: (v) => Number.isInteger(v) && v >= 1 && v <= 120 },
   whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
   whoTag: { def: '', check: (v) => typeof v === 'string' && /^[\w-]{0,25}$/.test(v) },
