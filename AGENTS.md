@@ -22,6 +22,10 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   chilling with Astra because the usage is getting kind of high ... everything else is done on 6.2 sol, high, and ...
   everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.2-sol -c
   model_reasoning_effort=high`). Read Astra and Terra below as Sol. Claude Opus 5.5 orchestrates and reviews.
+- **At 90% or more Codex weekly usage, Claude Opus 5.5 does the work instead** (owner, 10 Dec 2026: "when codex is at 90%
+  or more, opus 5.5 does it instead"): design, visual, Blender, code and QA work that would go to Sol is done by Claude
+  Opus 5.5 (itself or an Opus 5.5 subagent) from the same brief and workflow; a separate read-only Opus 5.5 agent still
+  does the independent review. Back to Sol once the weekly usage resets below 90%. Details in `../standby/AGENTS.md`.
 - **QA passes: GPT-6.1 Terra at ultra effort** (owner, 8 Dec 2026: "terra as QA was actually ok, we'll keep using it
   in the future for QA"). Report only; Claude checks every finding against the code before fixing. Example brief:
   `briefs/TERRA-QA1-full-pass.md`; first report: `qa/terra-1/REPORT.md` (local).
