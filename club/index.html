@@ -934,22 +934,21 @@
   // tier 2: VIPs from the panel's list (the hosts), while they chatted in the last vipMinutes; tier 1: supporters while
   // their support lasts; tier 0: everyone else, the first to make room when the club is full
   let vipCache = { src: null, map: new Map() };
-  function vips() {
-    const list = Array.isArray(ctl.vips) ? ctl.vips : ['kick:dancantstream [emote:5965850:anythingelsedanw]', 'dgg:MrMouton', 'dgg:Destiny'];
+  const VIP_DEFAULT = [{ name: 'dancantstream', chat: 'kick', emote: 'anythingelsedanw', emoteId: 5965850 }, { name: 'MrMouton', chat: 'dgg', emote: '' }, { name: 'Destiny', chat: 'dgg', emote: '' }];
+  function vips() {   // the panel's VIP rows: { name, chat: 'kick' | 'dgg', emote, emoteId (Kick) }
+    const list = Array.isArray(ctl.vips) ? ctl.vips : VIP_DEFAULT;
     if (vipCache.src === list) return vipCache.map;
     const map = new Map();
-    for (const line of list) {
-      const m = /^(kick|dgg):([\w-]{1,30})(?: (\S{1,80}))?$/.exec(String(line).trim());
-      if (m) map.set(`${m[1] === 'kick' ? 'k' : 'd'}:${m[2].toLowerCase()}`, { emote: m[3] || '' });
-    }
+    for (const r of list) if (r && /^[\w-]{1,30}$/.test(r.name || '')) map.set(`${r.chat === 'kick' ? 'k' : 'd'}:${r.name.toLowerCase()}`, { emote: r.emote || '', id: r.emoteId || 0 });
     vipCache = { src: list, map };
     return map;
   }
-  function vipEmote(key) {
+  function vipEmote(key) {   // a Kick emote by its id, else a DGG emote, else the channel's 7TV emote of that name
     const v = vips().get(key);
     if (!v?.emote) return null;
-    if (KICK_EMOTE.test(v.emote)) { KICK_EMOTE.lastIndex = 0; return kickTokens(v.emote).find((t) => t.t === 'img') || null; }
-    return SB.emotes.names.has(v.emote) ? { t: 'emote', name: v.emote } : null;
+    if (v.id) return { t: 'img', src: `/kick/emote/${v.id}`, name: v.emote };
+    if (SB.emotes.names.has(v.emote)) return { t: 'emote', name: v.emote };
+    return seven[v.emote] ? { t: 'img', src: `/7tv/img/${seven[v.emote]}`, name: v.emote } : null;
   }
   function tierOf(w) {
     if (vips().has(w.key) && Date.now() - w.last < (ctl.vipMinutes || 90) * 60_000) return 2;
@@ -2145,7 +2144,9 @@
     onChat(src, m.nick, src === 'k' ? '#53fc18' : SB.nickColor(m.nick), text, tokens, true);
     const w = walkers.get(`${src}:${m.nick.toLowerCase()}`);
     if (w && m.emote) {
-      const img = seven[m.emote] && !SB.emotes.names.has(m.emote) ? { t: 'img', src: `/7tv/img/${seven[m.emote]}`, name: m.emote } : SB.emotes.names.has(m.emote) ? { t: 'emote', name: m.emote } : null;
+      // (10 Dec 2026) the panel sends a Kick emote as [emote:id:name]
+      const kk = /^\[emote:(\d{1,12}):([^\]\s]{1,40})\]$/.exec(m.emote);
+      const img = kk ? { t: 'img', src: `/kick/emote/${kk[1]}`, name: kk[2] } : seven[m.emote] && !SB.emotes.names.has(m.emote) ? { t: 'img', src: `/7tv/img/${seven[m.emote]}`, name: m.emote } : SB.emotes.names.has(m.emote) ? { t: 'emote', name: m.emote } : null;
       if (img) setEmote(w, img);
     }
   }

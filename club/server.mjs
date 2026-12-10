@@ -365,10 +365,15 @@ const CTL_DEFS = {
   names: { def: 'auto', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
   maxChatters: { def: 80, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },   // owner, 10 Dec 2026: 80 (was 40)
   // (owner, 10 Dec 2026) who outranks whom when the club is full: VIPs (the hosts, set here) and supporters (subs, gifts,
-  // donations, KICKs) stay while ordinary chatters make room. A VIP line: "kick:name" or "dgg:name", then optionally the
-  // emote they wear when their message has none (a DGG emote name or Kick's [emote:id:name]).
-  vips: { def: ['kick:dancantstream [emote:5965850:anythingelsedanw]', 'dgg:MrMouton', 'dgg:Destiny'],
-    check: (v) => Array.isArray(v) && v.length <= 30 && v.every((l) => typeof l === 'string' && /^(kick|dgg):[\w-]{1,30}( \S{1,80})?$/.test(l)) },
+  // donations, KICKs) stay while ordinary chatters make room. A VIP: their chat name, which chat, and optionally the emote
+  // they wear when their message has none (a DGG, Kick or 7TV emote name; a Kick emote carries its id for the picture).
+  // (owner, 10 Dec 2026: "one row that says user ... another column ... DGG or Kick ... another column ... the emote")
+  vips: { def: [{ name: 'dancantstream', chat: 'kick', emote: 'anythingelsedanw', emoteId: 5965850 }, { name: 'MrMouton', chat: 'dgg', emote: '' }, { name: 'Destiny', chat: 'dgg', emote: '' }],
+    check: (v) => Array.isArray(v) && v.length <= 30 && v.every((r) => r && typeof r === 'object' && !Array.isArray(r)
+      && typeof r.name === 'string' && /^[\w-]{1,30}$/.test(r.name) && ['kick', 'dgg'].includes(r.chat)
+      && (r.emote === undefined || (typeof r.emote === 'string' && /^[\w~-]{0,40}$/.test(r.emote)))
+      && (r.emoteId === undefined || (Number.isInteger(r.emoteId) && r.emoteId > 0 && r.emoteId < 1e12))),
+    norm: (v) => v.map((r) => ({ name: r.name, chat: r.chat, emote: r.emote || '', ...(r.emoteId ? { emoteId: r.emoteId } : {}) })) },
   vipMinutes: { def: 90, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },   // a VIP stays this long after their last message
   // supporters grow (10% per sub's worth, up to 2.5x), glow in their chat's colour and stay this many minutes per sub's
   // worth (a $5 donation or 500 KICKs = one sub), up to 4 h; someone not in the club walks in
@@ -645,7 +650,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (body.cmd === 'say') {   // DinkDonk's "Add a chatter / make someone talk"
           if (typeof body.nick !== 'string' || !/^[\w-]{1,25}$/.test(body.nick)) { send(res, 400, 'text/plain', 'Bad nick'); return; }
-          extra.nick = body.nick; extra.text = String(body.text || '').slice(0, 200); extra.emote = String(body.emote || '').slice(0, 40);
+          extra.nick = body.nick; extra.text = String(body.text || '').slice(0, 200); extra.emote = String(body.emote || '').slice(0, 64);   // (a Kick emote comes as [emote:id:name])
           extra.src = body.src === 'k' ? 'k' : 'd';
         }
         if (body.cmd === 'test') {
@@ -686,6 +691,20 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
     }
     if (p === '/7tv/set.json') { const s = await sevenTvSet(); send(res, 200, s.type, s.body); return; }
+    // the channel's Kick emotes (names and ids) for the panel's emote boxes; Kick refuses the hosted server, so a saved
+    // copy (club/data/kick-emotes.json, 10 Dec 2026) answers when the live list can't be had
+    if (p === '/kick/emotes.json') {
+      let list = null;
+      try {
+        const e = await cached('kick:emotes', 6 * 3600_000, () => fetchBody(`https://kick.com/emotes/${CHANNEL}`, { headers: { accept: 'application/json' } }));
+        const d = JSON.parse(String(e.body));
+        const sets = Array.isArray(d) ? d : [];
+        list = sets.flatMap((x) => (x && Array.isArray(x.emotes) && (x.slug === CHANNEL || x.name === 'Global') ? x.emotes : [])).map((x) => ({ id: x.id, name: x.name }));
+        if (!list.length) list = null;
+      } catch { /* the saved copy */ }
+      if (!list) { try { list = JSON.parse(await readFile(path.join(HERE, 'data', 'kick-emotes.json'), 'utf8')).emotes; } catch { list = []; } }
+      send(res, 200, TYPES['.json'], JSON.stringify(list), { 'Cache-Control': 'max-age=3600' }); return;
+    }
     if ((m = /^\/7tv\/img\/([0-9A-Za-z]{10,40})$/.exec(p))) {
       const e = await cached(`7tv:${m[1]}`, 86_400_000, () => fetchBody(`https://cdn.7tv.app/emote/${m[1]}/2x.webp`));
       send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;

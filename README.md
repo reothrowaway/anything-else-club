@@ -21,7 +21,7 @@ code, but it is a separate project and runs on its own.
 - **The club**: an isometric pixel-art room (960x540 native art, shown with nearest-neighbour 2x pixels) with
   exaggerated wet reflections. It has a dance floor with lit tiles on the beat, a DJ booth, a jukebox, a bar run by the
   show's black cat with the sheep mascot, booths, high tables along the front railing, lounges, palms, street traffic,
-  rain showers and a neon sign.
+  light rain and a neon sign.
 - **Chatters**: every chatter (DGG and Kick, with a coloured name tag per chat) walks in wearing the emote they last
   used. People who use a dancing emote dance; everyone else sits, leans, queues at the door, holds a drink and joins
   groups. Names can show always, automatically (while new, followed or a janny) or never.
@@ -92,12 +92,15 @@ run locally it is open. It has:
 
 - **Now**: every club page that is open, what it shows (camera, chatters, show, beach, frame rate) and whether it is in
   a background tab. Browsers pause background tabs, so commands wait until the page is in front again.
-- **Log**: what the panel sent, how many pages got it, and what each page did with it.
-- **Cinema filters** (with **Frame rate**), **Camera (director)**, **Beach** (to the beach, back, end the stream),
-  **Events** (automatic shows on/off, run one now), **Test** (a sub, gifted subs, a donation, a poll, as if from DGG
-  or Kick), **Weather**, **Jannies**, **Look** (bubbles, and the club's living details: reflections, LED screen,
-  mirror ball, drinks, VIP bottle, door queue, vendor), **People** (names, emote size, room size, who walks in, make
-  someone talk) and **Pages** (reload them, empty the club, reset every setting).
+- Every card says what it does and where it shows (club, beach, both, or the panel only), and every control has a line
+  of help. In order: **Stream** (to the beach, back, end the stream), **Shows** (automatic shows on/off, play one now,
+  with a description of each), **Camera** (the director, how close it gets, follow someone), **People** (who walks in,
+  the most chatters at once, emote size, name tags), **VIPs and supporters** (a table of VIPs: chat name, DGG or Kick,
+  and the emote they wear when they type none; supporters grow, glow and stay), **Jannies**, **Light rain**, **Look**
+  (bubbles, the resting view, the club's living details), **The big screen** (your own text, the rotating messages as
+  a table, every fixed line by topic), **Cinema filters** (with the frame rate), **Test** (a sub, gifted subs, a
+  donation, a poll, as if from DGG or Kick), **Bring someone in or make them talk**, **Pages** (reload them, empty the
+  club, reset every setting) and the **Activity log** (what the panel sent, how many pages got it and what each did).
 
 ## Hosting
 

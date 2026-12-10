@@ -52,149 +52,248 @@
   #lock input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d0918; color: var(--text); }
   #lock button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 0; background: var(--pink); color: #12081f; font-weight: 600; cursor: pointer; }
   #lockmsg { min-height: 1.2em; color: var(--bad); font-size: 13px; }
+  /* (owner, 10 Dec 2026: "really favor user usability and ease of use ... explain what this does, where it does it")
+     each card says what it does and where it shows; every control has a line of help */
+  .intro { max-width: 1064px; margin: 12px 18px 0; color: var(--dim); font-size: 13.5px; line-height: 1.6; }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+    vertical-align: 2px; background: #241a40; border: 1px solid var(--line); color: var(--dim); }
+  .tag.club { color: #ff9de2; } .tag.beach { color: #ffd27a; } .tag.both { color: var(--ok); } .tag.panel { color: #8fa3ff; }
+  .lead { margin: -4px 0 10px; font-size: 13.5px; color: #d7ccf2; }
+  .help { color: var(--dim); font-size: 12.5px; margin: -2px 0 10px; }
+  h3 { margin: 16px 0 6px; font-size: 13.5px; color: var(--cyan); letter-spacing: .02em; }
+  section.wide { grid-column: 1 / -1; }
+  .rng { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .rng input[type=range] { flex: 1; accent-color: var(--pink); min-width: 120px; }
+  output { min-width: 48px; color: var(--cyan); font-weight: 600; }
+  .cmds { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 8px 0; }
+  .cmds button { justify-self: start; margin-top: 7px; }
+  .cmds span { color: var(--dim); font-size: 12.5px; }
+  table.edit { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  table.edit th { text-align: left; font-size: 12px; color: var(--dim); font-weight: 600; padding: 2px 4px; }
+  table.edit td { padding: 3px 4px; vertical-align: middle; }
+  table.edit input, table.edit select { width: 100%; background: #0f0b1a; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  table.edit input.bad { border-color: var(--bad); }
+  table.edit td.pv { width: 40px; text-align: center; } table.edit td.pv img { max-width: 34px; max-height: 30px; image-rendering: auto; }
+  table.edit td.rm { width: 36px; } .x { padding: 3px 10px; border-radius: 6px; }
+  table.facts { border-collapse: collapse; margin: 6px 0 10px; font-size: 12.5px; }
+  table.facts td { padding: 3px 10px 3px 0; vertical-align: top; color: var(--dim); } table.facts td:first-child { color: var(--text); white-space: nowrap; }
+  button.danger { border-color: #8a3550; } button.danger:hover { border-color: var(--bad); }
+  details summary { cursor: pointer; color: var(--dim); font-size: 12.5px; margin-top: 8px; }
+  #textfields h4 { margin: 12px 0 2px; font-size: 12.5px; color: var(--text); }
+  label { flex-wrap: wrap; } select { max-width: 100%; min-width: 0; } main > section { min-width: 0; }
 </style>
 </head>
 <body>
 <div id="lock" hidden><form id="lockform" autocomplete="on"><b>Panel password</b><input id="lockpw" type="password" autocomplete="current-password" required aria-label="Panel password"><button>Open the panel</button><div id="lockmsg"></div></form></div>
 <header><h1><b>Anything Else?</b> club · control</h1><span id="where"></span><span id="status">connecting…</span></header>
 <div id="warn" hidden></div>
+<p class="intro">Everything here changes the club for everyone watching: the club page in OBS and the hosted page. Settings save the moment you change them and reach every open club page within a second or two; buttons act right away. The tag next to each title says where you see it: <span class="tag club">Club</span> <span class="tag beach">Beach</span> <span class="tag both">Club + beach</span> <span class="tag panel">This panel</span>. On a phone or a small screen the cards stack.</p>
 <main>
   <section id="nowbox" class="now-card">
-    <h2>Now</h2>
+    <h2>Now <span class="tag panel">This panel</span></h2>
+    <p class="lead">Every club page that is open right now (OBS, a browser) and what it shows. If this says none, nothing you press shows anywhere.</p>
     <div id="nowlist" class="note">no club page is open</div>
   </section>
-  <section class="logcard">
-    <h2>Log <span class="note">what you sent, how many club pages got it and what each page did with it (newest on top)</span></h2>
-    <div id="log"></div>
+
+  <section class="beach">
+    <h2>Stream: club, beach and ending <span class="tag both">Club + beach</span></h2>
+    <p class="lead">Moves the whole club, camera and chatters, between the club and the beach below it, and plays the end-of-stream sunset.</p>
+    <fieldset id="bset" disabled>
+      <div class="cmds">
+        <button data-cmd="beach">Go to the beach</button><span>The camera rests on the club for 10 s, then scrolls down past the Dear Leader monument to the beach (about 27 s in all). Every chatter walks down; the last ones may arrive after the camera. Night turns to sunset on the way.</span>
+        <button data-cmd="club">Back to the club</button><span>The same trip back up; everyone walks back into the club.</span>
+        <button data-cmd="ending">End the stream</button><span>Plays the sunset ending at the beach with the chatters in it. From the club it goes to the beach first. "Back to the club" stops it.</span>
+      </div>
+    </fieldset>
   </section>
+
+  <section class="events">
+    <h2>Shows <span class="tag club">Club</span></h2>
+    <p class="lead">Little shows the chatters act out. They play in the club; at the beach they don't play yet (being built).</p>
+    <fieldset id="eset" disabled>
+      <label><input type="checkbox" id="tev"> Play shows by themselves</label>
+      <p class="help">A small show every 3-6 minutes and a dance party every 12-20 minutes. A show only starts by itself when its cast is there (a PEPE and a YEE wearer for the fight, for example).</p>
+      <div class="row"><select id="evsel"></select><button id="evrun">Play it now</button></div>
+      <p class="help" id="evhelp"></p>
+      <p class="help">Playing one by hand works with the switch above off too. Missing roles are filled by chatters in a costume. Any camera button stops a running show.</p>
+    </fieldset>
+  </section>
+
+  <section class="camera">
+    <h2>Camera <span class="tag club">Club</span></h2>
+    <p class="lead">The director moves the camera by itself; the buttons take over for a moment.</p>
+    <fieldset id="cset" disabled>
+      <label><input type="checkbox" id="dir"> Camera director</label>
+      <p class="help">Follows new arrivals and looks at busy spots (the dance floor, the bar, a talking group), then goes back to the wide view.</p>
+      <label>A new shot every <input type="number" id="every" min="30" max="1800" step="10"> seconds</label>
+      <div class="rng"><span>How close shots get</span><input type="range" id="zoom" min="1.2" max="3" step="0.05"><output id="zoom-v"></output></div>
+      <p class="help">1.2x = a little closer than the wide view, 3x = a close-up of one chatter.</p>
+      <div class="cmds">
+        <button data-cmd="next">Follow the next arrival</button><span>The next person who walks in.</span>
+        <button data-cmd="random">Someone now</button><span>A random chatter in the club.</span>
+        <button data-cmd="wide">Wide</button><span>Back to the whole club.</span>
+      </div>
+      <div class="row"><span class="note">Look at:</span><button data-peek="dance">Dance floor</button><button data-peek="dj">DJ</button><button data-peek="bar">Bar</button><button data-peek="jukebox">Jukebox</button><button data-peek="talk">Busiest group</button><button data-peek="screen">Screen</button></div>
+      <div class="row"><input id="nick" placeholder="chat name" size="16" autocomplete="off"><button id="follow">Follow this chatter</button></div>
+    </fieldset>
+    <details><summary>Keys on the club page</summary><p class="help">Only when the club page is open in a browser with the keyboard on it (not in OBS): F follow the next arrival · R someone now · W or Esc wide · D director on/off · T stop the show · Alt+C opens this panel.</p></details>
+  </section>
+
+  <section class="people">
+    <h2>People <span class="tag both">Club + beach</span></h2>
+    <p class="lead">Who comes in, how big they are and when they leave.</p>
+    <fieldset id="peset" disabled>
+      <label>Who walks in <select id="whoWalks"><option value="everyone">Everyone who chats</option><option value="tag">Only chatters who tag a name</option></select></label>
+      <label id="whoTagRow">The name they have to tag <input id="whoTag" placeholder="name" maxlength="25" size="14"></label>
+      <p class="help">Chatting is how you get in: a chatter walks in wearing the first emote of their message (or the one they wore before, or one picked for them). Each new emote they type changes their look. Chatters already in keep talking; mods always come in as jannies.</p>
+      <label>At most <input type="number" id="maxChatters" min="20" max="250" step="5"> chatters at once</label>
+      <p class="help">When it's full, the chatter who has been quiet longest leaves to make room. VIPs and supporters (below) never have to leave for someone else.</p>
+      <div class="rng"><span>Emote size</span><input type="range" id="emoteSize" min="50" max="200" step="5"><output id="emoteSize-v"></output></div>
+      <p class="help">125% is the default; 100% is the first club's size.</p>
+      <label>Name tags <select id="names"><option value="always">Always</option><option value="auto">Automatic</option><option value="never">Never</option></select></label>
+      <p class="help">Automatic: a name shows for 6 s when the chatter is new, while the camera follows them, and always on jannies. Speech bubbles always carry the name. The tag's outline is green for Kick and blue for DGG.</p>
+    </fieldset>
+  </section>
+
+  <section class="vips wide">
+    <h2>VIPs and supporters <span class="tag both">Club + beach</span></h2>
+    <p class="lead">People who matter more: they keep their place when the club is full, and supporters get bigger and glow.</p>
+    <fieldset id="vset" disabled>
+      <h3>VIPs</h3>
+      <p class="help">The hosts and anyone you add. A VIP never makes room for someone else while they have chatted in the last few minutes (below). If you pick an emote, they wear it whenever their message has none.</p>
+      <table class="edit" id="viptable">
+        <thead><tr><th>Chat name</th><th>Chat</th><th>Emote when they type none (optional)</th><th></th><th></th></tr></thead>
+        <tbody id="viplist"></tbody>
+      </table>
+      <div class="row"><button id="vipadd">+ Add a VIP</button></div>
+      <label>VIPs keep their place for <input type="number" id="vipMinutes" min="5" max="600" step="5"> minutes after their last message</label>
+      <h3>Supporters</h3>
+      <label><input type="checkbox" id="supporters"> Supporters grow, glow and stay</label>
+      <table class="facts">
+        <tr><td>Counts as one sub</td><td>a sub, each gifted sub, a $5 donation on DGG, 500 KICKs on Kick (a DGG tier 2, 3 or 4 sub counts 2, 4 or 8)</td></tr>
+        <tr><td>Each sub makes them</td><td>10% bigger (2.5x at most), so 5 gifted subs = 1.5x</td></tr>
+        <tr><td>They glow</td><td>green if they're from Kick, blue if from DGG, as long as they stay</td></tr>
+        <tr><td>Not in the club?</td><td>they walk in right away</td></tr>
+      </table>
+      <label>Each sub keeps them in the club for <input type="number" id="supMinutes" min="1" max="120" step="1"> minutes</label>
+      <p class="help">Added up, at most 4 hours. Remembered by each club page, so a reload or an OBS restart doesn't forget them. Try it with Test → Support below.</p>
+    </fieldset>
+  </section>
+
+  <section class="jannies">
+    <h2>Jannies (mods) <span class="tag both">Club + beach</span></h2>
+    <p class="lead">Mods never walk in as ordinary chatters: a mod's message brings in a mopping penguin wearing their name, which mops around and says their messages.</p>
+    <fieldset id="jset" disabled>
+      <label>At least <input type="number" id="jan" min="0" max="6" step="1"> jannies on duty</label>
+      <p class="help">When fewer mods are chatting, mods who are online stand in. 0 = only mods who chat.</p>
+      <label>A janny clocks off after <input type="number" id="janidle" min="20" max="3600" step="10"> seconds without a message <output id="janidle-v"></output></label>
+    </fieldset>
+  </section>
+
+  <section class="weather">
+    <h2>Light rain <span class="tag club">Club</span></h2>
+    <p class="lead">A light rain over the club: rain streaks and ripples on the floor and the street. At the beach it doesn't show yet (being built).</p>
+    <fieldset id="wset" disabled>
+      <label><input type="checkbox" id="showers"> Light rain now and then</label>
+      <p class="help">Every 8-20 minutes, for a minute or so, fading in and out.</p>
+      <div class="row"><button data-cmd="shower">Start light rain now</button><button data-cmd="dry">Stop the rain</button></div>
+    </fieldset>
+  </section>
+
+  <section class="look">
+    <h2>Look <span class="tag club">Club</span></h2>
+    <p class="lead">Speech bubbles, the resting camera view and the club's living details.</p>
+    <fieldset id="lset" disabled>
+      <label>Speech bubble style <select id="bubstyle"><option value="0">Old dialog box</option><option value="1">Marquee</option><option value="2">Ticket stub</option><option value="3">Neon</option><option value="4">Comic</option><option value="5">RPG window</option></select></label>
+      <label>Where bubbles go <select id="bubmode"><option value="static">Right above the chatter (may overlap)</option><option value="leash">Kept apart, on a short leash</option><option value="stack">Stacked so none overlap</option></select></label>
+      <label>At most <input type="number" id="bubbles" min="2" max="14" step="1"> bubbles on screen</label>
+      <div class="rng"><span>Resting view</span><input type="range" id="widezoom" min="1" max="1.6" step="0.01"><output id="widezoom-v"></output></div>
+      <p class="help">The camera's view between shots: 1x = the whole club, 1.25x = the default. The director still goes to the parts outside it.</p>
+      <h3>Living details</h3>
+      <label><input type="checkbox" id="reflections"> Chatters reflect in the floor</label>
+      <label><input type="checkbox" id="ledScreen"> The big screen looks like an LED dot matrix</label>
+      <label><input type="checkbox" id="mirrorBall"> Mirror ball light dots on the floor</label>
+      <label><input type="checkbox" id="drinks"> A drink in front of every seated chatter</label>
+      <label><input type="checkbox" id="vipBottle"> A sparkler bottle at a booth for a gifted sub</label>
+      <label><input type="checkbox" id="doorQueue"> New arrivals queue at the rope and the bouncer waves them in</label>
+      <label><input type="checkbox" id="vendor"> The cafecito vendor serves people walking past</label>
+    </fieldset>
+  </section>
+
+  <section class="texts wide">
+    <h2>The big screen <span class="tag club">Club</span></h2>
+    <p class="lead">What the LED screen over the dance floor says. Polls, thank-yous for subs and show titles always come first.</p>
+    <h3>Your own text, right now</h3>
+    <label>Top line <input id="screen1" maxlength="40" placeholder="empty = the screen does its own thing" size="30"></label>
+    <label>Bottom line <input id="screen2" maxlength="60" placeholder="empty = the screen does its own thing" size="30"></label>
+    <p class="help">Shows instead of the rotating messages until you empty both boxes.</p>
+    <h3>Rotating messages</h3>
+    <p class="help">When nothing else is on, the screen cycles through these. Each message has a big top line and a smaller bottom line.</p>
+    <table class="edit" id="rottable"><thead><tr><th>Top line</th><th>Bottom line</th><th></th></tr></thead><tbody id="rotlist"></tbody></table>
+    <div class="row"><button id="rotadd">+ Add a message</button></div>
+    <h3>Fixed lines</h3>
+    <p class="help">Change one and press Enter or click away: it saves and the screen redraws. An empty box uses the default (shown greyed). The screen writes everything in capitals.</p>
+    <div id="textfields"></div>
+    <div class="row"><button id="textsReset" class="danger">Put every screen text back to its default</button></div>
+  </section>
+
   <section class="filters">
-    <h2>Cinema filters</h2>
+    <h2>Cinema filters <span class="tag both">Club + beach</span></h2>
+    <p class="lead">A film look over the whole picture (VHS, film grain and so on).</p>
     <fieldset id="fset" disabled>
       <label>Look <select id="look"></select></label>
-      <label><input type="checkbox" id="auto"> Auto (change the look every interval)</label>
-      <label>Interval (seconds) <input type="number" id="secs" min="5" max="600" step="1"></label>
+      <label><input type="checkbox" id="auto"> Change the look by itself every <input type="number" id="secs" min="5" max="600" step="1"> seconds</label>
+      <p class="help">Off by default. Picking a look by hand turns the automatic change off.</p>
     </fieldset>
-    <p class="note">Now on screen: <span class="now" id="now">…</span></p>
-    <p class="note">Off by default (no filter, Auto off). Picking a look turns Auto off, as in the DinkDonk rooms.</p>
-    <label>Frame rate <select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option><option value="0">Uncapped</option></select></label>
-    <p class="note">How often the club page draws itself (30 by default). Uncapped = as often as the screen or OBS asks. Each page's measured rate shows under Now.</p>
+    <p class="note">On screen now: <span class="now" id="now">…</span></p>
+    <label>Frame rate <select id="fps"><option value="30">30 fps (default)</option><option value="60">60 fps</option><option value="0">As fast as it can</option></select></label>
+    <p class="help">How often the club page draws itself. "As fast as it can" follows the screen or OBS. Each page's real rate shows under Now.</p>
   </section>
-  <section class="camera">
-    <h2>Camera (director)</h2>
-    <fieldset id="cset" disabled>
-      <label><input type="checkbox" id="dir"> Auto director (follows arrivals, looks at busy spots)</label>
-      <label>A shot every (seconds) <input type="number" id="every" min="30" max="1800" step="10"></label>
-      <label>Zoom <input type="number" id="zoom" min="1.2" max="3" step="0.05"></label>
-      <div class="row"><button data-cmd="next">Follow next arrival</button><button data-cmd="random">Someone now</button><button data-cmd="wide">Wide</button></div>
-      <div class="row"><span class="note">Look at:</span><button data-peek="dance">Dance floor</button><button data-peek="dj">DJ</button><button data-peek="bar">Bar</button><button data-peek="jukebox">Jukebox</button><button data-peek="talk">Busiest group</button><button data-peek="screen">Screen</button></div>
-      <div class="row"><input id="nick" placeholder="chatter name" size="16" autocomplete="off"><button id="follow">Follow</button></div>
-    </fieldset>
-    <p class="note">On the club page: F follow the next arrival · R someone now · W / Esc wide · D director on/off · T stop the show.</p>
-  </section>
-  <section class="beach">
-    <h2>Beach</h2>
-    <fieldset id="bset" disabled>
-      <div class="row"><button data-cmd="beach">Go to the beach</button><button data-cmd="club">Back to the club</button></div>
-      <div class="row"><button data-cmd="ending">End the stream (sunset)</button></div>
-    </fieldset>
-    <p class="note">The camera rests on the club for 10 s, then scrolls down past the Dear Leader monument (a closer look, 2 s) to the beach: about 27 s from the click to the landing. Every chatter walks there, the last ones may still arrive after the camera lands; night turns to sunset on the way. "End the stream" plays the sunset ending from the beach (from the club it goes to the beach first). "Back to the club" returns from either.</p>
-  </section>
-  <section class="events">
-    <h2>Events</h2>
-    <fieldset id="eset" disabled>
-      <label><input type="checkbox" id="tev"> Auto events (a small show every 3-6 min, a dance party every 12-20 min)</label>
-      <div class="row"><select id="evsel"></select><button id="evrun">Run event</button></div>
-    </fieldset>
-    <p class="note">Run plays the show now, with Auto off too. Missing roles are filled by chatters in a costume. The DJ sheep's welcome also plays by itself when MrMouton chats; the Dear Leader arrives when Destiny does.</p>
-  </section>
+
   <section class="tests">
-    <h2>Test</h2>
+    <h2>Test <span class="tag both">Club + beach</span></h2>
+    <p class="lead">Plays what chat or the stream would trigger, right now, on every open club page (the hosted one too), with "Test" names.</p>
     <fieldset id="tset" disabled>
-      <label>As if from <select id="tsrc"><option value="d">DGG chat</option><option value="k">Kick chat</option></select></label>
-      <div class="row"><span class="note">Support:</span><button data-test="sub">Sub</button><button data-test="gift">Gift sub</button><button data-test="massgift">10 gifted</button><button data-test="donation">Donation</button></div>
+      <label>As if it came from <select id="tsrc"><option value="d">DGG chat</option><option value="k">Kick chat</option></select></label>
+      <div class="row"><span class="note">Support:</span><button data-test="sub">A sub</button><button data-test="gift">A gifted sub</button><button data-test="massgift">10 gifted subs</button><button data-test="donation">A donation</button></div>
+      <p class="help">Confetti, a thank-you on the screen, and a test supporter who walks in, grows and glows for a few minutes.</p>
       <div class="row"><span class="note">Poll:</span><button data-test="poll">Start a test poll</button><button data-test="pollend">End it</button></div>
-      <div class="row"><span class="note">Chat:</span><button data-test="combo">Emote combo</button><button data-test="janny">A mod chats (janny)</button></div>
-      <div class="row"><span class="note">Arrivals:</span><button data-test="vice">DJ sheep welcome</button><button data-test="leader">Dear Leader</button></div>
-    </fieldset>
-    <p class="note">Plays it now on every open club page (the hosted one too), with "Test" names. A test supporter walks in, grows and glows for a few minutes. A test poll runs 40 s with votes ticking in; "End it" shows the result.</p>
-  </section>
-  <section>
-    <h2>Weather</h2>
-    <fieldset id="wset" disabled>
-      <label><input type="checkbox" id="showers"> Light rain now and then (every 8-20 min)</label>
-      <div class="row"><button data-cmd="shower">Start light rain</button><button data-cmd="dry">Stop the rain</button></div>
+      <p class="help">A test poll runs 40 s on the screen with votes ticking in; "End it" shows the result.</p>
+      <div class="row"><span class="note">Chat:</span><button data-test="combo">An emote combo</button><button data-test="janny">A mod chats</button></div>
+      <div class="row"><span class="note">Arrivals:</span><button data-test="vice">DJ sheep welcome</button><button data-test="leader">Dear Leader arrives</button></div>
     </fieldset>
   </section>
-  <section>
-    <h2>Jannies</h2>
-    <fieldset id="jset" disabled>
-      <label>Mopping penguins on duty, at least <input type="number" id="jan" min="0" max="6" step="1"></label>
-    </fieldset>
-    <p class="note">Mods who chat always mop. When fewer are chatting, other mods stand in so this many are on duty (0 = only mods who chat).</p>
-  </section>
-  <section class="look">
-    <h2>Look</h2>
-    <fieldset id="lset" disabled>
-      <label>Bubble look <select id="bubstyle"><option value="0">Old dialog box</option><option value="1">Marquee</option><option value="2">Ticket stub</option><option value="3">Neon</option><option value="4">Comic</option><option value="5">RPG window</option></select></label>
-      <label>Bubble placement <select id="bubmode"><option value="static">Above the chatter (may overlap)</option><option value="leash">Kept free, on a short leash</option><option value="stack">Stacked free layout</option></select></label>
-      <label>Bubbles on screen at most <input type="number" id="bubbles" min="2" max="14" step="1"></label>
-      <label>Wide shot zoom <input type="number" id="widezoom" min="1" max="1.6" step="0.01"></label>
-      <p class="note">The camera's resting view: 1 = the whole club, 1.25 = the default (owner, 7 Dec 2026); the director still zooms to the parts outside it.</p>
-      <label>Screen line 1 <input id="screen1" maxlength="40" placeholder="empty = automatic" size="22"></label>
-      <label>Screen line 2 <input id="screen2" maxlength="60" placeholder="empty = automatic" size="22"></label>
-      <p class="note">Text on the big screen instead of its rotation (polls and thank-yous still come first). Empty both for the automatic screen.</p>
-      <h2 style="margin-top:14px">Club life (look-01)</h2>
-      <label><input type="checkbox" id="reflections"> Chatters reflect in the floor</label>
-      <label><input type="checkbox" id="ledScreen"> LED dot-matrix screen</label>
-      <label><input type="checkbox" id="mirrorBall"> Mirror ball light dots on the floor</label>
-      <label><input type="checkbox" id="drinks"> Drinks in front of seated chatters</label>
-      <label><input type="checkbox" id="vipBottle"> Sparkler bottle at a booth for a gifted sub</label>
-      <label><input type="checkbox" id="doorQueue"> Arrivals queue at the rope, the bouncer waves them in</label>
-      <label><input type="checkbox" id="vendor"> The cafecito vendor serves passers-by</label>
-    </fieldset>
-  </section>
-  <section class="texts">
-    <h2>Screen texts</h2>
-    <p class="note">Every fixed line the big screen shows. Change one and press Enter or click away: it saves and the screen redraws. Empty = the default (shown greyed). Upper case on screen.</p>
-    <div id="textfields"></div>
-    <label style="display:block">Rotating messages, one per row: <code>TOP | BOTTOM</code>
-      <textarea id="rotate" rows="7" style="width:100%;margin-top:6px;background:#0f0b1a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:13px/1.4 ui-monospace,Consolas,monospace"></textarea></label>
-    <div class="row"><button id="textsReset">All screen texts back to the defaults</button></div>
-  </section>
-  <section class="people">
-    <h2>People</h2>
-    <fieldset id="peset" disabled>
-      <label>Chatters' names <select id="names"><option value="always">Always</option><option value="auto">Automatic</option><option value="never">Never</option></select></label>
-      <p class="note">Automatic: as in DinkDonk, a name shows while the chatter is new (6 s), followed by the camera, or a janny. Never: no name tags at all. A speech bubble always carries the name.</p>
-      <label>Emote size (%) <input type="number" id="emoteSize" min="50" max="200" step="5"></label>
-      <p class="note">125 = the default (25% larger than the first club); 100 = the old size.</p>
-      <label>Most chatters in the club <input type="number" id="maxChatters" min="20" max="250" step="5"></label>
-      <p class="note">When the club is full, the quietest ordinary chatters leave first. VIPs and supporters keep their place.</p>
-      <label><input type="checkbox" id="supporters"> Supporters grow, glow and stay</label>
-      <label>Minutes they stay per sub <input type="number" id="supMinutes" min="1" max="120" step="1"></label>
-      <p class="note">A sub, gifted sub, $5 donation or 500 KICKs counts as one sub (DGG tier 2-4 subs count 2/4/8). Each one makes them 10% bigger (2.5x at most) and adds the minutes above (4 h at most). They glow green (Kick) or blue (DGG). Someone not in the club walks in.</p>
-      <label style="display:block">VIPs, one per line <textarea id="vips" rows="4" spellcheck="false" style="width:100%;margin-top:6px;background:#0f0b1a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:13px/1.4 ui-monospace,Consolas,monospace"></textarea></label>
-      <label>VIPs stay after their last message (min) <input type="number" id="vipMinutes" min="5" max="600" step="5"></label>
-      <p class="note">kick:name or dgg:name, then optionally the emote they wear when their message has none (a DGG emote name, or a Kick emote as [emote:id:name]).</p>
-      <label>Janny clocks off after (s quiet) <input type="number" id="janidle" min="20" max="3600" step="10"></label>
-      <label>Who walks in <select id="whoWalks"><option value="everyone">Everyone who chats</option><option value="tag">Only chatters who tag a name</option></select>
-        <input id="whoTag" placeholder="name" maxlength="25" size="12"></label>
-      <p class="note">Chatters already in the club keep talking; mods' jannies always come.</p>
-      <h2 style="margin-top:14px">Add a chatter / make someone talk</h2>
-      <div class="row"><input id="saynick" placeholder="nick" maxlength="25" size="12"><select id="saysrc"><option value="d">DGG</option><option value="k">Kick</option></select>
-        <input id="sayemote" list="emotelist" placeholder="looks like (emote, optional)" maxlength="40" size="18"></div>
+
+  <section class="say">
+    <h2>Bring someone in or make them talk <span class="tag both">Club + beach</span></h2>
+    <p class="lead">Walks a chatter in (or makes one who is there talk), as if they had typed it in chat.</p>
+    <fieldset id="pset2" disabled>
+      <div class="row"><input id="saynick" placeholder="chat name" maxlength="25" size="14"><select id="saysrc"><option value="d">DGG</option><option value="k">Kick</option></select>
+        <input id="sayemote" list="emotelist" placeholder="looks like (emote, optional)" maxlength="40" size="20"></div>
       <div class="row"><input id="saytext" placeholder="message (emote names work, e.g. PEPE hi)" maxlength="200" size="36"><button id="saygo">Walk in / say it</button></div>
-      <datalist id="emotelist"></datalist>
+      <p class="help">The message shows under their name, like their own chat.</p>
     </fieldset>
   </section>
-  <section>
-    <h2>Pages</h2>
+
+  <section class="pages">
+    <h2>Pages <span class="tag both">Club + beach</span></h2>
     <fieldset id="pset" disabled>
-      <div class="row"><button data-cmd="reload">Reload open pages</button><button id="emptyclub">Empty the club</button><button id="resetall">Reset all settings</button></div>
+      <div class="cmds">
+        <button data-cmd="reload">Reload open pages</button><span>Every open club page loads again (a few seconds of black). Use it after an update.</span>
+        <button id="emptyclub" class="danger">Empty the club</button><span>Everyone in the club leaves at once; chat fills it again.</span>
+        <button id="resetall" class="danger">Reset all settings</button><span>Every setting on this panel goes back to its default (asks first).</span>
+      </div>
     </fieldset>
-    <p class="note"><a href="/" target="_blank">Club page</a> · <a href="/club/index-qa.html" target="_blank">QA copy</a></p>
+    <p class="note"><a href="/" target="_blank">Open the club page</a> · <a href="/club/index-qa.html" target="_blank">QA copy</a></p>
+  </section>
+
+  <section class="logcard">
+    <h2>Activity log <span class="tag panel">This panel</span></h2>
+    <p class="lead">What you sent, how many club pages got it and what each page did with it, newest on top.</p>
+    <div id="log"></div>
   </section>
 </main>
+<datalist id="emotelist"></datalist>
 <div id="toast"></div>
 <script src="/club/look-director.js"></script>
 <script>
@@ -245,11 +344,12 @@
     if (editing !== $('zoom')) $('zoom').value = values.directorZoom ?? 2.5;
     $('tev').checked = values.timedEvents !== false;
     $('supporters').checked = values.supporters !== false;
-    if (editing !== $('vips') && Array.isArray(values.vips)) $('vips').value = values.vips.join('\n');
-    for (const f of ['fset', 'wset', 'jset', 'pset', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset']) $(f).disabled = !can;
+    for (const f of ['fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
     for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'supMinutes', 'vipMinutes']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
-    $('whoTag').hidden = $('whoWalks').value !== 'tag';
+    $('whoTagRow').hidden = $('whoWalks').value !== 'tag';
     if (editing !== $('names') && values.names) $('names').value = values.names;
+    showOutputs();
+    renderVips();
     if (editing !== $('fps') && values.fps !== undefined) $('fps').value = String(values.fps);
     for (const k of LIFE) $(k).checked = values[k] !== false;
     showNow();
@@ -296,6 +396,17 @@
   $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
   const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo on the dance floor' };
   for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
+  const EVHELP = {
+    fight: 'A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner and the loser sees stars.',
+    quickdraw: 'Two cowboys (PARDNER and YEEHAW) face off at high noon, a tumbleweed rolls by, DRAW!, and the slower one spins down.',
+    reeducate: 'A YEE wearer bursts into a PEPE: "PEPE WINS".',
+    party: 'The sheep drops the beat: the floor flashes and people pile onto the dance floor and dance. Also plays by itself every 12-20 minutes.',
+    vice: 'The DJ sheep hypes at the decks under a spotlight and says "WELCOME TO THE CLUB!" (the line is under The big screen). Plays by itself when MrMouton chats, at most once per 30 minutes.',
+    leader: 'A spotlight at the door, the Dear Leader walks in and the crowd turns and salutes. Plays by itself when Destiny chats.',
+    limbo: 'A limbo bar on the dance floor: chatters go under it, lower and lower, until a champion is left.',
+  };
+  const evHelp = () => { $('evhelp').textContent = EVHELP[$('evsel').value] || ''; };
+  $('evsel').onchange = evHelp; evHelp();
   $('dir').onchange = () => save({ director: $('dir').checked });
   $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
   $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 3) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
@@ -306,32 +417,98 @@
   intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('janidle', 20, 3600);
   intIn('supMinutes', 1, 120); intIn('vipMinutes', 5, 600);
   $('supporters').onchange = () => save({ supporters: $('supporters').checked });
-  $('vips').onchange = () => {
-    const lines = $('vips').value.split('\n').map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
-    if (lines.length <= 30 && lines.every((l) => /^(kick|dgg):[\w-]{1,30}( \S{1,80})?$/.test(l))) save({ vips: lines });
-    else { toast('VIP lines look like kick:name or dgg:name, then optionally an emote', true); render(); }
-  };
+  // sliders show their value next to them as you drag
+  const OUTS = { zoom: (v) => `${v.toFixed(2)}x`, widezoom: (v) => `${v.toFixed(2)}x`, emoteSize: (v) => `${v}%`, janidle: (v) => `(${v >= 120 ? `${Math.round(v / 6) / 10} min` : `${v} s`})` };
+  function showOutputs() { for (const [k, f] of Object.entries(OUTS)) { const v = $(k).valueAsNumber; if (Number.isFinite(v)) $(k + '-v').textContent = f(v); } }
+  for (const k of Object.keys(OUTS)) $(k).addEventListener('input', showOutputs);
+  // the emotes the boxes suggest: DGG's and the channel's Kick emotes (with their pictures for the VIP preview)
+  const dggEm = new Map(), kickEm = new Map();
+  function fillEmoteList() {
+    const dl = $('emotelist'); dl.textContent = '';
+    for (const n of [...dggEm.keys()].sort((a, b) => a.localeCompare(b))) dl.append(new Option(n, n));
+    for (const n of [...kickEm.keys()].sort((a, b) => a.localeCompare(b))) { const o = new Option(n, n); o.label = `${n} (Kick)`; dl.append(o); }
+  }
+  const emotePic = (name, chat) => (kickEm.has(name) && (chat === 'kick' || !dggEm.has(name)) ? `/kick/emote/${kickEm.get(name)}` : dggEm.has(name) ? `/dgg/emote-img?u=${encodeURIComponent(dggEm.get(name))}` : '');
+  // VIPs (owner, 10 Dec 2026: "one row that says user ... another column ... DGG or Kick ... another column ... the emote")
+  let vipShown = '';
+  function vipRow(r = { name: '', chat: 'dgg', emote: '' }) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td><input class="vn" maxlength="30" placeholder="their name in chat" autocomplete="off"></td>'
+      + '<td><select class="vc"><option value="dgg">DGG</option><option value="kick">Kick</option></select></td>'
+      + '<td><input class="ve" list="emotelist" maxlength="40" placeholder="none: their usual emote" autocomplete="off"></td>'
+      + '<td class="pv"><img alt=""></td><td class="rm"><button class="x" title="Remove this VIP">✕</button></td>';
+    tr.querySelector('.vn').value = r.name || ''; tr.querySelector('.vc').value = r.chat === 'kick' ? 'kick' : 'dgg'; tr.querySelector('.ve').value = r.emote || '';
+    const pv = () => { const src = emotePic(tr.querySelector('.ve').value.trim(), tr.querySelector('.vc').value); const im = tr.querySelector('img'); im.hidden = !src; if (src && im.getAttribute('src') !== src) im.src = src; };
+    tr.querySelector('.ve').addEventListener('input', pv); pv();
+    for (const el of tr.querySelectorAll('input, select')) el.addEventListener('change', () => { pv(); saveVips(); });
+    tr.querySelector('.x').onclick = () => { tr.remove(); saveVips(); };
+    return tr;
+  }
+  function renderVips(force) {
+    const list = Array.isArray(values.vips) ? values.vips : [];
+    const json = JSON.stringify(list);
+    if (!force && (json === vipShown || $('viplist').contains(document.activeElement))) return;
+    vipShown = json;
+    $('viplist').replaceChildren(...list.map((r) => vipRow(r)));
+  }
+  function saveVips() {
+    const rows = [...$('viplist').querySelectorAll('tr')], out = [];
+    let bad = '';
+    for (const tr of rows) {
+      const ni = tr.querySelector('.vn'), name = ni.value.trim().replace(/^@/, ''), chat = tr.querySelector('.vc').value, emote = tr.querySelector('.ve').value.trim();
+      ni.classList.toggle('bad', !!name && !/^[\w-]{1,30}$/.test(name));
+      if (!name) continue;   // (a new empty row: saved once it has a name)
+      if (!/^[\w-]{1,30}$/.test(name)) { bad = `"${name}" isn't a chat name (letters, digits, _ and - only)`; continue; }
+      const r = { name, chat, emote: emote.replace(/[^\w~-]/g, '').slice(0, 40) };
+      if (r.emote && kickEm.has(r.emote) && (chat === 'kick' || !dggEm.has(r.emote))) r.emoteId = kickEm.get(r.emote);
+      if (r.emote && !kickEm.has(r.emote) && !dggEm.has(r.emote)) toast(`"${r.emote}" isn't a DGG or Kick emote this panel knows; it works if it's one of the channel's 7TV emotes`, true);
+      out.push(r);
+    }
+    if (bad) { toast(bad, true); return; }
+    if (out.length > 30) { toast('30 VIPs at most', true); return; }
+    vipShown = JSON.stringify(out);
+    save({ vips: out });
+  }
+  $('vipadd').onclick = () => { const tr = vipRow(); $('viplist').append(tr); tr.querySelector('.vn').focus(); };
   $('names').onchange = () => save({ names: $('names').value });
   // screen texts (owner, 8 Dec 2026): the fixed lines of the club's big screen, editable
-  const TEXT_FIELDS = [['offline1', 'Offline, big line'], ['offline2', 'Offline, small line'], ['liveTitle', 'Live, when the stream has no title'], ['countLabel', 'Head count ("N … ")'],
-    ['fight1', 'Pepe vs Yee: big line'], ['fight2', 'Pepe vs Yee: small line'], ['pepeWins1', 'Pepe wins: big'], ['pepeWins2', 'Pepe wins: small'], ['yeeWins1', 'Yee wins: big'], ['yeeWins2', 'Yee wins: small'],
-    ['party1', 'Dance party: big'], ['party2', 'Dance party: small'], ['limbo1', 'Limbo: big'], ['limbo2', 'Limbo: small'], ['limboChamp2', 'Limbo champion: small (big = their name)'],
-    ['leaderArrive2', 'Dear Leader arrives: small'], ['sheepWelcome', "DJ sheep's welcome (when MrMouton chats)"]];
+  const TEXT_GROUPS = [
+    ['When the stream is offline', [['offline1', 'Big line'], ['offline2', 'Small line']]],
+    ['When the stream is live', [['liveTitle', 'Title when the stream has none'], ['countLabel', 'After the head count ("42 … ")']]],
+    ['PEPE vs YEE', [['fight1', 'Start: big line'], ['fight2', 'Start: small line'], ['pepeWins1', 'PEPE wins: big line'], ['pepeWins2', 'PEPE wins: small line'], ['yeeWins1', 'YEE wins: big line'], ['yeeWins2', 'YEE wins: small line']]],
+    ['Dance party and limbo', [['party1', 'Dance party: big line'], ['party2', 'Dance party: small line'], ['limbo1', 'Limbo: big line'], ['limbo2', 'Limbo: small line'], ['limboChamp2', 'Limbo champion: small line (the big one is their name)']]],
+    ['Arrivals', [['sheepWelcome', "The DJ sheep's speech bubble (when MrMouton chats)"], ['leaderArrive2', 'Dear Leader arrives: small line']]],
+  ];
+  const TEXT_FIELDS = TEXT_GROUPS.flatMap(([, f]) => f);
   let textDefaults = null;
   function buildTexts() {
     const box = $('textfields'); if (box.childElementCount || !textDefaults) return;
-    for (const [k, label] of TEXT_FIELDS) {
-      const l = document.createElement('label'), inp = document.createElement('input');
-      inp.id = 'tx-' + k; inp.maxLength = 80; inp.placeholder = textDefaults[k] || '';
-      inp.onchange = () => saveTexts();
-      l.append(label, inp); box.append(l);
+    for (const [title, fields] of TEXT_GROUPS) {
+      const h = document.createElement('h4'); h.textContent = title; box.append(h);
+      for (const [k, label] of fields) {
+        const l = document.createElement('label'), inp = document.createElement('input');
+        inp.id = 'tx-' + k; inp.maxLength = 80; inp.placeholder = textDefaults[k] || '';
+        inp.onchange = () => saveTexts();
+        l.append(label, inp); box.append(l);
+      }
     }
-    $('rotate').onchange = () => saveTexts();
   }
+  // rotating messages: one table row each (top line, bottom line)
+  let rotShown = '';
+  function rotRow(r = ['', '']) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td><input class="rt" maxlength="40" placeholder="BIG TOP LINE"></td><td><input class="rb" maxlength="40" placeholder="smaller bottom line"></td><td class="rm"><button class="x" title="Remove this message">✕</button></td>';
+    tr.querySelector('.rt').value = r[0] || ''; tr.querySelector('.rb').value = r[1] || '';
+    for (const el of tr.querySelectorAll('input')) el.addEventListener('change', saveTexts);
+    tr.querySelector('.x').onclick = () => { tr.remove(); saveTexts(); };
+    return tr;
+  }
+  $('rotadd').onclick = () => { if ($('rotlist').childElementCount >= 16) { toast('16 messages at most', true); return; } const tr = rotRow(); $('rotlist').append(tr); tr.querySelector('.rt').focus(); };
   function textsNow() {
     const t = {};
     for (const [k] of TEXT_FIELDS) t[k] = $('tx-' + k).value.trim().slice(0, 80);
-    t.rotate = $('rotate').value.split('\n').map((r) => r.split('|').map((x) => x.trim().slice(0, 40))).filter((r) => r[0] || r[1]).map((r) => [r[0] || '', r[1] || '']).slice(0, 16);
+    t.rotate = [...$('rotlist').querySelectorAll('tr')].map((tr) => [tr.querySelector('.rt').value.trim().slice(0, 40), tr.querySelector('.rb').value.trim().slice(0, 40)]).filter((r) => r[0] || r[1]).slice(0, 16);
+    rotShown = JSON.stringify(t.rotate);
     return t;
   }
   function saveTexts() { save({ texts: textsNow() }); }
@@ -340,7 +517,8 @@
     buildTexts();
     const t = values.texts || {};
     for (const [k] of TEXT_FIELDS) { const el = $('tx-' + k); if (el && document.activeElement !== el) el.value = t[k] && t[k] !== textDefaults[k] ? t[k] : ''; }
-    if (document.activeElement !== $('rotate')) $('rotate').value = (t.rotate?.length ? t.rotate : textDefaults.rotate).map((r) => r.join(' | ')).join('\n');
+    const rot = t.rotate?.length ? t.rotate : textDefaults.rotate, rj = JSON.stringify(rot);
+    if (rj !== rotShown && !$('rotlist').contains(document.activeElement)) { rotShown = rj; $('rotlist').replaceChildren(...rot.map((r) => rotRow(r))); }
   }
   $('textsReset').onclick = () => { if (confirm('Put every screen text back to its default?')) save({ texts: textDefaults }); };
   $('fps').onchange = () => save({ fps: Number($('fps').value) });
@@ -350,17 +528,20 @@
   $('widezoom').onchange = () => { const v = $('widezoom').valueAsNumber; if (v >= 1 && v <= 1.6) save({ widezoom: Math.round(v * 100) / 100 }); else render(); };
   $('screen1').onchange = () => save({ screen1: $('screen1').value.slice(0, 40) });
   $('screen2').onchange = () => save({ screen2: $('screen2').value.slice(0, 60) });
-  $('whoWalks').onchange = () => { $('whoTag').hidden = $('whoWalks').value !== 'tag'; save({ whoWalks: $('whoWalks').value }); };
+  $('whoWalks').onchange = () => { $('whoTagRow').hidden = $('whoWalks').value !== 'tag'; save({ whoWalks: $('whoWalks').value }); };
   $('whoTag').onchange = () => { const v = $('whoTag').value.trim(); if (/^[\w-]{0,25}$/.test(v)) save({ whoTag: v }); else toast('Letters, digits, _ and - only', true); };
   $('saygo').onclick = async () => {
     const nick = $('saynick').value.trim();
     if (!/^[\w-]{1,25}$/.test(nick)) { toast('A nick first (letters, digits, _ and -)', true); return; }
-    const r = await post('/ctl/cmd', { cmd: 'say', nick, src: $('saysrc').value, emote: $('sayemote').value.trim(), text: $('saytext').value });
+    let emote = $('sayemote').value.trim();
+    if (kickEm.has(emote) && ($('saysrc').value === 'k' || !dggEm.has(emote))) emote = `[emote:${kickEm.get(emote)}:${emote}]`;
+    const r = await post('/ctl/cmd', { cmd: 'say', nick, src: $('saysrc').value, emote, text: $('saytext').value });
     if (r) { toast(`${nick} · ${told(r)}`); $('saytext').value = ''; }
   };
   $('emptyclub').onclick = async () => { if (!confirm('Empty the club on every open page? Everyone in it is gone (chat fills it again).')) return; const r = await post('/ctl/cmd', { cmd: 'reset' }); if (r) toast(`Club emptied · ${told(r)}`); };
   $('resetall').onclick = async () => { if (!confirm('Put every setting back to its default?')) return; const r = await post('/ctl/cmd', { cmd: 'settingsReset' }); if (r) { values = r.values; render(); toast('Settings back to defaults'); } };
-  fetch('/dgg/emotes.json').then((r) => r.json()).then((list) => { for (const e of list.slice(0, 600)) $('emotelist').append(new Option(e.prefix)); }).catch(() => {});
+  fetch('/dgg/emotes.json').then((r) => r.json()).then((list) => { for (const e of list) if (e.prefix) dggEm.set(e.prefix, e.image?.[0]?.url || ''); fillEmoteList(); renderVips(true); }).catch(() => {});
+  fetch('/kick/emotes.json').then((r) => r.json()).then((list) => { for (const e of list) if (e.name && e.id) kickEm.set(e.name, e.id); fillEmoteList(); renderVips(true); }).catch(() => {});
   // "Now": what the club pages in OBS / on this PC show (they post it every 2 s)
   let screensNow = [], conns = null, nowAt = 0, kickNow = null;
   async function loadNow() {
