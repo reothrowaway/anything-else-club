@@ -19,7 +19,7 @@
 // Settings and commands reach open pages as `event: ctl` on /kick/events (no extra connection per page).
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, stat, writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -400,25 +400,26 @@ function readJson(req, limit = 4000) {
 // writes go one after another; a failed write is reported to the panel (Sol QA1 15, 9 Dec 2026: it said "Saved" and the
 // values were gone after a restart). Each change gets a revision (its time), so a page ignores an older copy of the
 // settings arriving after a newer one (the push and the page's own poll can cross).
-let saveChain = Promise.resolve(), settingsRev = Date.now();
+// Every change of the settings or the scene runs alone, start to finish: read, write to disk, apply, send (Terra QA3
+// 1/3/4, 10 Dec 2026: two at once shared one temp file and corrupted scene.json, a scene write that failed was still
+// answered OK, and a settings answer could carry another request's change before it was saved).
+let stateQueue = Promise.resolve(), tmpSeq = 0, settingsRev = Date.now();
+function serial(job) { const run = stateQueue.then(job); stateQueue = run.catch(() => {}); return run; }
 async function writeState(file, data) {
   await mkdir(STATE_DIR, { recursive: true });
-  const tmp = file + '.tmp';
-  await writeFile(tmp, data);
-  await rename(tmp, file);
+  const tmp = `${file}.${process.pid}.${++tmpSeq}.tmp`;
+  try { await writeFile(tmp, data); await rename(tmp, file); } catch (e) { unlink(tmp).catch(() => {}); throw e; }
 }
-function saveSettings() {
-  const data = JSON.stringify(ctlValues, null, 1);
-  const done = saveChain.then(() => writeState(SETTINGS_FILE, data));
-  saveChain = done.catch(() => {});
-  return done;
-}
-// change the settings: written first, then sent to the pages; on a failed write nothing changes
-async function commitSettings(next) {
-  const prev = ctlValues;
-  ctlValues = next;
-  try { await saveSettings(); } catch (e) { ctlValues = prev; log('settings save:', e.message); throw new Error(`could not save the settings on the server (${e.message}); nothing changed`); }
-  settingsRev = Math.max(Date.now(), settingsRev + 1);
+// change the settings: make(current values) -> new values; written first, then applied and sent to the pages; a failed
+// write changes nothing
+function commitSettings(make) {
+  return serial(async () => {
+    const next = make(ctlValues);
+    try { await writeState(SETTINGS_FILE, JSON.stringify(next, null, 1)); } catch (e) { log('settings save:', e.message); throw new Error(`could not save the settings on the server (${e.message}); nothing changed`); }
+    ctlValues = next; settingsRev = Math.max(Date.now(), settingsRev + 1);
+    ctlBroadcast(settingsFrame());
+    return { values: next, rev: settingsRev };
+  });
 }
 const ctlFrame = (o) => `event: ctl\ndata: ${JSON.stringify(o)}\n\n`;
 const settingsFrame = () => ctlFrame({ type: 'settings', values: ctlValues, rev: settingsRev, serverTime: Date.now() });
@@ -427,9 +428,15 @@ const settingsFrame = () => ctlFrame({ type: 'settings', values: ctlValues, rev:
 const SCENE_FILE = path.join(STATE_DIR, 'scene.json');
 let sceneWant = { want: 'club', rev: 0, at: 0 };
 try { const s = JSON.parse(await readFile(SCENE_FILE, 'utf8')); if (['club', 'beach', 'ending'].includes(s.want)) sceneWant = { want: s.want, rev: Number(s.rev) || 0, at: Number(s.at) || 0 }; } catch { /* first run: the club */ }
-function setScene(want) {
-  sceneWant = { want, rev: sceneWant.rev + 1, at: Date.now() };
-  writeState(SCENE_FILE, JSON.stringify(sceneWant)).catch((e) => log('scene save:', e.message));
+// the panel moves the stream: saved first, then the command goes out (sent(next) runs in the same turn); a failed write
+// sends nothing
+function setScene(want, sent) {
+  return serial(async () => {
+    const next = { want, rev: sceneWant.rev + 1, at: Date.now() };
+    try { await writeState(SCENE_FILE, JSON.stringify(next)); } catch (e) { log('scene save:', e.message); throw new Error(`could not save where the stream is on the server (${e.message}); nothing was sent`); }
+    sceneWant = next; sent(next);
+    return next;
+  });
 }
 const sceneFrame = () => ctlFrame({ type: 'scene', ...sceneWant, serverTime: Date.now() });
 // a page's report for "Now": only known fields, typed and short (Sol QA1 1, 9 Dec 2026: anyone can post here and the
@@ -582,9 +589,9 @@ const server = http.createServer(async (req, res) => {
         if (body.cmd === 'follow' && typeof body.nick === 'string' && /^[\w.-]{1,40}$/.test(body.nick)) extra.nick = body.nick;
         if (body.cmd === 'peek' && CTL_PEEKS.has(body.spot)) extra.spot = body.spot;
         if (body.cmd === 'settingsReset') {   // every setting back to its default (as DinkDonk's panel)
-          try { await commitSettings(ctlDefaults()); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
-          log('ctl settings reset'); clog('panel put every setting back to its default', 'cmd'); ctlBroadcast(settingsFrame());
-          send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, values: ctlValues, rev: settingsRev, serverTime: Date.now(), pages: livePages() })); return;
+          let r; try { r = await commitSettings(() => ctlDefaults()); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
+          log('ctl settings reset'); clog('panel put every setting back to its default', 'cmd');
+          send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, values: r.values, rev: r.rev, serverTime: Date.now(), pages: livePages() })); return;
         }
         if (body.cmd === 'say') {   // DinkDonk's "Add a chatter / make someone talk"
           if (typeof body.nick !== 'string' || !/^[\w-]{1,25}$/.test(body.nick)) { send(res, 400, 'text/plain', 'Bad nick'); return; }
@@ -598,26 +605,27 @@ const server = http.createServer(async (req, res) => {
           if (body.what === 'pollend') { const pl = testPolls[extra.src === 'k' ? 'kick' : 'dgg']; if (pl?.open) { pl.open = false; pl.ends = Date.now(); } }
         }
         if (body.cmd === 'runEvent') { if (!CTL_EVENTS.has(body.event)) { send(res, 400, 'text/plain', 'Unknown event'); return; } extra.event = body.event; }
-        if (['beach', 'club', 'ending'].includes(body.cmd)) { setScene(body.cmd); extra.sceneRev = sceneWant.rev; }
-        const seq = ++cmdSeq;
-        ctlBroadcast(ctlFrame({ type: 'cmd', cmd: body.cmd, at: Date.now(), seq, ...extra }));
+        let seq = 0;
+        const out = () => { seq = ++cmdSeq; ctlBroadcast(ctlFrame({ type: 'cmd', cmd: body.cmd, at: Date.now(), seq, ...extra })); };
+        if (['beach', 'club', 'ending'].includes(body.cmd)) {
+          try { await setScene(body.cmd, (s) => { extra.sceneRev = s.rev; out(); }); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
+        } else out();
         const what = `${CMD_NAMES[body.cmd] || body.cmd}${extra.event ? ': ' + (EVENT_LABELS[extra.event] || extra.event) : extra.what ? ': ' + extra.what : extra.nick ? ': ' + extra.nick : extra.spot ? ': ' + extra.spot : ''}`;
         pruneScreens();
         const n = kickClients.size, back = [...ctlScreens.values()].filter((v) => v.hidden).length;
         clog(`panel sent "${what}" (#${seq}) to ${n} connected page${n === 1 ? '' : 's'}${n ? '' : ': NO club page is connected to this club, nothing will happen'}${back ? ` (${back} in the background)` : ''}`, n ? 'cmd' : 'bad');
         send(res, 200, TYPES['.json'], JSON.stringify({ ok: true, pages: livePages(), connections: n, background: back, seq })); return;
       }
-      const next = { ...ctlValues };
+      const changes = {};
       for (const [k, v] of Object.entries(body || {})) {
         const d = CTL_DEFS[k];
         if (!d || !d.check(v)) { send(res, 400, 'text/plain', `Bad value for ${k}`); return; }
-        next[k] = d.norm ? d.norm(v) : v;
+        changes[k] = d.norm ? d.norm(v) : v;
       }
-      try { await commitSettings(next); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
+      let r; try { r = await commitSettings((cur) => ({ ...cur, ...changes })); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
       log('ctl settings:', JSON.stringify(body));
       clog(`panel changed ${Object.entries(body || {}).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ').slice(0, 200)} (sent to ${kickClients.size} connected page${kickClients.size === 1 ? '' : 's'})`, 'cmd');
-      ctlBroadcast(settingsFrame());
-      send(res, 200, TYPES['.json'], JSON.stringify({ values: ctlValues, rev: settingsRev, serverTime: Date.now(), pages: livePages(), connections: kickClients.size })); return;
+      send(res, 200, TYPES['.json'], JSON.stringify({ values: r.values, rev: r.rev, serverTime: Date.now(), pages: livePages(), connections: kickClients.size })); return;
     }
     if (p === '/version') { send(res, 200, TYPES['.json'], JSON.stringify({ version: VERSION })); return; }
     if (p === '/polls') { send(res, 200, TYPES['.json'], JSON.stringify({ ...pollsNow(), now: Date.now() })); return; }

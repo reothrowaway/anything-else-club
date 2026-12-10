@@ -51,7 +51,7 @@ for page in "$OUT"/club/*.html; do
     [ -f "$OUT/$src" ] || { echo "$(basename "$page") loads /$src, which is not in the bundle" >&2; exit 1; }
   done
 done
-( cd "$OUT" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > ../club-web.sums && mv ../club-web.sums SHA256SUMS )
+( cd "$OUT" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > "../club-web-$INSTANCE.sums" && mv "../club-web-$INSTANCE.sums" SHA256SUMS )   # (each club its own temp file: Terra QA3 5)
 echo "bundle: $(du -sh "$OUT" | cut -f1) in $OUT"
 [ "${BUILD_ONLY:-}" = 1 ] && exit 0
 
@@ -70,7 +70,7 @@ rm -rf $D/previous
 mv $D/next $D/current
 rollback() {
   echo "the new release did not start; putting the previous one back" >&2
-  if [ -d $D/previous ]; then rm -rf $D/failed; mv $D/current $D/failed; mv $D/previous $D/current; systemctl restart $SVC; fi
+  if [ -d $D/previous ]; then rm -rf $D/failed; mv $D/current $D/failed; mv $D/previous $D/current; systemctl restart $SVC || true; fi
   exit 1
 }
 chown -R root:root $D && chmod -R a+rX $D
@@ -102,7 +102,7 @@ WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
 systemctl enable $SVC >/dev/null
-systemctl restart $SVC
+systemctl restart $SVC || true   # (a failed restart goes on to the check below and its rollback: set -e ended the script first; Terra QA3 2)
 ok=0
 for i in $(seq 1 20); do
   sleep 1
