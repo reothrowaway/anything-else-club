@@ -1,8 +1,8 @@
 // Life on the beach (owner, 10 Dec 2026: "more animations, more life to the club beach and ending ... plants swaying
 // some lights flickering ... you decide"). Kept apart from beach.js: beach.js draws the pack, this file only changes how
 // its pieces behave. Off with ?life=0.
-//   lights  the pack's still light layers get a life of their own: the park lamps hum and one now and then sputters
-//           (sometimes dropping out and striking up again), the tower's roof neon buzzes, the umbrellas' string bulbs
+//   lights  the pack's still light layers get a life of their own: the park lamps hum and one now and then buzzes
+//           (soft dips, never dark), the tower's roof neon buzzes, the umbrellas' string bulbs
 //           twinkle out of step, the monument's star glints at night. beach.js multiplies each piece's alpha by its
 //           `gain` (1 when this file is off), so the walk-behind masks and both looks follow on their own.
 (() => {
@@ -18,26 +18,21 @@
   // Each model returns a gain 0..1 for a time t (ms). Pieces that belong together (a lamp's night and sunset layers)
   // share one model, so the crossfade never shows two different flickers.
   function lampModel(bad) {
-    // a street lamp: a faint hum; a sputter every so often (the "bad" one far more often): rapid dips for 0.4-1.6 s,
-    // and one in four drops out for 0.8-2 s and strikes up again over ~1.4 s
+    // a street lamp: a faint hum; a buzz every so often (the "bad" one more often): a few soft dips for 0.4-1.2 s.
+    // Never dark (owner, 8 Dec 2026, on a club lamp that dipped: it "flickers like black" and read as a glitch), so
+    // the light never drops below about half
     const m = { ph: rnd(0, 6.3), per: rnd(1700, 2600), next: 0, ev: null };
-    const gap = () => (bad ? rnd(14_000, 40_000) : rnd(110_000, 300_000));
+    const gap = () => (bad ? rnd(20_000, 50_000) : rnd(120_000, 300_000));
     return (t) => {
-      if (!m.next) m.next = t + (bad ? rnd(4_000, 12_000) : gap());
-      if (!m.ev && t >= m.next) {
-        const dur = rnd(400, 1600), off = Math.random() < 0.25 ? rnd(800, 2000) : 0;
-        m.ev = { t0: t, dur, off, warm: off ? 1400 : 0, seg: 0, segEnd: t, g: 1 };
-      }
+      if (!m.next) m.next = t + (bad ? rnd(6_000, 15_000) : gap());
+      if (!m.ev && t >= m.next) m.ev = { t0: t, dur: rnd(400, 1200), segEnd: t, g: 1 };
       let g = 1 + 0.02 * Math.sin((t / m.per) * 6.283 + m.ph) - 0.02;
       const e = m.ev;
       if (e) {
-        const u = t - e.t0;
-        if (u < e.dur) {
-          if (t >= e.segEnd) { e.g = Math.random() < 0.45 ? rnd(0.08, 0.35) : rnd(0.7, 1); e.segEnd = t + rnd(40, 110); }
+        if (t - e.t0 < e.dur) {
+          if (t >= e.segEnd) { e.g = Math.random() < 0.4 ? rnd(0.55, 0.72) : rnd(0.85, 1); e.segEnd = t + rnd(60, 140); }
           g *= e.g;
-        } else if (u < e.dur + e.off) g = 0;
-        else if (u < e.dur + e.off + e.warm) { const k = (u - e.dur - e.off) / e.warm; g *= clamp(0.15 + 0.85 * k * k, 0, 1); }
-        else { m.ev = null; m.next = t + gap(); }
+        } else { m.ev = null; m.next = t + gap(); }
       }
       return clamp(g, 0, 1);
     };
