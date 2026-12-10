@@ -63,9 +63,13 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
 - **Two hosted clubs** (owner, 7 Dec 2026): the club (https://club.2-29-56-208.sslip.io/) and a separate **Test Club**
   (https://testclub.2-29-56-208.sslip.io/, `INSTANCE=testclub bash club/deploy/deploy.sh`), so Mouton and the owner
   don't share one room and one panel. Ship to both.
-- **The panel is open, no password** (owner, 7 Dec 2026: "remove the whole password thing"): on both clubs the panel
-  is `/control.html` with no key or secret address, as in DinkDonk; Alt+C and the 10 s hint on the club page open it
-  for anyone (never shown inside OBS), in its own window beside the club (a hidden club tab plays nothing).
+- **The panel has a password again** (owner, 10 Dec 2026: "can you put the password back into the club and testclub";
+  it had been removed on 7 Dec): on both hosted clubs the panel is `/control.html`; it asks for the password once per
+  browser, and changing settings, panel commands and the panel log need it (the club page's own reads, reports and
+  events stay open). The owner types the password into the private `../club-panel-password.txt` (never into chat, the
+  repo or logs); `deploy.sh` sends only its SHA-256 and refuses to deploy without the file (`PANEL_OPEN=1` deploys an
+  open panel on purpose). Locally (this PC, OBS) the panel stays open. Alt+C and the 10 s hint on the club page open
+  the panel in its own window beside the club (never shown inside OBS; a hidden club tab plays nothing).
 - **"Make someone talk" speaks as the chatter** (owner, 9 Dec 2026, on Sol QA1 finding 2: "as intended"): the panel's
   text shows under the real chatter's name like their own chat. Not a bug; don't mark or change it.
 - Log what changed and why in `PROGRESS.md` (newest at the bottom, with the date and the Codex session id).

@@ -13,7 +13,9 @@
 //   /kick/emote/<id>       -> a Kick emote image (files.kick.com), same-origin
 //   /7tv/set.json          -> the channel's 7TV emote set { name: id }
 //   /7tv/img/<id>          -> a 7TV emote image, same-origin
-//   /control.html          -> the club's control panel (club/control.html), open: no key, no secret address
+//   /control.html          -> the club's control panel (club/control.html); with CLUB_ADMIN_HASH_FILE set (the hosted
+//                             clubs, owner 10 Dec 2026: "put the password back") it asks for the panel password
+//   /ctl/auth              -> 204 when the X-Club-Key header holds the panel password, else 401
 //   /ctl/settings          -> GET room settings; POST changes them
 //   /ctl/cmd               -> POST a one-off command to every open page (shower, dry, reload)
 // Settings and commands reach open pages as `event: ctl` on /kick/events (no extra connection per page).
@@ -510,6 +512,33 @@ async function fileFrom(root, rel) {
   return null;
 }
 
+// The panel password (owner, 10 Dec 2026: "can you put the password back into the club and testclub"). Hosted only:
+// CLUB_ADMIN_HASH_FILE names a root-owned file outside the repo with the SHA-256 (hex) of the password, written by
+// deploy.sh from the owner's private file; the password itself is never stored on the server, in the repo or in logs.
+// Without the variable (this PC, OBS) the panel stays open as before. Guarded: changing settings, panel commands and
+// the panel's log. Open: the club page's own reads, its reports (/ctl/state, /ctl/ack, /client-log) and /kick/events.
+let ADMIN_HASH = null;
+if (process.env.CLUB_ADMIN_HASH_FILE) {
+  try { const h = (await readFile(process.env.CLUB_ADMIN_HASH_FILE, 'utf8')).trim().toLowerCase(); if (/^[0-9a-f]{64}$/.test(h)) ADMIN_HASH = Buffer.from(h, 'hex'); } catch { /* below */ }
+  if (!ADMIN_HASH) { console.error('CLUB_ADMIN_HASH_FILE is set but holds no SHA-256 hash: refusing to start with an open panel'); process.exit(1); }
+}
+const authFails = new Map();   // ip -> { t, n }: at most 10 wrong passwords a minute per address
+function authed(req) {
+  if (!ADMIN_HASH) return true;
+  const k = String(req.headers['x-club-key'] || '');
+  if (!k || k.length > 200) return false;
+  return crypto.timingSafeEqual(crypto.createHash('sha256').update(k, 'utf8').digest(), ADMIN_HASH);
+}
+function guard(req, res) {   // true when the request may go on; else it answered 401 or 429
+  if (authed(req)) return true;
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(), now = Date.now();
+  const f = authFails.get(ip) || { t: now, n: 0 };
+  if (now - f.t > 60_000) { f.t = now; f.n = 0; }
+  f.n++; authFails.set(ip, f);
+  if (authFails.size > 500) authFails.clear();
+  if (f.n > 10) { send(res, 429, 'text/plain', 'Too many wrong passwords: wait a minute'); return false; }
+  send(res, 401, 'text/plain', 'Panel password needed'); return false;
+}
 const clientLog = { t: 0, n: 0 };
 const server = http.createServer(async (req, res) => {
   try {
@@ -575,11 +604,17 @@ const server = http.createServer(async (req, res) => {
       clog(`${pageLabel(v)}: ${String(b.text || '').slice(0, 200)}`, b.bad ? 'bad' : 'ack');
       res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;
     }
+    if (p === '/ctl/auth') {
+      if (!guard(req, res)) return;
+      res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;
+    }
     if (p === '/ctl/log') {
+      if (!guard(req, res)) return;
       const since = Number(new URL(req.url, 'http://x').searchParams.get('since')) || 0;
       send(res, 200, TYPES['.json'], JSON.stringify({ gen: BOOT, seq: ctlSeq, entries: ctlLog.filter((e) => e.n > since), serverTime: Date.now() })); return;
     }
     if ((p === '/ctl/settings' || p === '/ctl/cmd') && req.method === 'POST') {
+      if (!guard(req, res)) return;
       let body;
       try { body = await readJson(req); } catch (e) { send(res, 400, 'text/plain', e.message); return; }
       if (p === '/ctl/cmd') {

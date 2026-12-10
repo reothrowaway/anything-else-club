@@ -45,9 +45,17 @@
   #log { font: 12.5px/1.45 ui-monospace, Consolas, monospace; max-height: 300px; overflow-y: auto; background: #0d0918; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
   #log div { white-space: pre-wrap; word-break: break-word; } #log .tm { color: #7d70a3; }
   #log .cmd { color: var(--cyan); } #log .ack { color: var(--ok); } #log .bad { color: var(--bad); } #log .show { color: var(--pink); } #log .page { color: #ffd27a; } #log .you { color: var(--text); }
+  /* the panel password (owner, 10 Dec 2026): a box over the panel until the password is known */
+  #lock { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8, 5, 16, .92); }
+  #lock[hidden] { display: none; }
+  #lock form { background: #171027; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; width: min(340px, 90vw); display: grid; gap: 10px; }
+  #lock input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d0918; color: var(--text); }
+  #lock button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 0; background: var(--pink); color: #12081f; font-weight: 600; cursor: pointer; }
+  #lockmsg { min-height: 1.2em; color: var(--bad); font-size: 13px; }
 </style>
 </head>
 <body>
+<div id="lock" hidden><form id="lockform" autocomplete="on"><b>Panel password</b><input id="lockpw" type="password" autocomplete="current-password" required aria-label="Panel password"><button>Open the panel</button><div id="lockmsg"></div></form></div>
 <header><h1><b>Anything Else?</b> club · control</h1><span id="where"></span><span id="status">connecting…</span></header>
 <div id="warn" hidden></div>
 <main>
@@ -187,8 +195,25 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const D = window.ClubLookDirector;
-  // (owner, 7 Dec 2026: "remove the whole password thing") no key, no private address: the panel is /control.html
+  // the panel password (owner, 10 Dec 2026: "put the password back"; it had been removed on 7 Dec). Only the hosted
+  // clubs ask for it; this browser remembers it (localStorage clubPanelKey, shared with the club page's Shift+F menu)
+  // and sends it as X-Club-Key with every change. On this PC the server has none and the box never shows.
   try { localStorage.removeItem('clubKey'); localStorage.removeItem('clubPanel'); } catch { /* storage off */ }
+  const KEY = 'clubPanelKey';
+  const getKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
+  const keyed = (h = {}) => { const k = getKey(); return k ? { ...h, 'x-club-key': k } : h; };
+  function lock(msg = '') {
+    $('lock').hidden = false; $('lockmsg').textContent = msg; $('lockpw').value = ''; $('lockpw').focus();
+  }
+  $('lockform').onsubmit = async (e) => {
+    e.preventDefault();
+    const k = $('lockpw').value;
+    let r; try { r = await fetch('/ctl/auth', { cache: 'no-store', headers: { 'x-club-key': k } }); } catch { $('lockmsg').textContent = 'Server not answering'; return; }
+    if (r.status === 204) { try { localStorage.setItem(KEY, k); } catch { /* storage off: asks again next time */ } $('lock').hidden = true; $('lockmsg').textContent = ''; loadLog(); return; }
+    $('lockmsg').textContent = r.status === 429 ? 'Too many wrong passwords: wait a minute' : 'Wrong password';
+    $('lockpw').select();
+  };
+  (async () => { try { const r = await fetch('/ctl/auth', { cache: 'no-store', headers: keyed() }); if (r.status === 401) lock(); else if (r.status === 429) lock('Too many wrong passwords: wait a minute'); } catch { /* load() says the server isn't answering */ } })();
   let values = {}, valuesRev = 0, epoch = 0, busy = 0;
   const LIFE = ['reflections', 'ledScreen', 'mirrorBall', 'drinks', 'vipBottle', 'doorQueue', 'vendor'];   // look-01 switches (7 Dec 2026)
 
@@ -243,7 +268,8 @@
   async function post(path, body) {
     busy++;
     try {
-      const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await fetch(path, { method: 'POST', headers: keyed({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
+      if (r.status === 401 || r.status === 429) { lock(r.status === 429 ? 'Too many wrong passwords: wait a minute' : 'Enter the panel password again'); return null; }
       if (!r.ok) { const t = await r.text(); toast(t, true); addLog(`the server refused it: ${t}`, 'bad'); return null; }
       setTimeout(loadLog, 300); setTimeout(loadLog, 1200);
       return await r.json();
@@ -376,7 +402,9 @@
   async function loadLog() {
     if (loadLog.busy) return; loadLog.busy = true;
     try {
-      const r = await (await fetch(`/ctl/log?since=${logSeq}`, { cache: 'no-store' })).json();
+      const res = await fetch(`/ctl/log?since=${logSeq}`, { cache: 'no-store', headers: keyed() });
+      if (res.status === 401 || res.status === 429) return;   // (the box asks for the password; the log follows)
+      const r = await res.json();
       if (logGen && r.gen !== logGen || r.seq < logSeq) { logGen = r.gen; logSeq = 0; addLog('the club server restarted: its log starts again', 'bad'); return; }   // (line numbers start again)
       logGen = r.gen;
       const skew = Date.now() - r.serverTime;

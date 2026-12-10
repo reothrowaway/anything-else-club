@@ -60,8 +60,11 @@
     form.disabled = true;
     notice.textContent = '';
     try {
+      // the panel password (owner, 10 Dec 2026) on the hosted clubs: the one this browser's panel remembered
+      let key = ''; try { key = localStorage.getItem('clubPanelKey') || ''; } catch { /* storage off */ }
       const r = await fetch('/ctl/settings', { method: 'POST', signal: AbortSignal.timeout(5000),
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });   // no key (owner, 7 Dec 2026)
+        headers: { 'Content-Type': 'application/json', ...(key ? { 'x-club-key': key } : {}) }, body: JSON.stringify(change) });
+      if (r.status === 401 || r.status === 429) throw Error('Open the panel (Alt+C) and enter its password first.');
       if (!r.ok) throw Error('Could not save the club’s filter setting.');
     } catch (error) { notice.textContent = error.message; }
     finally { busy = false; }

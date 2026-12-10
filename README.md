@@ -86,8 +86,9 @@ Options go on the page's address, for example `?everyone=1&names=never`. A value
 
 ## Control panel
 
-The panel at `/control.html` changes the room live for every open page. It is open to anyone who can reach the page:
-there is no password. It has:
+The panel at `/control.html` changes the room live for every open page. On the hosted clubs it asks for a password
+once per browser (the server keeps only its SHA-256, from a private file next to the project that `deploy.sh` reads);
+run locally it is open. It has:
 
 - **Now**: every club page that is open, what it shows (camera, chatters, show, beach, frame rate) and whether it is in
   a background tab. Browsers pause background tabs, so commands wait until the page is in front again.

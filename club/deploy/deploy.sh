@@ -4,7 +4,11 @@
 #   INSTANCE=testclub bash mrmouton/club/deploy/deploy.sh      -> the Test Club copy (owner, 7 Dec 2026: two clubs, so
 #   Mouton and the owner don't share one room and one panel): https://testclub.<ip>.sslip.io/, its own service
 #   (mrmouton-testclub, port 8082), folder and settings. Same files as the club. The panel is /control.html on both,
-#   no key (owner, 7 Dec 2026: "remove the whole password thing").
+#   behind a password again (owner, 10 Dec 2026: "put the password back into the club and testclub"; it had been
+#   removed on 7 Dec). The owner types it into a private file next to the project, never in the repo:
+#     ../club-panel-password.txt   (one line; the same password for both clubs)
+#   This script sends only its SHA-256 to the server (/etc/mrmouton-club/<club>-panel.sha256, root:mrmclub 640) and
+#   never prints it. Without that file the deploy stops (PANEL_OPEN=1 deploys an open panel on purpose).
 #   defaults: 2.29.56.208, ~/.ssh/dinkdonk_cinema_v2_ed25519 (the cinema's deploy key)
 # Result: https://club.<ip with dashes>.sslip.io/  (its own HTTPS name, certificate from Caddy)
 # Leaves the cinema alone: its own folder (/opt/mrmouton-club), user (mrmclub), service (mrmouton-club, port 8081)
@@ -15,8 +19,8 @@ HOST="${1:-2.29.56.208}"
 KEY="${2:-$HOME/.ssh/dinkdonk_cinema_v2_ed25519}"
 INSTANCE="${INSTANCE:-club}"
 case "$INSTANCE" in
-  club) PORT=8081; SVC=mrmouton-club; KEYF=/etc/mrmouton-club/admin-key; TITLE="" ;;
-  testclub) PORT=8082; SVC=mrmouton-testclub; KEYF=/etc/mrmouton-club/testclub-key; TITLE="Test Club" ;;
+  club) PORT=8081; SVC=mrmouton-club; KEYF=/etc/mrmouton-club/club-panel.sha256; TITLE="" ;;
+  testclub) PORT=8082; SVC=mrmouton-testclub; KEYF=/etc/mrmouton-club/testclub-panel.sha256; TITLE="Test Club" ;;
   *) echo "INSTANCE must be club or testclub" >&2; exit 1 ;;
 esac
 DOMAIN="$INSTANCE.${HOST//./-}.sslip.io"
@@ -25,6 +29,15 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 CLUB="$(cd "$HERE/.." && pwd)"
 MM="$(cd "$CLUB/.." && pwd)"
 SHARED="$(cd "$MM/shared" && pwd)"   # the club's own copy of DinkDonk's chat/emote code (separate repo since 8 Dec 2026)
+# the panel password's SHA-256 (from the owner's private file; the password itself never leaves this PC)
+PWFILE="${PANEL_PASSWORD_FILE:-$MM/../club-panel-password.txt}"
+PANELHASH=""
+if [ -s "$PWFILE" ]; then
+  PANELHASH="$(head -n 1 "$PWFILE" | sed '1s/^\xEF\xBB\xBF//' | tr -d '\r\n' | sha256sum | cut -d' ' -f1)"   # (Notepad's BOM and line ending are not part of it)
+  [ "$PANELHASH" = "$(printf '' | sha256sum | cut -d' ' -f1)" ] && { echo "the panel password file's first line is empty" >&2; exit 1; }
+elif [ "${PANEL_OPEN:-}" != 1 ]; then
+  echo "no panel password: put it on the first line of $PWFILE (or PANEL_OPEN=1 for an open panel)" >&2; exit 1
+fi
 
 # ---- bundle: only what the page loads ----
 # each club builds its own bundle (Sol QA1 16, 9 Dec 2026: both used one folder, so two deploys at once mixed them)
@@ -57,7 +70,7 @@ echo "bundle: $(du -sh "$OUT" | cut -f1) in $OUT"
 
 # ---- upload and switch ----
 tar -C "$OUT" -czf - . | "${SSH[@]}" "rm -rf /opt/$SVC/next && mkdir -p /opt/$SVC/next && tar -C /opt/$SVC/next -xzf -"
-"${SSH[@]}" DOMAIN="$DOMAIN" SVC="$SVC" PORT="$PORT" KEYF="$KEYF" TITLE="'$TITLE'" bash -s <<'REMOTE'
+"${SSH[@]}" DOMAIN="$DOMAIN" SVC="$SVC" PORT="$PORT" KEYF="$KEYF" PANELHASH="$PANELHASH" TITLE="'$TITLE'" bash -s <<'REMOTE'
 set -euo pipefail
 D=/opt/$SVC
 cd $D/next && sha256sum -c --quiet SHA256SUMS
@@ -74,8 +87,16 @@ rollback() {
   exit 1
 }
 chown -R root:root $D && chmod -R a+rX $D
-# no panel key any more (owner, 7 Dec 2026): the old one is removed (the new unit no longer points at it)
-rm -f "$KEYF"
+# the panel password's hash (owner, 10 Dec 2026); an open panel only with PANEL_OPEN=1 (then no hash file, no variable)
+rm -f /etc/mrmouton-club/admin-key /etc/mrmouton-club/testclub-key   # (the old 7 Dec key files, if any)
+HASHENV=""
+if [ -n "$PANELHASH" ]; then
+  install -d -m 755 /etc/mrmouton-club
+  ( umask 027; printf '%s\n' "$PANELHASH" > "$KEYF.new" ) && chown root:mrmclub "$KEYF.new" && chmod 640 "$KEYF.new" && mv "$KEYF.new" "$KEYF"
+  HASHENV="Environment=CLUB_ADMIN_HASH_FILE=$KEYF"
+else
+  rm -f "$KEYF"
+fi
 cat > /etc/systemd/system/$SVC.service <<UNIT
 [Unit]
 Description=Anything Else? club prototype ($SVC: hosted page, DGG + Kick chat)
@@ -87,6 +108,7 @@ User=mrmclub
 WorkingDirectory=$D/current
 Environment=NODE_ENV=production PORT=$PORT SHARED_DIR=$D/current/shared KICK_CHANNEL=anythingelse
 Environment=CLUB_STATE=/var/lib/$SVC "CLUB_NAME=$TITLE"
+$HASHENV
 StateDirectory=$SVC
 ExecStart=/usr/bin/node club/server.mjs
 Restart=always
