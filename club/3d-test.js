@@ -24,7 +24,11 @@ const OCCL = q.get('occl') === 'depth' ? 'depth' : 'pieces';
 const OCU = { on: { value: 0 }, dec: { value: 0 } };   // (on: the people layer squeezed and cut now; dec: the depth to read back)
 let occl = null, occlNow = false;
 const W = 1920, H = 1080;
-const PX = Math.max(1, Math.min(4, Number(q.get('px')) || 2));
+// render resolution: one picture pixel = PX stage pixels (2 = 960x540, the club's art). Owner, 11 Dec 2026: "an option to
+// change the resolution": ?px= on the address wins, else the last choice made with Shift+P (kept in this browser)
+const PX_STEPS = [2, 1, 3, 4];
+const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.px')) || 0; } catch { return 0; } })();
+const PX = Math.max(1, Math.min(4, Number(q.get('px')) || PX_SAVED || 2));
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
 const MODEL = q.get('model') || '/club/art/club3d-b/club.glb';
 const DIR = MODEL.slice(0, MODEL.lastIndexOf('/') + 1);
@@ -1618,6 +1622,15 @@ addEventListener('keydown', (ev) => {
   else if (k === 'c') { if (flyOK()) { cam = pageCam; mode = 'page'; orbit = false; pageCam.zoom = 1; pageCam.updateProjectionMatrix(); } }
   else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else if (flyOK()) { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
   else if (k === 'h') help.classList.toggle('off');
+  else if (k === 'p' && ev.shiftKey && !ev.repeat) {
+    // Shift+P: the next resolution (960x540 -> 1920x1080 -> 640x360 -> 480x270); the renderer and its targets are built
+    // for one size, so the page reloads at the new one (chatters come back as they chat, like any reload)
+    const next = PX_STEPS[(PX_STEPS.indexOf(PX) + 1) % PX_STEPS.length];
+    try { localStorage.setItem('club3d.px', String(next)); } catch { /* private mode: the address still carries it */ }
+    const u = new URL(location.href); u.searchParams.set('px', String(next));
+    msg.textContent = `Resolution ${W / next}x${H / next}…`;
+    location.replace(u.toString());
+  }
   keys.add(k);
 });
 addEventListener('keyup', (ev) => keys.delete(ev.key.toLowerCase()));
@@ -1900,7 +1913,7 @@ function frame() {
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
   if (!help.classList.contains('off')) help.textContent =
     `3D test · ${mode === 'page' ? 'page camera' : mode} · ${crowd?.walkers.size ?? 0} chatters (${crowd?.activeJannies().length ?? 0} jannies) · ${fps} fps · ${W / PX}x${H / PX}\n` +
-    `Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit${flyOK() ? '' : ' (director off first: D)'} · H hide\n` +
+    `Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit${flyOK() ? '' : ' (director off first: D)'} · H hide · Shift+P resolution\n` +
     'Director: F next arrival · R someone · W/Esc wide · D on/off · T stop the show · Alt+C panel · Shift+F filters';
 }
 // ---------- start ----------
