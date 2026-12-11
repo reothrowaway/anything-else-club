@@ -24,7 +24,7 @@ const kickEnv = (b) => Math.exp(-frac(b) * 4);   // 1 on the beat, falls off bef
 const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
 const getJson = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
-export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2 }) {
+export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null }) {
   const t0 = performance.now();
   const tick12 = (t) => ((t - t0) / 1000) * 12;
   const musicTick = (t) => tick12(t) * (BPM / 120);
@@ -76,7 +76,9 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   // vendor's loops carry their own wet-sidewalk reflection under the feet, which matches the club page's base art but
   // showed as a translucent ghost on the 3D sidewalk
   // soft (M42): see-through art (rain streaks, ripples, clouds) blends instead of being cut at alpha 0.5
-  function card(base, cols, rows, additive = false, cut = 0, soft = false) {
+  // people (M47c): the card is in the page's people layer (a vehicle, a club-life sprite), not its room picture: at the page
+  // camera it is covered by the page's walk-behind pieces (3d-occl.js); c.wz(line) sets its depth line (1/8 px)
+  function card(base, cols, rows, additive = false, cut = 0, soft = false, people = false) {
     const tex = base.clone();
     tex.repeat.set(1 / cols, 1 / rows);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: !additive && !soft, alphaTest: additive ? 0 : soft ? 0.01 : 0.5,
@@ -101,6 +103,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
       }
     };
     mat.customProgramCacheKey = () => `club-card-${cut}-${soft ? 's' : ''}`;
+    const wzU = people && occl ? occl.patch(mat) : null;
     const sp = new THREE.Sprite(mat);
     sp.layers.set(layer);
     sp.renderOrder = additive ? 2 : 0;
@@ -115,7 +118,8 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
         sp.scale.set(w * k, h * k, 1);
         sp.center.set((ax - x0) / w, 1 - (ay - y0) / h);
       },
-      show(on, level = 1) { sp.visible = on && level > 0.003; if (additive) mat.opacity = clamp(level, 0, 1.5); else mat.opacity = clamp(level, 0, 1); } };
+      show(on, level = 1) { sp.visible = on && level > 0.003; if (additive) mat.opacity = clamp(level, 0, 1.5); else mat.opacity = clamp(level, 0, 1); },
+      wz(v) { if (wzU) wzU.value = v; } };
     all.push(c);
     return c;
   }
@@ -217,7 +221,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (free?.length) return free.pop();
     const tex = await sheet(PACK + a.file);
     if (!tex) return null;
-    const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter');
+    const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter', 0, false, true);
     c.a = a;
     return c;
   }
@@ -263,10 +267,12 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
         c.show(show);
         c.frame(f);
         c.place(p, x, by, a.x + dx, a.y + dy, a.w, a.h);
+        c.box = show ? [a.x + dx, a.y + dy, a.x + dx + a.w, a.y + dy + a.h, Math.round(y)] : null;   // (M47: the page's markHoldouts box)
+        c.wz(Math.round(y) * 8);   // (M47c: the page's z-index, index.html stepTraffic)
       }
     }
     for (let i = traffic.length - 1; i >= 0; i--) if (traffic[i].done) {
-      for (const { c } of traffic[i].parts) { c.show(false); (cardPool.get(c.a.id) || cardPool.set(c.a.id, []).get(c.a.id)).push(c); }
+      for (const { c } of traffic[i].parts) { c.show(false); c.box = null; (cardPool.get(c.a.id) || cardPool.set(c.a.id, []).get(c.a.id)).push(c); }
       traffic.splice(i, 1);
     }
   }
@@ -279,14 +285,17 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     const tex = await sheet(LIFE + a.file);
     if (!tex) return null;
     for (const cl of a.clips) clips.set(`${id}.${cl.name}`, { ...cl, anchor: cl.anchor_stage_px || a.anchor_stage_px, cellW: a.cell_px[0] * 2, cellH: a.cell_px[1] * 2, cols: a.cols });
-    const c = card(tex, a.cols, a.rows);
+    const c = card(tex, a.cols, a.rows, false, 0, false, true);
     return { c, a };
   }
   const ph = (cl, from, t) => Math.floor(((t - from) / 1000) * (cl.fps || 12));
   // draw clip `name` frame `f` with its anchor at stage (x, y); the 3D anchor `p` (default: the room under x, y)
-  function put(o, name, f, x, y, p, level = 1) {
+  // wz (M47c): the sprite's depth line as beach-life.js puts it (zAt: 1/8 px + 12; null: at y)
+  const zAt = (y) => Math.round(y * 8) + 12;
+  function put(o, name, f, x, y, p, level = 1, wz = null) {
     const cl = clips.get(name);
     if (!cl) return;
+    o.c.wz(wz ?? zAt(y));
     const n = cl.frames || 1, i = ((f % n) + n) % n;
     o.c.frame(cl.row * cl.cols + i);
     o.c.place(p || roomAt(x, y), x, y, x - cl.anchor[0], y - cl.anchor[1], cl.cellW, cl.cellH);
@@ -313,26 +322,26 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (playing) put(o, 'frog.play', Math.floor(((beat % 2) / 2) * clips.get('frog.play').frames), x, y, o.p);
     else put(o, 'frog.idle', 0, x, y, o.p);
   }
-  function stepBalloons(o, t) { const [x, y] = o.a.placement.tie_xy_stage; put(o, 'balloons.sway', ph(clips.get('balloons.sway'), 0, t), x, y, o.p); }
+  function stepBalloons(o, t) { const [x, y] = o.a.placement.tie_xy_stage; put(o, 'balloons.sway', ph(clips.get('balloons.sway'), 0, t), x, y, o.p, 1, zAt(o.a.depth?.preview_y || y) + 1); }
   function stepPelican(o, t) {
     const P = o.a, [x, y] = P.placement.perch_xy_stage;
     if (o.act === 'idle' && t > o.next) { o.act = ['shift', 'pouch', 'wing'][Math.floor(Math.random() * 3)]; o.t0 = t; }
     const cl = clips.get(`pelican.${o.act}`);
     if (o.act !== 'idle' && ph(cl, o.t0, t) >= cl.frames) { o.act = 'idle'; o.t0 = t; o.next = t + rnd(...(P.timing?.gesture_interval_s || [14, 30])) * 1000; }
-    put(o, `pelican.${o.act}`, ph(clips.get(`pelican.${o.act}`), o.t0, t), x, y, o.p);
+    put(o, `pelican.${o.act}`, ph(clips.get(`pelican.${o.act}`), o.t0, t), x, y, o.p, 1, zAt(o.a.depth?.post_base_y || y) + 1);
   }
   function stepIbis(o, t, dt) {
-    const P = o.a.placement, T = o.a.timing || {}, [sx, sy] = P.seat_xy_stage;
+    const P = o.a.placement, T = o.a.timing || {}, [sx, sy] = P.seat_xy_stage, sitZ = zAt(o.a.depth?.seated_sort_y || sy + 37);
     if (o.st === 'sit' || o.st === 'fan') {
       if (comingTo(sx, sy, 32)) { o.st = 'hop'; o.t0 = t; }
       else if (o.st === 'sit' && t > o.next) { o.st = 'fan'; o.t0 = t; }
       else if (o.st === 'fan' && t - o.t0 > (T.fan_s || 1.8) * 1000) { o.st = 'sit'; o.next = t + rnd(...(T.fan_interval_s || [11, 25])) * 1000; }
-      if (o.st !== 'hop') { const cl = clips.get(o.st === 'fan' ? 'ibis.fan' : 'ibis.idle'); put(o, cl === clips.get('ibis.fan') ? 'ibis.fan' : 'ibis.idle', o.st === 'fan' ? Math.min(cl.frames - 1, ph(cl, o.t0, t)) : 0, sx, sy, o.p, clamp((t - (o.back || 0)) / 1000, 0, 1)); }
+      if (o.st !== 'hop') { const cl = clips.get(o.st === 'fan' ? 'ibis.fan' : 'ibis.idle'); put(o, cl === clips.get('ibis.fan') ? 'ibis.fan' : 'ibis.idle', o.st === 'fan' ? Math.min(cl.frames - 1, ph(cl, o.t0, t)) : 0, sx, sy, o.p, clamp((t - (o.back || 0)) / 1000, 0, 1), sitZ); }
     }
     if (o.st === 'hop') {
       const cl = clips.get('ibis.hop_off'), [[x0, y0], [x1, y1]] = P.hop_from_to_xy_stage, u = clamp((t - o.t0) / ((T.hop_s || 0.7) * 1000), 0, 1);
       const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u - Math.sin(u * Math.PI) * 10;
-      put(o, 'ibis.hop_off', Math.min(cl.frames - 1, ph(cl, o.t0, t)), x, y, o.p.clone().lerp(floorP(x1, y1) || o.p, u));
+      put(o, 'ibis.hop_off', Math.min(cl.frames - 1, ph(cl, o.t0, t)), x, y, o.p.clone().lerp(floorP(x1, y1) || o.p, u), 1, u < 0.5 ? sitZ : zAt(y1));
       if (u >= 1) Object.assign(o, { st: 'walk', path: P.walk_away_xy_stage.slice(1), i: 0, at: P.walk_away_xy_stage[0].slice(), t0: t });
     } else if (o.st === 'walk') {
       const done = walkPath(o, dt, T.walking_speed_stage_px_s || 48), end = P.walk_away_xy_stage[P.walk_away_xy_stage.length - 1];
@@ -601,6 +610,15 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const setLimbo = (on) => { limboOn = !!on; };
   const hasLimbo = () => limboSet.length > 0;
   const wantState = (who, st, ms) => { const m = mascots[who]; if (m) want(m, st, performance.now(), ms); };
-  return { holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks,
+  // M47: for the names (3d-pieces.js, the page's walk-behind pieces): a pack loop's card now (the page's mover of a piece:
+  // shown, and its frame), and the vehicles' boxes (the page's markHoldouts counts a vehicle behind a piece too)
+  const cardById = new Map();
+  const mover = (id) => {
+    let c = cardById.get(id);
+    if (c === undefined) { c = all.find((x) => x.a?.id === id && x.a.role !== 'traffic') || null; cardById.set(id, c); }
+    return c ? { on: c.sp.visible, f: Math.max(0, c.f) } : null;
+  };
+  const trafficBoxes = () => { const out = []; for (const tr of traffic) if (!tr.done) for (const { c } of tr.parts) if (c.box) out.push(c.box); return out; };
+  return { mover, trafficBoxes, holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks,
     count: () => all.filter((c) => c.sp.visible).length, sprites: all };
 }

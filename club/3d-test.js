@@ -14,8 +14,15 @@ import { makeScreen } from './3d-screen.js';
 import { makeLife } from './3d-life.js';
 import { makeBeach } from './3d-beach.js';
 import { makeMirror } from './3d-mirror.js';
+import { makePieces } from './3d-pieces.js';
+import { makeOccl, OCCL_EPS } from './3d-occl.js';
 
 const q = new URLSearchParams(location.search);
+// M47c: at the page camera the chatters (and everything else in the page's people layer) are covered by the page's own
+// walk-behind pieces and rules (club/3d-occl.js), not by the room's depth; `occl=depth` keeps the room's depth (M47b)
+const OCCL = q.get('occl') === 'depth' ? 'depth' : 'pieces';
+const OCU = { on: { value: 0 }, dec: { value: 0 } };   // (on: the people layer squeezed and cut now; dec: the depth to read back)
+let occl = null, occlNow = false;
 const W = 1920, H = 1080;
 const PX = Math.max(1, Math.min(4, Number(q.get('px')) || 2));
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
@@ -844,6 +851,40 @@ const QUAD_VS = `varying vec2 st; void main() { st = uv; gl_Position = vec4(posi
 // screen can be drawn over it at full resolution (club/3d-screen.js); `screenhd=0` keeps the M41 canvas at 960x540
 const HD = PX > 1 && q.get('screen') !== '0' && q.get('screenhd') !== '0';
 let nativeSize = null;
+// M47: more of the page's drawing at full resolution over the finished room, as the screen (M42): the waders' ripple rings
+// (3d-beach.js) and the beach duel's ring (3d-crowd.js), smooth like the page's CSS rings instead of one native pixel. They
+// are drawn after the final pass into the 1920x1080 canvas and hidden wherever the room's depth (native) has something
+// in front of them: a cutout (chatter or art: alpha marker 0.99) by any amount, anything else by more than 10 cm (the
+// floor or water under the ring), so the cutout still covers the ring's back half and a nearer prop covers the ring.
+// `hdrings=0` draws them in the 960x540 room picture again (M46)
+const hdScene = HD && q.get('hdrings') !== '0' ? new THREE.Scene() : null;
+const HDU = { hdDepth: { value: null }, hdPic: { value: null }, hdNative: { value: new THREE.Vector2(960, 540) }, hdScale: { value: 2 },
+  hdNear: { value: .1 }, hdFar: { value: 400 }, hdPersp: { value: 0 }, hdDec: OCU.dec, hdCover: { value: null }, hdVR: BW.viewRect };
+// (M47c: the people layer's squeezed depth, read back as it was: hdDec)
+// M47d: at the page camera with the page's pieces (hdDec > 0: 3d-occl.js is on) the rings are in the page's people layer
+// like the cutouts: covered where the cover map has a drawn walk-behind piece with a line above the ring's own (hdWz, the
+// chatter's z-index; each ring's material brings its own), not by the room's depth; the people layer's depth (the wader's
+// or duelist's cutout over the ring's back half, a chatter in front) still hides them as before. Free fly and
+// `occl=depth`: the room's depth, as M47
+const HD_GLSL = `uniform sampler2D hdDepth, hdPic, hdCover; uniform vec2 hdNative; uniform vec4 hdVR; uniform float hdScale, hdNear, hdFar, hdPersp, hdDec, hdWz;
+  float hdLin(float d) { return hdPersp > .5 ? hdNear * hdFar / (hdFar - d * (hdFar - hdNear)) : hdNear + d * (hdFar - hdNear); }
+  bool hdHidden() {
+    vec2 st = (floor(gl_FragCoord.xy / hdScale) + .5) / hdNative;
+    float d0 = texture2D(hdDepth, st).x, a = texture2D(hdPic, st).a;
+    bool hid = false, depth = true;
+    if (hdDec > 0.) {
+      vec2 hdF = gl_FragCoord.xy / (hdNative * hdScale);
+      vec2 hdC = floor(vec2(hdVR.x + hdF.x * hdVR.z, hdVR.y + (1. - hdF.y) * hdVR.w) / 2.);
+      float cz = -1e9;
+      if (hdC.x >= 0. && hdC.y >= 0. && hdC.x < 960. && hdC.y < 1344.) cz = texture2D(hdCover, vec2((hdC.x + .5) / 960., 1. - (hdC.y + .5) / 1344.)).r;
+      hid = hdWz < cz - .5;
+      depth = d0 < hdDec;   // (only the people layer's depth: the room is behind it)
+      d0 /= hdDec;
+    }
+    if (!hid && depth) hid = hdLin(d0) < hdLin(gl_FragCoord.z) - (a > .985 && a < .995 ? .004 : .10);
+    return hid;
+  }`;
+const hdApi = () => (hdScene && haloTarget?.depthTexture ? { scene: hdScene, uniforms: HDU, glsl: HD_GLSL } : null);
 function setupHalo() {
   const size = nativeSize = new THREE.Vector2(Math.round(W / PX), Math.round(H / PX));
   const BLOOM = q.get('bloom') !== '0', GRADE = q.get('grade') !== '0';
@@ -853,6 +894,7 @@ function setupHalo() {
   haloTarget.texture.colorSpace = THREE.SRGBColorSpace;
   if (OUTLINE || HD) { haloTarget.depthTexture = new THREE.DepthTexture(size.x, size.y); haloTarget.depthTexture.type = THREE.UnsignedIntType; }
   if (HD) renderer.setSize(W, H, false);
+  if (hdScene) { HDU.hdDepth.value = haloTarget.depthTexture; HDU.hdPic.value = haloTarget.texture; HDU.hdNative.value.copy(size); HDU.hdScale.value = PX; }   // M47
   if (BLOOM) {
     const opts = { type: THREE.HalfFloatType, depthBuffer: false };
     bloomA = new THREE.WebGLRenderTarget(W / 8, H / 8, opts);
@@ -894,10 +936,10 @@ function setupHalo() {
       native: { value: new THREE.Vector2(size.x, size.y) }, pxScale: { value: 2 / PX }, outScale: { value: HD ? PX : 1 },
       // M44: the club at sunset (the beach pack's club-sunset picture, as the club page crossfades it during the trip) and
       // the view's stage rectangle (page camera only; 0 in free fly)
-      sunTex: BW.sunU, sunK: BW.sunK, viewRect: BW.viewRect, nightTex: SEAM.night, seamK: SEAM.k }, depthTest:false, depthWrite:false,
+      sunTex: BW.sunU, sunK: BW.sunK, viewRect: BW.viewRect, nightTex: SEAM.night, seamK: SEAM.k, occlDec: OCU.dec }, depthTest:false, depthWrite:false,
     vertexShader: `varying vec2 vst; void main() { vst = uv; gl_Position = vec4(position.xy,0.,1.); }`,
     fragmentShader:`varying vec2 vst; uniform sampler2D picture; uniform sampler2D bloom; uniform sampler2D depth;
-      uniform float camNear, camFar, camPersp, pxScale, outScale; uniform vec2 native;
+      uniform float camNear, camFar, camPersp, pxScale, outScale, occlDec; uniform vec2 native;
       uniform sampler2D sunTex; uniform float sunK; uniform vec4 viewRect; uniform sampler2D nightTex; uniform float seamK;
       // M42: at the full-size canvas every output pixel reads the middle of its native pixel (2x2 blocks, as before)
       vec2 st;
@@ -910,6 +952,7 @@ function setupHalo() {
       // metres from the camera (orthographic page camera: depth is linear; free fly: perspective)
       float lin(vec2 uv) {
         float d = texture2D(depth, uv).x;
+        if (d < occlDec) d /= occlDec;   // (M47c: the people layer's squeezed depth, as it was)
         return camPersp > .5 ? camNear * camFar / (camFar - d * (camFar - camNear)) : camNear + d * (camFar - camNear);
       }` : ''}
       void main() {
@@ -1086,6 +1129,98 @@ function buildOccMap() {
     const i = ((OCC.h - 1 - r) * OCC.w + c) * 4, j = r * OCC.w + c;
     if (data[i + 3] > 0.5) { OCC.t[j] = data[i]; OCC.y[j] = data[i + 1]; } else { OCC.t[j] = 1e9; OCC.y[j] = -1e9; }
   }
+}
+// M47b: the west wall return and the vendor's cafecito cart are never in front of a chatter (owner, 8 Dec 2026: "the wall
+// with the windows should always be behind the emotes"; 10 Dec 2026, the vendor: "just make it so its always behind
+// emotes"; the page never draws those pieces over anyone, index.html WALL_NEVER_OVER and /mascot-vendor/). In 3D the
+// wall and the cart stood in front of chatters on the sidewalk below them, and their cutouts were hidden whole (the probe
+// in drafts/3d-test/park/work: visible 0, page cover 0). Here: the depth of those surfaces along the page camera, every 2x2
+// stage pixel of the club, once at load: the wall's parts, the cart's (the model's pieces standing inside the page's vendor
+// pieces) and the vendor's cutout (3d-life.js: at the first surface under stage (448, 1018), 0.15 m toward the viewer) over
+// the pixels of its loops (every frame; the page's vendor holdout pictures are empty: it is never drawn over anyone). A
+// cutout whose box they overlap nearer than the cutout stands just in front of them (moved along the view: the page camera
+// is orthographic, so its place in the picture doesn't change). `?wallfront=0` off.
+const WR = { t: null, w: W / 2, h: H / 2, c0: 0, c1: 0, r0: 0, r1: 0 };
+async function buildWallMap(manifest) {
+  const list = [], ux = SR.rx.clone().divideScalar(SR.rx.lengthSq()), uy = SR.ry.clone().divideScalar(SR.ry.lengthSq());
+  const stageOf = (v) => { const r = v.clone().sub(SR.o0); return [r.dot(ux), r.dot(uy)]; };
+  const V = (manifest?.assets || []).filter((a) => (a.role || a.kind) === 'walker-holdout' && /mascot-vendor/.test(a.id) && a.file);
+  const VL = (manifest?.assets || []).filter((a) => a.group === 'mascot.vendor' && a.kind === 'loop' && a.file);   // (the vendor's cutouts)
+  const vr = V.length ? [Math.min(...V.map((a) => a.x)), Math.min(...V.map((a) => a.y)), Math.max(...V.map((a) => a.x + a.w)), Math.max(...V.map((a) => a.y + a.h))] : null;
+  const box = new THREE.Box3(), mid = new THREE.Vector3();
+  for (const m of meshes) {
+    let wall = false;
+    for (let o = m; o && !wall; o = o.parent) wall = /west[ _]return/i.test(`${o.userData?.name || ''} ${o.name || ''}`);
+    let cart = false;
+    if (!wall && vr && m.geometry) { box.setFromObject(m); const [x, y] = stageOf(box.getCenter(mid)); cart = x > vr[0] && x < vr[2] && y > vr[1] && y < vr[3]; }
+    if (wall || cart) list.push(m);
+  }
+  if (!list.length) return;
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { o0: { value: SR.o0.clone() }, dd: { value: SR.d.clone() } },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform vec3 o0, dd; varying vec3 vW; void main() { gl_FragColor = vec4(dot(vW - o0, dd), 0., 0., 1.); }' });
+  const tmp = new THREE.Scene();
+  for (const m of list) { const c = new THREE.Mesh(m.geometry, mat); c.matrixAutoUpdate = false; c.matrix.copy(m.matrixWorld); c.frustumCulled = false; tmp.add(c); }
+  const rt = new THREE.WebGLRenderTarget(WR.w, WR.h, { type: THREE.FloatType, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const c = SC().clone(); c.near = -90; c.updateProjectionMatrix();
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(tmp, c);
+  const data = new Float32Array(WR.w * WR.h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, WR.w, WR.h, data);
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); rt.dispose(); mat.dispose();
+  const t = new Float32Array(WR.w * WR.h).fill(1e9);
+  for (let r = 0; r < WR.h; r++) for (let cl = 0; cl < WR.w; cl++) {   // (rows top down, as the stage)
+    const i = ((WR.h - 1 - r) * WR.w + cl) * 4;
+    if (data[i + 3] > 0.5) t[r * WR.w + cl] = data[i];
+  }
+  // the vendor's cutout (3d-life.js mascot('vendor', 448, 1018, -0.15)) over its loops' pixels, every frame (alpha >= 128)
+  if (VL.length) {
+    ray.setFromCamera(new THREE.Vector2((448 / W) * 2 - 1, 1 - (1018 / H) * 2), SC());
+    const hit = ray.intersectObjects(meshes, false)[0];
+    const imgs = await Promise.all(VL.map((a) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = '/club/art/pack-m/' + a.file; })));
+    if (hit) {
+      const tV = hit.point.clone().sub(SR.o0).dot(SR.d) - 0.15;
+      const cv = document.createElement('canvas'); cv.width = WR.w; cv.height = WR.h;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      VL.forEach((a, k) => {
+        const im = imgs[k]; if (!im) return;
+        const cols = a.cols || 1, rows = a.rows || 1, fw = im.width / cols, fh = im.height / rows;
+        for (let f = 0; f < (a.frames || 1); f++) g.drawImage(im, (f % cols) * fw, Math.floor(f / cols) * fh, fw, fh, a.x / 2, a.y / 2, a.w / 2, a.h / 2);
+        bx0 = Math.min(bx0, a.x); by0 = Math.min(by0, a.y); bx1 = Math.max(bx1, a.x + a.w); by1 = Math.max(by1, a.y + a.h);
+      });
+      const x0 = Math.max(0, Math.floor(bx0 / 2)), y0 = Math.max(0, Math.floor(by0 / 2)), x1 = Math.min(WR.w, Math.ceil(bx1 / 2)), y1 = Math.min(WR.h, Math.ceil(by1 / 2));
+      let n = 0;
+      if (x1 > x0 && y1 > y0) { const px = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+        for (let r = y0; r < y1; r++) for (let cl = x0; cl < x1; cl++) if (px[((r - y0) * (x1 - x0) + cl - x0) * 4 + 3] >= 128) { n++; const j = r * WR.w + cl; if (tV < t[j]) t[j] = tV; } }
+      WR.vendor = { tV: +tV.toFixed(3), cells: n };   // (debug)
+    }
+  }
+  let c0 = WR.w, c1 = -1, r0 = WR.h, r1 = -1;
+  for (let r = 0; r < WR.h; r++) for (let cl = 0; cl < WR.w; cl++) if (t[r * WR.w + cl] < 1e8) { if (cl < c0) c0 = cl; if (cl > c1) c1 = cl; if (r < r0) r0 = r; if (r > r1) r1 = r; }
+  if (c1 < 0) return;
+  Object.assign(WR, { t, c0, c1, r0, r1, parts: list.map((m) => m.userData.name || m.name) });
+}
+const wrV = new THREE.Vector3();
+// how far a cutout at world point `pos` (its box x0-x1, y0-y1 in stage px at zoom 1) must come forward to be in front of the wall
+function wallPull(pos, x0, y0, x1, y1) {
+  if (!WR.t) return 0;
+  const c0 = Math.max(WR.c0, Math.floor(x0 / 2)), c1 = Math.min(WR.c1, Math.floor(x1 / 2)), r0 = Math.max(WR.r0, Math.floor(y0 / 2)), r1 = Math.min(WR.r1, Math.floor(y1 / 2));
+  if (c0 > c1 || r0 > r1) return 0;
+  let m = 1e9;
+  for (let r = r0; r <= r1; r++) for (let c = c0, j = r * WR.w + c0; c <= c1; c++, j++) if (WR.t[j] < m) m = WR.t[j];
+  const st = wrV.copy(pos).sub(SR.o0).dot(SR.d);
+  return m < st ? st - m + 0.05 : 0;
+}
+// M47: `namehide` = pieces (default: the page's own walk-behind pieces and rules, club/3d-pieces.js), depth (M46) or 0
+const NAMEHIDE = ({ 0: '0', depth: 'depth' })[q.get('namehide')] || 'pieces';
+let pieces = null;
+function pieceMask(w, T) {
+  if (!pieces || !w.feet) return '';
+  const inner = w.tag.firstChild;
+  if (!w.tagW) { w.tagW = inner.offsetWidth; w.tagH = inner.offsetHeight; if (!w.tagW) return ''; }
+  occV.copy(w.feet).sub(SR.o0);   // (the feet on the stage at zoom 1, where the page puts the name)
+  return pieces.mask(w, occV.dot(SR.rx) / SR.rx.lengthSq(), occV.dot(SR.ry) / SR.ry.lengthSq(), T, w.tagW, w.tagH);
 }
 const OCC_RISE = Number(q.get('namerise')) || 0.2;   // m above the chatter's floor that counts as a piece, not floor
 const occV = new THREE.Vector3();
@@ -1334,18 +1469,21 @@ function spaceQueue(Q) {
 const BAND_Q = q.get('band');
 const decals = { shadow: null, ring: null, cells: null, atlasW: 1, atlasH: 1 };
 function quadBatch(mat, max) {
-  const pos = new Float32Array(max * 12), uv = new Float32Array(max * 8), idx = new Uint32Array(max * 6);
+  const pos = new Float32Array(max * 12), uv = new Float32Array(max * 8), idx = new Uint32Array(max * 6), wzA = new Float32Array(max * 4).fill(1e9);
   for (let i = 0; i < max; i++) { const b = i * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('occlWzA', new THREE.BufferAttribute(wzA, 1).setUsage(THREE.DynamicDrawUsage));   // M47c: each quad's chatter's depth line
   g.setIndex(new THREE.BufferAttribute(idx, 1));
+  if (occl) occl.patch(mat, { attr: true });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.layers.set(2);
   scene.add(mesh);
   let n = 0;
   return { mesh, begin() { n = 0; },
-    // corner c (top left), ax = the quad's width vector, ay = its height vector (down the picture), uv rectangle
-    add(c, ax, ay, u0, v0, u1, v1) {
+    // corner c (top left), ax = the quad's width vector, ay = its height vector (down the picture), uv rectangle; wz: its
+    // chatter's depth line (M47c, 3d-occl.js)
+    add(c, ax, ay, u0, v0, u1, v1, wz = 1e9) {
       if (n >= max) return;
       const p = n * 12, u = n * 8;
       pos[p] = c.x; pos[p + 1] = c.y; pos[p + 2] = c.z;
@@ -1353,9 +1491,10 @@ function quadBatch(mat, max) {
       pos[p + 6] = c.x + ax.x + ay.x; pos[p + 7] = c.y + ax.y + ay.y; pos[p + 8] = c.z + ax.z + ay.z;
       pos[p + 9] = c.x + ay.x; pos[p + 10] = c.y + ay.y; pos[p + 11] = c.z + ay.z;
       uv.set([u0, v1, u1, v1, u1, v0, u0, v0], u);
+      wzA[n * 4] = wzA[n * 4 + 1] = wzA[n * 4 + 2] = wzA[n * 4 + 3] = wz;
       n++;
     },
-    end() { g.setDrawRange(0, n * 6); g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true; mesh.visible = n > 0; } };
+    end() { g.setDrawRange(0, n * 6); g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true; g.attributes.occlWzA.needsUpdate = true; mesh.visible = n > 0; } };
 }
 const keepAlpha = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
@@ -1413,12 +1552,13 @@ function stepDecals() {
     // the picture at the cutout's feet, as the page's overlay copies carry them (depth: behind the cutout, the ring's front
     // half in front of it)
     const ov = w.over && w.over[3] ? w.over : null;
+    const wz = w.wz8 ?? 1e9;   // (M47c: the shadow and the rings are in the chatter's element on the page: its depth line)
     const floorQuad = ov ? (B, ox, oy, sw, sh, u0, v0, u1, v1, dd = 0.02) => {
       dc.copy(w.feet).addScaledVector(dRight, ox * k).addScaledVector(dUp, -oy * k).addScaledVector(dFwd, dd);
-      B.add(dc, dax.copy(dRight).multiplyScalar(sw * k), day.copy(dUp).multiplyScalar(-sh * k), u0, v0, u1, v1);
+      B.add(dc, dax.copy(dRight).multiplyScalar(sw * k), day.copy(dUp).multiplyScalar(-sh * k), u0, v0, u1, v1, wz);
     } : (B, ox, oy, sw, sh, u0, v0, u1, v1) => {
       dc.copy(w.feet).addScaledVector(SR.rightFlat, ox * k).addScaledVector(SR.toward, oy * dz); dc.y = (w.fy ?? 0.008) + 0.01;
-      B.add(dc, dax.copy(SR.rightFlat).multiplyScalar(sw * k), day.copy(SR.toward).multiplyScalar(sh * dz), u0, v0, u1, v1);
+      B.add(dc, dax.copy(SR.rightFlat).multiplyScalar(sw * k), day.copy(SR.toward).multiplyScalar(sh * dz), u0, v0, u1, v1, wz);
     };
     if (w.over && !ov) continue;
     // M44: a wader is half under water: no contact shadow (the ripple instead; the page hides its .sh over 0.12). M46: the
@@ -1448,7 +1588,7 @@ function stepDecals() {
       const c = cell('clasp'); if (!c) continue;
       const [u0, v0, u1, v1] = uvOf(c), ex = -(boxW * s) / 2 + 2 * c.ax * sc;
       dc.copy(w.feet).addScaledVector(dRight, (ex - c.ax * 2 * sc) * k).addScaledVector(dUp, c.ay * 2 * sc * k).addScaledVector(dFwd, -0.3);
-      R.add(dc, dax.copy(dRight).multiplyScalar(c.w * 2 * sc * k), day.copy(dUp).multiplyScalar(-c.h * 2 * sc * k), u0, v0, u1, v1);
+      R.add(dc, dax.copy(dRight).multiplyScalar(c.w * 2 * sc * k), day.copy(dUp).multiplyScalar(-c.h * 2 * sc * k), u0, v0, u1, v1, wz);
     }
   }
   S?.end(); R?.end(); decals.wearD?.end(); decals.wearK?.end();
@@ -1542,6 +1682,13 @@ function windAt(t, x) {
   for (const g of windState.gusts) { const u = (t - (g.t0 + x / g.v)) / g.d; if (u > -3 && u < 3) w += g.s * Math.exp(-u * u * 2); }
   return Math.max(0, Math.min(1.1, w));
 }
+// M47: an outdoor palm's lean now (the page's palm loop frame comes from it: 3d-pieces.js, the names behind a palm)
+const palmIx = new Map();
+function palmLean(key) {
+  if (!palmIx.size) for (const a of windItems) if (!a.flag && a.key) palmIx.set(a.key, a);
+  const a = palmIx.get(key);
+  return a ? Math.min(a.wl, 1.1) : null;
+}
 function setupWind() {
   if (!WIND) return;
   const groups = new Map();
@@ -1558,7 +1705,7 @@ function setupWind() {
     b.makeEmpty(); for (const m of g.list) b.expandByObject(m);
     b.getCenter(c); b.getSize(sz);
     const id = windItems.length, big = Math.max(0, Math.min(1, sz.x * sz.z / 30));
-    windItems.push({ id, flag: g.flag, at: c.clone(), cx: null, wf: rnd(0.32, 0.5) - 0.14 * big, wz: rnd(0.12, 0.32), wk: rnd(0.6, 1.15), wl: 0.15, wv: 0, wfl: rnd(0.008, 0.014), wfp: rnd(0, 6.3) });
+    windItems.push({ id, key: g.key, flag: g.flag, at: c.clone(), cx: null, wf: rnd(0.32, 0.5) - 0.14 * big, wz: rnd(0.12, 0.32), wk: rnd(0.6, 1.15), wl: 0.15, wv: 0, wfl: rnd(0.008, 0.014), wfp: rnd(0, 6.3) });
     for (const m of g.list) {
       const geo = m.geometry.clone(), n = geo.attributes.position.count, a = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) a.set([id, b.min.y, Math.max(0.2, sz.y), g.flag ? 1 : 0], i * 4);
@@ -1674,6 +1821,8 @@ function frame() {
     flyCam.position.set(center.x + Math.sin(orbitA) * r, center.y + 13 * scale, center.z + Math.cos(orbitA) * r);
     flyCam.lookAt(center);
   }
+  // M47c: the page camera's picture covers the people layer by the page's own pieces (3d-occl.js) once they are loaded
+  occlNow = !!occl?.ready() && mode === 'page';
   // the crowd: the club page's tick (routes, seats, groups, shows, the director), then each chatter's cutout
   try { crowd?.step(now, dt, cam); } catch (e) { console.warn('crowd', e); }
   // M41: the emotes in use move on to their current frame; the room's life; the light director's clock
@@ -1723,6 +1872,12 @@ function frame() {
   }   // (M44: the club's mirrors wait while only the beach is seen)
   beach?.frame(now);
   try { mirror?.step(); } catch (e) { console.warn('mirror', e); }
+  // M47c: which pieces are drawn now (markHoldouts: the chatters' and the vehicles' boxes) and their cover map
+  if (occlNow) {
+    try { const tb = life?.trafficBoxes?.(), bx = crowd.holdBoxes(); if (!occl.update(now, tb?.length ? bx.concat(tb) : bx)) occlNow = false; }
+    catch (e) { console.warn('occl', e); occlNow = false; }
+  }
+  OCU.on.value = occlNow ? 1 : 0; OCU.dec.value = occlNow ? OCCL_EPS : 0;
   if (haloTarget) renderer.setRenderTarget(haloTarget);
   renderer.render(scene, cam);
   if (haloTarget) {
@@ -1735,7 +1890,12 @@ function frame() {
       screen.overlayCam(cam);
       renderer.autoClear = false; renderer.render(screen.overlay, cam); renderer.autoClear = true;
     }
+    if (hdScene) {   // M47: the ripple and duel rings at full resolution (see hdScene)
+      HDU.hdNear.value = cam.near; HDU.hdFar.value = cam.far; HDU.hdPersp.value = cam.isPerspectiveCamera ? 1 : 0;
+      renderer.autoClear = false; renderer.render(hdScene, cam); renderer.autoClear = true;
+    }
   }
+  OCU.on.value = 0; OCU.dec.value = 0;   // (M47c: the mirrors' captures next frame see the room's depth)
   // names, bubbles, floats and the events' layer over the picture
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
   if (!help.classList.contains('off')) help.textContent =
@@ -1829,7 +1989,7 @@ function frame() {
     buildHeightMap();
     if (BW.ready && HM.data && q.get('hmcap') !== '0') { HM.all = HM.data; buildHeightMap(HM.cap); if (!HM.data) HM.data = HM.all; }
   } catch (e) { console.warn('height map', e); HM.data = null; }
-  if (q.get('namehide') !== '0') try { buildOccMap(); } catch (e) { console.warn('name map', e); OCC.t = null; }   // M46
+  if (NAMEHIDE === 'depth') try { buildOccMap(); } catch (e) { console.warn('name map', e); OCC.t = null; }   // M46 (M47: only for namehide=depth)
   if (SEAM.enabled && BW.ready) {
     renderer.localClippingEnabled = true;
     SEAM.plane.setFromNormalAndCoplanarPoint(SR.up.clone(), posAt(960, 1080, 0));
@@ -1841,6 +2001,11 @@ function frame() {
   }
   label.textContent = 'loading the club… 95%';
   const manifest = await getJson('/club/art/pack-m/manifest.json');
+  // M47b (M47c: only with `occl=depth`; at the page camera the page's own pieces decide now, and free fly never pulled)
+  if (OCCL === 'depth' && q.get('wallfront') !== '0') try { await buildWallMap(manifest); } catch (e) { console.warn('wall map', e); WR.t = null; }
+  // M47c: the page's walk-behind pieces over the people layer (club/3d-occl.js), before anything in that layer is made
+  if (OCCL === 'pieces') try { occl = makeOccl({ THREE, renderer, U: OCU, viewRect: BW.viewRect.value }); } catch (e) { console.warn('occl', e); occl = null; }
+  if (occl) HDU.hdCover.value = occl.rt.texture;   // M47d: the rings read the cover map too (HD_GLSL)
   const art = await crowdArt(manifest);
   // the screen (M41): the club page's screen content on the 3D screen surface
   if (sceneJson?.screen?.corners && q.get('screen') !== '0') screen = makeScreen({ scene, meshes, pageCam: stageCam, W, H, corners: sceneJson.screen.corners, px: PX,
@@ -1850,30 +2015,39 @@ function frame() {
   // M43: the club page's crowd (club/3d-crowd.js)
   crowd = makeCrowd({ q, SB, sceneJson, art, scene3: scene, labels, bubbleLayer: bubbles, evLayer,
     life: () => life, screen: () => screen, pageMode: () => mode === 'page',
+    occl, occlOn: () => occlNow,   // M47c
     posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
     basis, project, zoomOf: () => (crowd?.cam.z || 1) * (pageCam.zoom || 1),
-    nameMask,   // M46: names hidden behind walk-behind pieces
+    // M46: names hidden behind walk-behind pieces; M47: the page's own pieces (3d-pieces.js), `namehide=depth` the M46 way
+    nameMask: NAMEHIDE === '0' ? null : NAMEHIDE === 'depth' ? nameMask : pieceMask,
+    wallPull: WR.t ? wallPull : null,   // M47b: the west wall return and the vendor's cart never in front of a chatter
+    namePrep: NAMEHIDE === '0' || NAMEHIDE === 'depth' ? null : (bx) => { if (pieces) { const tb = life?.trafficBoxes?.(); pieces.prep(tb?.length ? bx.concat(tb) : bx); } },
+    hd: hdApi(),
     reflHere: (x, y) => y < 1080,   // M44: the chatters' wet-floor copies are the club's (the page draws none at the beach)
     onCtl: (m) => screen?.onCtl(m) });
   // M44: the beach below the club (club/3d-beach.js: club/beach.js on the 3D page)
   if (BW.ready) {
     try {
-      beach = makeBeach({ q, THREE, scene, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer,
+      beach = makeBeach({ q, THREE, scene, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer, hd: hdApi(), occl,
         labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis });
     } catch (e) { console.warn('beach', e); }
   }
   // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
-  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY,
+  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY, occl,
     crowd: { cam: crowd.cam, zoom: () => crowd.cam.z * (pageCam.zoom || 1) }, pageMode: () => mode === 'page',
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
   setupDecals().catch((e) => console.warn('decals', e));
+  // M47: the page's walk-behind pieces for the names (loads their pictures while the room already runs)
+  // (M47c: and for the chatters themselves, 3d-occl.js)
+  if ((NAMEHIDE !== '0' && NAMEHIDE !== 'depth') || occl) makePieces({ manifest, mover: (id) => life?.mover?.(id) ?? null, palmLean,
+    musicTick: (t) => (life ? life.musicTick(t) : 0) }).then((p) => { pieces = p; return occl?.setPieces(p); }).catch((e) => console.warn('name pieces', e));
   crowd.start().then(setLabel).catch((e) => console.warn('crowd start', e));
   SB.start();
   frame();
   setLabel();
   window.READY = true;
   // the room's life (M41, club/3d-life.js): loads its art while the room already runs; `life=0` leaves it out
-  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers }).then((l) => {
+  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl }).then((l) => {
     life = l;
     if (l) {
       for (const m of figures) m.visible = false;
@@ -1882,7 +2056,7 @@ function frame() {
     }
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
-    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; } };
+    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, hdScene, HDU };   // (M47d: hdScene, HDU)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
   window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,
     run: crowd.run, celebrate: crowd.celebrate, cheer: crowd.cheer, hangSpots: crowd.hangSpots, walkers: () => crowd.walkers };

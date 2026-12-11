@@ -9,7 +9,9 @@
 // depth sorts it with the chatters and the beach model. The element stays in the page (its own code keeps moving it), only
 // hidden (class m3d). The room's event pictures (.ev: the page draws them over everyone, its evLayer at z-index 95000)
 // and anything over the ending's video (outside #ev) are left as they are. `?mirror=0` turns it off.
-export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint }) {
+import { bgPosition } from './3d-emotes.js';
+
+export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null }) {
   const entries = new Map();   // element -> entry
   const bases = new Map();     // picture url / element -> base texture
   // (a picture from another origin, as DGG's emote sheets: through this server's emote proxy, as 3d-emotes.js does, so
@@ -30,11 +32,16 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
   }
   // the beach pieces sit over the beach picture (alpha marker 0.97, which the final pass leaves as it is): they blend
   // by their own alpha and keep the marker, so their colours come through unchanged
+  // (M47c: they are in the page's people layer: at the page camera covered by the page's walk-behind pieces, 3d-occl.js,
+  // against their z-index)
   function material(tex) {
-    return new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, toneMapped: false,
+    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, toneMapped: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    occl?.patch(m);
+    return m;
   }
+  const setWz = (e, v) => { const u = e.sp?.material.userData.occlWz; if (u) u.value = v; };
   function register(el) {
     let kind = null, img = null;
     if (el.tagName === 'IMG') kind = 'img';
@@ -107,11 +114,13 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         let [bw, bh] = cs.backgroundSize.split(' ').map((v, i) => (v.endsWith('%') ? (parseFloat(v) / 100) * (i ? h : w) : parseFloat(v)));
         if (!Number.isFinite(bw) && !Number.isFinite(bh)) { bw = iw; bh = ih; }
         else if (!Number.isFinite(bh)) bh = (bw * ih) / iw; else if (!Number.isFinite(bw)) bw = (bh * iw) / ih;
-        const [bx, by] = cs.backgroundPosition.split(' ').map((v, i) => (v.endsWith('%') ? (parseFloat(v) / 100) * ((i ? h : w) - (i ? bh : bw)) : parseFloat(v) || 0));
+        // (M47b: a DGG emote's position is a calc() mix while its sheet moves; read whole, see 3d-emotes.js bgPosition)
+        const [bx, by] = bgPosition(cs, w, h, bw, bh);
         e.tex.repeat.set(w / bw, h / bh); e.tex.offset.set(-bx / bw, 1 - (-by + h) / bh);
       }
       e.sp.material.opacity = op;
       e.sp.visible = true;
+      setWz(e, root === ov ? 1e9 : zi);
       if (root === ov) {   // over the video: by its screen point, as the chatters' cutouts there (3d-crowd.js pose, w.over)
         const zc = crowd.zoom(), sx = (r.left - sr.left) / fitK, sy = (r.top - sr.top) / fitK, sw = r.width / fitK, sh = r.height / fitK;
         screenPoint(sx + sw / 2, sy + sh, -0.9 - ((sy + sh) / 1080) * 0.05, P);

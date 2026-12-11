@@ -148,6 +148,7 @@ export function makeBeach(E) {
     tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
     const mat = new THREE.SpriteMaterial({ map: tex, alphaTest: 0.5, transparent: false, toneMapped: false });
     mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };   // (the art marker: own colours)
+    E.occl?.patch(mat);   // (M47c: a piece of the page's people layer: covered by its walk-behind pieces, 3d-occl.js)
     const sp = new THREE.Sprite(mat); sp.center.set(0.5, 8 / 118); sp.layers.set(2); sp.visible = false;
     E.scene.add(sp);
     const style = { display: 'none', zIndex: '', left: '', top: '', transform: '' };
@@ -307,6 +308,23 @@ export function makeBeach(E) {
     if (key) { const s = swayOf(key, a, t); return Math.floor((t / 1000) * (a.fps || 12) * s.sp + s.ph) % n; }
     return Math.floor((t / 1000) * (a.fps || 12)) % n;
   }
+  // M47: the walk-behind pieces for the names (3d-pieces.js): beach.js's own list (its occl pieces), shown while the beach
+  // shows (its show()), the night or sunset set (holdoutOn), each at the frame it is drawn at now (frameOf, read only:
+  // the palms' springs are stepped by the beach's own drawing)
+  function pieceFrame(a, t) {
+    const n = a.frames || 1;
+    if (n <= 1) return 0;
+    const key = keyOf(a), s = key ? sway.get(key) : null;
+    if (key?.startsWith('palm')) return s ? Math.round((Math.acos(clamp(1 - 2 * Math.min(s.l, 1), -1, 1)) / Math.PI) * (n / 2)) % n : 0;
+    if (key) return s ? Math.floor((t / 1000) * (a.fps || 12) * s.sp + s.ph) % n : 0;
+    return Math.floor((t / 1000) * (a.fps || 12)) % n;
+  }
+  const namePieces = { get active() { return B.active; }, list: null, on: holdoutOn, frame: pieceFrame };
+  B.namePieces = () => {
+    if (!P) return null;
+    namePieces.list ??= P.assets.filter((a) => a.y >= CLUB_H && a.im && (a.role === 'walker-holdout' || (a.kind === 'depth' && Number.isFinite(a.base_y))));
+    return namePieces;
+  };
   function sheetDraw(g, a, f, dx, dy, dw, dh) {
     const cols = a.cols || 1, fw = a.im.width / cols, fh = a.im.height / (a.rows || 1);
     g.drawImage(a.im, (f % cols) * fw, Math.floor(f / cols) * fh, fw, fh, dx, dy, dw, dh);
@@ -1981,11 +1999,15 @@ export function makeBeach(E) {
   // M46: drawn as the page draws its .bw-rip, in the page's pixels (a still 2 px ring, rw x 10 px, its top edge fainter, a
   // pale blue inside; two 2 px rings growing from 0.85x to 1.9 x 1.6 and fading from 0.8, 2.4 s apart by 1.2 s); rw =
   // the emote box's width x the size setting x 0.95, as the page's --rw (M45's rings were thinner and fainter)
+  // M47: at full resolution (E.hd, 3d-test.js): the rings drawn over the finished 1920x1080 room like the screen, smooth as
+  // the page's CSS rings, in the page's own colours (no grade), hidden where the room's depth has something in front of
+  // them (the wader's cutout over the back half, a nearer chatter or prop), so they keep their place at the waterline
   const ripGeo = new THREE.PlaneGeometry(1, 1), ripPool = [];
-  const ripMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-    uniforms: { t: { value: 0 }, rw: { value: 56 }, box: { value: new THREE.Vector2(114, 24) } },
+  const HDR = E.hd || null;
+  const ripSpec = (uniforms) => ({ transparent: true, depthWrite: false, depthTest: !HDR, toneMapped: false, side: THREE.DoubleSide, uniforms,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform float t, rw; uniform vec2 box; varying vec2 vUv;
+    fragmentShader: `${HDR ? HDR.glsl : ''}
+      uniform float t, rw; uniform vec2 box; varying vec2 vUv;
       // inside an ellipse of radii r, anti-aliased (1 = in)
       float ell(vec2 q, vec2 r) { float f = length(q / r) - 1.; float a = max(fwidth(f), 1e-4); return 1. - smoothstep(-a, a, f); }
       vec4 over(vec4 d, vec3 c, float a) { return vec4(c * a + d.rgb * (1. - a), a + d.a * (1. - a)); }
@@ -2005,8 +2027,10 @@ export function makeBeach(E) {
         float top = step(0., q.y) * (1. - smoothstep(R.x - 6., R.x - 3., abs(q.x)));
         d = over(d, vec3(1., .925, .839), mix(.75, .35, top) * ring);
         if (d.a < .003) discard;
-        gl_FragColor = vec4(d.rgb / d.a, d.a * .99);
+        ${HDR ? 'if (hdHidden()) discard; gl_FragColor = vec4(d.rgb / d.a, d.a);' : 'gl_FragColor = vec4(d.rgb / d.a, d.a * .99);'}
       }` });
+  const ripU = () => ({ t: { value: 0 }, rw: { value: 56 }, box: { value: new THREE.Vector2(114, 24) } });
+  const ripMat = new THREE.ShaderMaterial(ripSpec(ripU()));
   const rR = new THREE.Vector3(), rU = new THREE.Vector3(), rF = new THREE.Vector3();
   function stepRipples(t) {
     let n = 0;
@@ -2015,11 +2039,16 @@ export function makeBeach(E) {
       const ov = w.over && w.over[3] ? w.over : null;
       if (w.over && !ov) continue;
       let m = ripPool[n];
-      if (!m) { m = new THREE.Mesh(ripGeo, ripMat.clone()); m.layers.set(2); m.matrixAutoUpdate = false; m.renderOrder = 2; E.scene.add(m); ripPool.push(m); }
+      if (!m) {
+        // (M47: the full-resolution rings share the room's depth uniforms: a new material each, not a clone, which would copy them)
+        m = new THREE.Mesh(ripGeo, HDR ? new THREE.ShaderMaterial(ripSpec({ ...ripU(), ...HDR.uniforms, hdWz: { value: 1e9 } })) : ripMat.clone());
+        m.layers.set(2); m.matrixAutoUpdate = false; m.renderOrder = 2; (HDR ? HDR.scene : E.scene).add(m); ripPool.push(m);
+      }
       n++;
       const k = E.SR.k, dz = k / E.SR.sinElev, zs = ov ? ov[2] : 1;
       const rw = Math.round(((w.emH || 60) * (w.tex?.aspect || 1) * C.SIZE * 0.95) / 2) * 2, bw = rw * 1.9 + 8, bh = 24;
       const U = m.material.uniforms; U.t.value = t / 1000; U.rw.value = rw; U.box.value.set(bw, bh);
+      if (U.hdWz) U.hdWz.value = ov ? 1e9 : (w.wz8 ?? 1e9);   // M47d: the wader's line: the page's walk-behind pieces cover the ripple at the page camera (HD_GLSL)
       let ax, ay;
       const c = new THREE.Vector3().copy(w.feet);
       if (ov) {   // M45: over the ending's video (the page's ripple on its overlay copy, beach.js setWade): flat in the picture
@@ -2084,6 +2113,8 @@ export function makeBeach(E) {
       const el = boxArt.el;
       if (el.over) overSprite(el, el.over);
       else el.sp.visible = B.mode !== 'club' && !boxArt.cut;
+      const u = el.sp.material.userData.occlWz;   // (M47c: its z-index, as the page sets it; over the video never covered)
+      if (u) u.value = el.over ? 1e9 : Number(el.style.zIndex) || Math.round(BOX[1] * 8) + 12;
     }
     stepVideo();
   }

@@ -504,6 +504,7 @@ export function makeCrowd(E) {
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
         gl_FragColor.a = .99;\n}`);
     };
+    E.occl?.patch(mat);   // M47c: covered by the page's walk-behind pieces at the page camera (3d-occl.js)
     return mat;
   };
   function makeWalker(key, src, nick, color) {
@@ -526,7 +527,8 @@ export function makeCrowd(E) {
     if (w.beach || w.couple || w.upAt) { try { window.Beach?.forgetWalker?.(w); } catch { /* the beach's own bookkeeping */ } }   // M44
     if (w.hat) { w.hat.removeFromParent(); w.hat.material.dispose(); }
     if (w.duelRing) { w.duelRing.removeFromParent(); w.duelRing = null; }
-    for (const o of [w.sprite, w.drink, w.seatDrink, w.glow, w.reflMesh, w.aura]) if (o) { o.removeFromParent(); if (o !== w.drink && o !== w.seatDrink) o.material.dispose(); }
+    w.duelMat?.dispose(); w.duelMat = null;   // (M47d)
+    for (const o of [w.sprite, w.drink, w.seatDrink, w.glow, w.reflMesh, w.aura]) if (o) { o.removeFromParent(); o.material.dispose(); }   // (M47c: drink materials are per sprite now)
     w.tag.remove(); w.duelEl?.remove(); w.duelEl = null;
     for (const f of w.floats || []) f.el.remove();
     if (w.tex) releaseEmote(w.tex);
@@ -535,6 +537,20 @@ export function makeCrowd(E) {
   }
   const depthY = (w) => w.zy ?? w.y;
   let walkerSeq = 0;
+  // M47c: the page's emote priority (index.html: emotes rank by when the club first saw them, the same emote by arrival;
+  // up to 3 px in front), part of its z-index, which the walk-behind pieces are compared with
+  const EMOTE_RANK = new Map();
+  function prioOf(w) {
+    const en = w.emote?.name || '';
+    if (w.prioFor !== en) {
+      w.prioFor = en;
+      if (!EMOTE_RANK.has(en)) { if (EMOTE_RANK.size > 3000) EMOTE_RANK.clear(); EMOTE_RANK.set(en, EMOTE_RANK.size); }
+      w.seq ??= walkerSeq++;
+      w.prio = 23 - ((EMOTE_RANK.get(en) * 5 + (w.seq % 5)) % 24);
+    }
+    return w.prio;
+  }
+  const setWz = (o, v) => { const u = o?.material?.userData?.occlWz; if (u) u.value = v; };
   const scaleAt = (w) => (personH(depthY(w)) * K * SIZE * (w.big || 1)) / H0;
   function retire() {
     if (walkers.size <= MAX) return;
@@ -1872,21 +1888,32 @@ export function makeCrowd(E) {
     const m = new THREE.SpriteMaterial({ map: hatMat(src), transparent: true, alphaTest: 0.3, depthWrite: true, toneMapped: false });
     m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
     m.customProgramCacheKey = () => 'club-hat';
+    E.occl?.patch(m);
     return m;
   };
-  const drinkMats = [];
+  const drinkTex = [];
+  // (M47c: one material per drink sprite, so each carries its own chatter's depth line; the textures stay shared)
   function drinkMat(i) {
     const D = art.drinks;
     if (!D?.tex) return null;
     i %= D.cols * D.rows;
-    if (!drinkMats[i]) {
+    if (!drinkTex[i]) {
       const t = D.tex.clone(); t.repeat.set(1 / D.cols, 1 / D.rows);
       t.offset.set((i % D.cols) / D.cols, 1 - (Math.floor(i / D.cols) + 1) / D.rows); t.needsUpdate = true;
-      const m = new THREE.SpriteMaterial({ map: t, transparent: true, alphaTest: 0.5, depthWrite: true, toneMapped: false });
-      m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
-      drinkMats[i] = m;
+      drinkTex[i] = t;
     }
-    return drinkMats[i];
+    const m = new THREE.SpriteMaterial({ map: drinkTex[i], transparent: true, alphaTest: 0.5, depthWrite: true, toneMapped: false });
+    // M47d: clubCut, a wader's waterline in the drink's picture (the page's .held sits in the clipped emote)
+    const cut = { value: 0 }; m.userData.cut = cut;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.clubCut = cut;
+      sh.vertexShader = 'varying float clubV;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
+      sh.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;')
+        .replace(/}\s*$/, ' gl_FragColor.a = .99;\n}');
+    };
+    m.customProgramCacheKey = () => 'club-drink-m47d';
+    E.occl?.patch(m);
+    return m;
   }
   const fy = (w, h, dt) => {   // the floor height under the chatter, eased (a thin rail or truss top in the height map is one pixel)
     if (h == null) return w.fy ?? 0.008;
@@ -1910,24 +1937,71 @@ export function makeCrowd(E) {
     m.onBeforeCompile = (s) => {
       s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ` float rv = vMapUv.y; gl_FragColor.a *= rv < .5 ? mix(.8, .45, rv * 2.) : mix(.45, 0., rv * 2. - 1.);\n}`);
     };
+    // M47c: the page draws the floor copies in one canvas between the room and the people layer: every drawn piece covers them
+    // (M47d: line 0, not -1e9: the cover map is 0 where no piece is drawn, so -1e9 hid every floor copy at the page camera;
+    // 0 is under every chatter's and piece's line, so exactly the drawn pieces cover it)
+    E.occl?.patch(m); if (m.userData.occlWz) m.userData.occlWz.value = 0;
     return m;
   }
   function glowMaterial(w) {   // supporters / the golden WEOW: a halo in their colour behind the emote (the page's drop-shadow glow)
     const m = new THREE.SpriteMaterial({ map: w.tex.tex, transparent: true, depthWrite: false, toneMapped: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
       blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    // M47d: clubCut, the wader's waterline in the glow's own picture (the page's glow is a filter on the clipped emote: under
+    // water there is none; before M47c the sea's depth hid it)
+    const cut = { value: 0 }; m.userData.cut = cut;
     m.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;');   // (M45: mirrored with the emote)
-      s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor = vec4(diffuse * diffuseColor.a * opacity, diffuseColor.a);\n}');
+      s.uniforms.clubCut = cut;
+      s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;\n if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;');   // (M45: mirrored with the emote)
+      s.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;')
+        .replace(/}\s*$/, ' gl_FragColor = vec4(diffuse * diffuseColor.a * opacity, diffuseColor.a);\n}');
     };
+    E.occl?.patch(m);
     return m;
   }
   // M46: the duel ring's picture, drawn as the page's ::before box (40 x 8 content, 2 px border in the role's colour,
   // border-radius 50%, box-shadow 0 1px 2px #321732), at 2x
   const duelMats = new Map();
+  // M47: at full resolution (E.hd, 3d-test.js): the ring drawn over the finished 1920x1080 room as the page draws its box
+  // (CSS border-radius 50%: an ellipse 22 x 6 px with a 2 px border, the shadow 1 px down blurred 2 px, outside the box
+  // only), smooth at any zoom, in the page's colours, hidden where the room's depth has something in front of it (the
+  // cutout over the ring's back half), so its depth stays the M46 one
+  function duelRingHD(col) {
+    // (the sRGB values as written: the page's colours, no colour management)
+    const toV = (h) => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide,
+      uniforms: { col: { value: toV(col) }, shade: { value: toV('#321732') }, ...E.hd.uniforms, hdWz: { value: 1e9 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `${E.hd.glsl}
+        uniform vec3 col, shade; varying vec2 vUv;
+        // signed distance (page px) to an ellipse of radii r (first-order: exact on the axes, close elsewhere)
+        float sd(vec2 p, vec2 r) { float k0 = length(p / r), k1 = length(p / (r * r)); return k0 * (k0 - 1.) / max(k1, 1e-4); }
+        void main() {
+          vec2 q = vec2((vUv.x - .5) * 48., (.5 - vUv.y) * 18. + 1.);   // page px from the feet (y down), as the page's box
+          float aa = max(.5 * (fwidth(q.x) + fwidth(q.y)), .02);
+          float outer = sd(q - vec2(0., 1.), vec2(22., 6.)), inner = sd(q - vec2(0., 1.), vec2(20., 4.));
+          float inO = clamp(.5 - outer / aa, 0., 1.), inI = clamp(.5 - inner / aa, 0., 1.);
+          float ring = inO - inI;
+          // box-shadow 0 1px 2px: the box moved 1 px down, blurred (sigma 1 px), drawn outside the box only
+          float sh = (1. - smoothstep(-1.7, 1.7, sd(q - vec2(0., 2.), vec2(22., 6.)))) * (1. - inO);
+          float a = ring + sh * (1. - ring);
+          if (a < .003) discard;
+          if (hdHidden()) discard;
+          gl_FragColor = vec4((col * ring + shade * sh * (1. - ring)) / a, a);
+        }` });
+  }
+  // M47d: at full resolution each duelist has its own ring material, which carries the duelist's line (hdWz: covered by
+  // the page's walk-behind pieces at the page camera like the cutout, 3d-test.js HD_GLSL)
+  function duelMatOf(w) {
+    if (!E.hd) return duelRingMat(w.duel);
+    const col = /^(PEPE|YEEHAW)$/.test(w.duel) ? '#8df5db' : '#ffd58a';
+    if (w.duelMat?.userData.col !== col) { w.duelMat?.dispose(); w.duelMat = duelRingHD(col); w.duelMat.userData.col = col; }
+    return w.duelMat;
+  }
   function duelRingMat(role) {
     const col = /^(PEPE|YEEHAW)$/.test(role) ? '#8df5db' : '#ffd58a';
     if (duelMats.has(col)) return duelMats.get(col);
+    if (E.hd) { const m = duelRingHD(col); duelMats.set(col, m); return m; }
     const S = 2, mk = () => { const c = document.createElement('canvas'); c.width = 48 * S; c.height = 18 * S; const g = c.getContext('2d'); g.scale(S, S); return [c, g]; };
     const [c, g] = mk();
     g.filter = 'blur(2px)'; g.fillStyle = '#321732'; g.beginPath(); g.ellipse(24, 10, 22, 6, 0, 0, 7); g.fill(); g.filter = 'none';
@@ -1992,6 +2066,10 @@ export function makeCrowd(E) {
     feetOf(w, feet);
     if (over) window.Beach.screenPoint(over[0], over[1], -0.9 - over[1] / 1080 * 0.05, feet);
     w.feet = (w.feet || new THREE.Vector3()).copy(feet);
+    // M47c: the chatter's depth line as the page's z-index (index.html: 1/8 px plus the emote's priority, 0-23); over the
+    // ending's video the page's copies are in their own layer: never covered there
+    const occ = !!E.occlOn?.();
+    w.wz8 = over ? 1e9 : Math.round(depthY(w) * 8) + prioOf(w);
     const k = E.k, emH = emHOf(w), a = w.tex?.aspect || 1, hPx = emH * s, wPx = hPx * a;
     w.emH = emH;
     const show = !(w.hold > 0) && !w.hidden && !w.tex?.pending && !w.tex?.failed && (!over || !!over[3]);
@@ -1999,10 +2077,20 @@ export function makeCrowd(E) {
     const sp = w.sprite;
     sp.visible = show;
     sp.position.copy(feet).addScaledVector(camRight, dx * k).addScaledVector(camUp, bob * k);
+    // M47b: the west wall return and the vendor's cart are never in front of a chatter (the page's WALL_NEVER_OVER and
+    // /mascot-vendor/; owner, 8 and 10 Dec 2026): a cutout they would cover comes forward along the view to just in front of
+    // them (3d-test.js wallPull; the same place in the picture, from the page camera only: free fly sees them where they stand)
+    if (E.wallPull && !over && w.y < 1080 && E.pageMode()) {   // (M47c: only with `occl=depth`)
+      const pull = E.wallPull(sp.position, w.x + dx - wPx / 2, w.y - bob - hPx, w.x + dx + wPx / 2, w.y - bob);
+      if (pull > 0) sp.position.addScaledVector(E.viewDir, -pull);
+    }
     sp.scale.set(wPx * k * sx * (w.flip ? -1 : 1), hPx * k, 1);
     sp.material.rotation = -tilt * Math.PI / 180;
     sp.material.userData.gold.value = w.gold ? 1 : 0;
-    sp.material.userData.cut.value = over && (w.wade || 0) > 0 ? w.wade : 0;
+    // (M47c: at the page camera with the page's pieces the sea's depth no longer cuts a wader: the page's clip at the
+    // waterline, as over the video)
+    sp.material.userData.cut.value = (over || occ) && (w.wade || 0) > 0 ? w.wade : 0;
+    setWz(sp, w.wz8);
     // glow (supporters in their chat's colour; the golden WEOW gold)
     const glowOn = show && (w.sup || w.gold || WEAR_GLOW);
     if (glowOn && !w.glow) { w.glow = new THREE.Sprite(glowMaterial(w)); w.glow.layers.set(2); w.glow.center.set(0.5, 0.06); E.scene3.add(w.glow); }
@@ -2013,12 +2101,28 @@ export function makeCrowd(E) {
         w.glow.material.opacity = w.gold ? 0.7 + 0.3 * Math.sin(t / 380) : w.sup ? 0.75 : 0.45;
         w.glow.position.copy(sp.position).addScaledVector(camFwd, 0.05);
         w.glow.scale.set(sp.scale.x * 1.16, sp.scale.y * 1.12, 1); w.glow.material.rotation = sp.material.rotation;
+        // M47d: cut at the wader's waterline like the cutout (the glow turns about the same point: centre 0.06, 1.12 x tall)
+        w.glow.material.userData.cut.value = sp.material.userData.cut.value > 0 ? 0.06 + sp.material.userData.cut.value / 1.12 : 0;
+        setWz(w.glow, w.wz8);
       }
     }
-    if (w.gold && show && !w.aura) { w.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false })); w.aura.layers.set(2); w.aura.center.set(0.5, 0.5); E.scene3.add(w.aura); }
+    if (w.gold && show && !w.aura) {
+      const am = new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false });
+      // (11 Dec 2026, last parity check) cut at a wader's waterline like the glow: the page's aura sits in the clipped emote
+      const cut = { value: 0 }; am.userData.cut = cut;
+      am.onBeforeCompile = (sh) => {
+        sh.uniforms.clubCut = cut;
+        sh.vertexShader = 'varying float clubV;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
+        sh.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;');
+      };
+      E.occl?.patch(am); w.aura = new THREE.Sprite(am); w.aura.layers.set(2); w.aura.center.set(0.5, 0.5); E.scene3.add(w.aura); }
     if (w.aura) {
       w.aura.visible = !!w.gold && show;
-      if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); }
+      if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); setWz(w.aura, w.wz8);
+        // the waterline (the cutout's cut, a fraction of its height above the feet) in the aura's own picture (centre 0.5)
+        const wc = sp.material.userData.cut.value, A = 124 * s * k * pulse;
+        w.aura.material.userData.cut.value = wc > 0 ? Math.min(1, Math.max(0, 0.5 + (wc * sp.scale.y - 30 * s * k) / A)) : 0;
+      }
     }
     if (WEAR_HAT && show && !w.hat) { w.hat = new THREE.Sprite(hatMaterial(w.src)); w.hat.layers.set(2); w.hat.center.set(0.5, 0.5); E.scene3.add(w.hat); }
     if (w.hat) {
@@ -2028,6 +2132,7 @@ export function makeCrowd(E) {
         w.hat.position.copy(sp.position).addScaledVector(camRight, (hx * Math.cos(-tilt * Math.PI / 180) - hy * Math.sin(-tilt * Math.PI / 180)) * k)
           .addScaledVector(camUp, (hx * Math.sin(-tilt * Math.PI / 180) + hy * Math.cos(-tilt * Math.PI / 180)) * k).addScaledVector(camFwd, -0.03);
         w.hat.scale.set(26 * s * k, 30 * s * k, 1); w.hat.material.rotation = ang;
+        setWz(w.hat, w.wz8);
       }
     }
     // the held drink (the page's .held: 26x38 at the emote's right edge, 14% up; on the other side when mirrored)
@@ -2040,6 +2145,10 @@ export function makeCrowd(E) {
         const side = (w.flip ? -1 : 1) * (sx < 0 ? -1 : 1);
         w.drink.scale.set(26 * s * k, 38 * s * k, 1);
         w.drink.position.copy(sp.position).addScaledVector(camRight, side * (wPx * Math.abs(sx) / 2 + 3 * s) * k).addScaledVector(camUp, emH * s * 0.14 * k).addScaledVector(camFwd, -0.02);
+        setWz(w.drink, w.wz8);   // (the page's .held is in the chatter's emote)
+        // M47d: a wader's drink is cut at the waterline with the emote (38 px tall from 14% of the emote up)
+        const wc = sp.material.userData.cut.value;
+        if (w.drink.material.userData.cut) w.drink.material.userData.cut.value = wc > 0 ? Math.max(0, (wc - 0.14) * emH / 38) : 0;
       }
     }
     // F1: the reflection on the wet floor (not seated)
@@ -2062,12 +2171,13 @@ export function makeCrowd(E) {
     // M46: a beach duel's ring (the page's .w[data-duel]::before): in the room's depth, flat on the sand at the feet, so the
     // cutout covers its back half as the page's emote covers it (M45 drew it over the cutout in the names' layer)
     const duelOn = !!w.duel && show && !over;
-    if (duelOn && !w.duelRing) { w.duelRing = new THREE.Mesh(reflGeo, duelRingMat(w.duel)); w.duelRing.layers.set(2); w.duelRing.matrixAutoUpdate = false; w.duelRing.renderOrder = 5; E.scene3.add(w.duelRing); }
+    if (duelOn && !w.duelRing) { w.duelRing = new THREE.Mesh(reflGeo, duelMatOf(w)); w.duelRing.layers.set(2); w.duelRing.matrixAutoUpdate = false; w.duelRing.renderOrder = 5; (E.hd ? E.hd.scene : E.scene3).add(w.duelRing); }
     if (w.duelRing) {
-      if (!w.duel) { w.duelRing.removeFromParent(); w.duelRing = null; }
+      if (!w.duel) { w.duelRing.removeFromParent(); w.duelRing = null; w.duelMat?.dispose(); w.duelMat = null; }
       else {
         w.duelRing.visible = duelOn;
-        if (w.duelRing.material !== duelRingMat(w.duel)) w.duelRing.material = duelRingMat(w.duel);
+        if (w.duelRing.material !== duelMatOf(w)) w.duelRing.material = duelMatOf(w);
+        if (w.duelRing.material.uniforms?.hdWz) w.duelRing.material.uniforms.hdWz.value = w.wz8;   // M47d: the duelist's line (HD_GLSL)
         if (duelOn) {
           // the page's ring box: 44 x 12 px from (-22, -5) at the feet, + its shadow: a 48 x 18 px quad, centre 1 px down
           const m = w.duelRing.matrix, dz = k / E.sinElev;
@@ -2092,7 +2202,11 @@ export function makeCrowd(E) {
     if (!w.seatDrink) { w.seatDrink = new THREE.Sprite(drinkMat(w.drinkIdx || 0)); w.seatDrink.layers.set(2); w.seatDrink.center.set(0.5, 0); E.scene3.add(w.seatDrink); }
     const dw = D.w || 22, dh = D.h || 32, sd = w.seatDrink;
     sd.visible = true; sd.scale.set(dw * k, dh * k, 1);
-    if (/^Bar stool/.test(w.seat.name)) {   // at the bar: just in front of its chatter, on the counter's edge beside them
+    // (M47c: the page's bar drink is a piece just in front of its chatter, z-index + 1; booth and table drinks are painted
+    // into its room picture, so here they keep the room's depth)
+    const bar = /^Bar stool/.test(w.seat.name), su = sd.material.userData;
+    if (su.occlUse) { su.occlUse.value = bar ? 1 : 0; su.occlWz.value = (w.wz8 ?? 1e9) + 1; }
+    if (bar) {   // at the bar: just in front of its chatter, on the counter's edge beside them
       sd.position.copy(w.feet).addScaledVector(E.stageRight, (p.x + 16 - w.x) * k).addScaledVector(E.stageUp, (w.y - (p.y + 12)) * k).addScaledVector(E.viewDir, -0.08);
     } else {   // booths and tables: standing on the table (its depth line z)
       const z = p.z ?? p.y, h = E.heightAt(p.x, z);
@@ -2174,12 +2288,24 @@ export function makeCrowd(E) {
     for (const e of [...bubbles]) if (now - e.at > BUBBLE_MS || !walkers.has(e.w.key)) dropBubble(e);
   }
   const now2 = () => performance.now();
+  // the page's markHoldouts boxes: each chatter's emote, name pill and a bubble's tail room, with its depth line
+  function holdBoxes() {
+    const bx = [];
+    for (const w of walkers.values()) {
+      const sc = scaleAt(w), hw = (MAXW * sc) / 2 + 40;
+      bx.push([w.x - hw, w.y - (w.emH || H0) * sc - 20, w.x + hw, w.y + 26, Math.round(depthY(w))]);
+    }
+    return bx;
+  }
   // after the picture: names, bubbles, floats, the events' layer (the page camera's own transform)
   function overlay(camera, dt, pageMode) {
     E.basis(camera, camRight, camUp, camFwd);
     const t = performance.now();
     // M45: the names zoom with the room (the page's name boxes are in its zoomed people layer; its bubbles are not)
     const zN = pageMode ? E.zoomOf() : 1, zT = `translate(-50%, 0) scale(${zN.toFixed(3)})`;
+    // M47: which of the page's walk-behind pieces are drawn now (index.html markHoldouts: a piece shows while a chatter's
+    // box, the emote, the name pill and a bubble's tail room, stands behind it and overlaps it)
+    if (pageMode && E.namePrep && NAMES !== 'never') E.namePrep(holdBoxes());
     for (const w of walkers.values()) {
       if (!w.feet) continue;
       const p = E.project(w.feet);
@@ -2194,7 +2320,8 @@ export function makeCrowd(E) {
         w.tag.style.left = `${p[0].toFixed(1)}px`; w.tag.style.top = `${(p[1] + T * zN - 8).toFixed(1)}px`;
         if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
         if (!!w.gold !== !!w.tagGold) { w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold); }   // (the page's .w.gold .nm)
-        // M46: hidden behind the room's walk-behind pieces as on the page (the truss, the posts, the bar): the room's depth
+        // M46: hidden behind the room's walk-behind pieces as on the page (the truss, the posts, the bar). M47: by the page's
+        // own pieces and rules (3d-pieces.js); `namehide=depth` the M46 way (the room's depth)
         const m = pageMode && !w.over && E.nameMask ? E.nameMask(w, T) : '';
         if (m !== (w.tagMask || '')) { w.tagMask = m; w.tag.style.clipPath = m; }
       }
@@ -2295,7 +2422,7 @@ export function makeCrowd(E) {
   window.__club = clubApi;
   return {
     clubApi,
-    walkers, cam, director, events, ctl, queue, groups, stats, step, overlay, start, startState, onDance, inPoly, personH, scaleAt,
+    walkers, cam, director, events, ctl, queue, groups, stats, step, overlay, start, startState, onDance, inPoly, personH, scaleAt, holdBoxes,
     get floorFlash() { return floorFlash; }, get FPS() { return FPS; }, get clubName() { return clubName; },
     activeJannies, floatAt, celebrate, cheer, peek, followSomeone, run: (k) => events.request(k), hangSpots: () => hangSpots.map((h) => h.name),
     wide: () => { director.spot = null; endFollow(); }, dancersNow,

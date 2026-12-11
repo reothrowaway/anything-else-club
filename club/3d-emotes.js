@@ -95,12 +95,40 @@ async function loadDgg(entry, name, onSize) {
   if (anim || (cs.animationName && cs.animationName !== 'none')) live.add(entry);
   onSize(entry);
 }
+// M47b: the element's background position as the browser computes it. While a DGG emote's keyframes move the sheet from a
+// percentage to a length (MiyanoHype, Aware and others: `0%` to `-480px`), the computed value is a calc() mix such as
+// `calc(0% - 384px) 40%`. SB.emoteBackgroundRect (shared/core.js) reads `calc(0%` as a number: NaN, and the cutout's
+// frame was drawn at x NaN, i.e. not at all: the chatter showed their name and no emote, in the club and on the trip.
+// Here each part is read whole: `a% + b px` terms, the percentage of the free space, as CSS does.
+function posPart(v, free) {
+  if (v == null) return free * 0.5;
+  let s = v.trim(), n = 0, any = false;
+  if (/^calc\(/i.test(s)) s = s.slice(5, -1);
+  for (const m of s.matchAll(/([+-])?\s*(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|px)?/gi)) {
+    const val = parseFloat(m[2]) * (m[1] === '-' ? -1 : 1);
+    if (!Number.isFinite(val)) continue;
+    n += m[3] === '%' ? free * val / 100 : val; any = true;
+  }
+  return any ? n : 0;
+}
+// (exported: 3d-mirror.js reads the beach pictures' background cells, the lifeguard's emote among them, the same way)
+export function bgPosition(cs, lw, lh, dw, dh) {
+  const first = cs.backgroundPosition.split(',')[0].trim(), parts = [];
+  let depth = 0, cur = '';
+  for (const ch of first) {   // (split at the spaces outside calc())
+    if (ch === '(') depth++; else if (ch === ')') depth--;
+    if (ch === ' ' && depth === 0) { if (cur) parts.push(cur); cur = ''; } else cur += ch;
+  }
+  if (cur) parts.push(cur);
+  return [posPart(parts[0], lw - dw), posPart(parts[1] ?? '50%', lh - dh)];
+}
 function drawDgg(entry, first) {
   const cs = getComputedStyle(entry.inner);
   const { img, anim, S, lw, lh } = entry;
   const fi = frameAt(anim, performance.now() - entry.t0);
   const src = fi == null ? img : anim.frames[fi].bmp;
-  const [x, y, dw, dh] = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight);
+  const r = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight), dw = r[2], dh = r[3];
+  const [x, y] = /calc\(/i.test(cs.backgroundPosition) || !Number.isFinite(r[0]) || !Number.isFinite(r[1]) ? bgPosition(cs, lw, lh, dw, dh) : r;
   const key = `${x.toFixed(1)},${y.toFixed(1)},${dw},${dh},${fi}`;
   if (!first && key === entry.drawn) return false;
   entry.drawn = key;

@@ -69,6 +69,25 @@
     namerise=0.2                        how far above a chatter's floor (m) a surface in front of them counts as a piece
     holdmask=0                          the drain steam and the truss haze over every piece (default: under the pieces the page
                                         draws over them right now, i.e. with someone standing behind them)
+  M47 (strict parity, NOTES-M47.md):
+    namehide=depth                      names hidden by the room's depth (M46; namerise= applies) instead of the default: the
+                                        page's own walk-behind pieces and rules (club/3d-pieces.js: its pictures, strips,
+                                        "someone behind it" rule, the bar stairs and the west wall never over a name, door
+                                        leaves never, movers' frames, the beach pack's pieces below the club)
+    hdrings=0                           the waders' ripple rings and the beach duel's ring in the 960x540 room picture again
+                                        (default: at full resolution over the finished room, hidden by the room's depth)
+  M47b (park emotes, NOTES-M47.md "M47b"):
+    wallfront=0                         the west wall return and the vendor's cart in the room's depth again (default: never in
+                                        front of a chatter, as on the page: a cutout they would cover stands just in front)
+                                        (M47c: only with occl=depth)
+  M47c (chatters covered by the page's pieces, NOTES-M47.md "M47c"):
+    occl=depth                          the chatters (cutout, glow, hat, drink, shadow, rings, floor copy), the vehicles, the
+                                        club-life and beach page sprites and the boombox in the room's depth again (M47b),
+                                        instead of the default at the page camera: over the room and covered only by the
+                                        page's own walk-behind pieces and rules (club/3d-occl.js); free fly keeps the depth
+  M47d (NOTES-M47.md "M47d"): with the default the full-resolution ripple and duel rings are covered by the same pieces
+                                        (their chatter's line), and a wader's glow and drink are cut at the waterline;
+                                        occl=depth and free fly keep the room's depth for the rings
   Keys (page camera): F follow the next arrival, R someone now, W / Esc wide, D director on/off, T stop the show;
         Alt+C the control panel, Shift+F the filter menu.
   Keys: Tab free fly (hold right mouse to look, WASD, Q/E down/up, Shift faster), C back to the page camera,
