@@ -1626,7 +1626,7 @@ export function makeCrowd(E) {
     if (!confCv) {
       confCv = document.createElement('canvas'); confCv.width = 960; confCv.height = 540;
       Object.assign(confCv.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', pointerEvents: 'none', imageRendering: 'pixelated' });
-      E.evLayer.parentNode.insertBefore(confCv, E.evLayer);   // over the names, under the event art (club page z 90000 / 95000) confG = confCv.getContext('2d');
+      E.evLayer.parentNode.insertBefore(confCv, E.evLayer); confG = confCv.getContext('2d');   // over the names, under the event art (club page z 90000 / 95000)
     }
     const COLS = ['#ff3fc8', '#33e1ff', '#b45cff', '#ffe36b', '#3dff8a', '#ffffff'];
     const count = Math.min(420, 140 + n * 40);
