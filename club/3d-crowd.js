@@ -339,6 +339,7 @@ export function makeCrowd(E) {
     return p;
   }
   function go(w, p) {
+    if (E.quickdraw) { const r = E.quickdraw.redirect(w, p); if (r) p = r; }   // OPUS-Q1: never into the Quickdraw's cleared floor
     if (w.seat) { const s0 = w.seat; if (s0.taken === w) s0.taken = null; w.x = s0.x; w.y = s0.y; w.seat = null; w.zy = undefined; }
     if (w.goSeat && !(w.goSeat.x === p[0] && w.goSeat.y === p[1])) { if (w.goSeat.taken === w) w.goSeat.taken = null; w.goSeat = null; }
     if (!w.script && !w.leaving && !(w.goSeat && w.goSeat.x === p[0] && w.goSeat.y === p[1])) { p = nearestClear(p); if (!w.goSeat && !w.partyDance && !isDancer(w)) p = roomFrom(w, p); }
@@ -699,9 +700,10 @@ export function makeCrowd(E) {
     return pts;
   }
   function janLeave(w) { w.leaving = true; w.pause = 0; go(w, entryPoint()); }
-  function onModMessage(src, nick, color, text, tokens) {
+  function onModMessage(src, nick, color, text, tokens, meta = {}) {
     if (!nick) return;
     counts[src]++;
+    const qv = E.quickdraw?.vote(src, nick, text, tokens, false, meta);   // OPUS-Q1
     noteEmotes(`${src}:${nick.toLowerCase()}`, tokens);
     seenMods.set(`${src}:${nick.toLowerCase()}`, { src, nick, color });
     if (/^mrmouton$/i.test(nick)) vipArrival(null, nick);
@@ -713,7 +715,7 @@ export function makeCrowd(E) {
     }
     w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
     vipArrival(w, nick);
-    if (!text.startsWith('!')) queueLine(w, tokens);
+    if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens);
   }
   async function pollMods() { try { serverMods = await (await fetch('/mods', { cache: 'no-store' })).json(); } catch { /* keep the last */ } }
   function janDuty() {
@@ -1540,6 +1542,10 @@ export function makeCrowd(E) {
       },
     },
   };
+  // OPUS-Q1 (11 Dec 2026): the Quickdraw chat vote (club/3d-quickdraw.js) replaces the show above when the page made it
+  if (E.quickdraw) SHOWS.quickdraw = E.quickdraw.attach({ walkers, events, director, cam, get WIDE_Z() { return WIDE_Z; }, k: E.k, go, cast, release,
+    showCast, showRelease, fillRole, wear, unwear, face, floatAt, personH, onFloor, onDance, randPoint, nearestClear, inClubFloor, freeSeat, atDoor,
+    isDancer, beachShows, evEl, showCandidates, cheer });
   // the Dear Leader is the golden WEOW: 3D: the cutout's face turns gold, with a gold halo and the aura behind it
   function gildLeader(w, on) {
     if (!w || w.removed) return;
@@ -1688,14 +1694,15 @@ export function makeCrowd(E) {
 
   // ---------- chat (both crowds) ----------
   const EVERYONE = q.get('everyone') === '1';
-  function onChat(src, nick, color, text, tokens, panelAdd = false) {
+  function onChat(src, nick, color, text, tokens, panelAdd = false, meta = {}) {
     if (!nick) return;
     counts[src]++;
+    const qv = E.quickdraw?.vote(src, nick, text, tokens, panelAdd, meta);   // OPUS-Q1: the vote; quiet = only votes (no bubble during it)
     const key = `${src}:${nick.toLowerCase()}`;
     noteEmotes(key, tokens);
     rememberEmote(key, tokens);
     let w = walkers.get(key);
-    if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!')) queueLine(w, tokens); return; }
+    if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens); return; }
     if (w?.jan) { removeWalker(w); w = null; }
     if (w?.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
     if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
@@ -1704,7 +1711,7 @@ export function makeCrowd(E) {
     w.last = Date.now();
     if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
     if (text.startsWith('!')) return;
-    queueLine(w, tokens);
+    if (!qv?.quiet) queueLine(w, tokens);
     if (!w.group && !w.script && !w.seat && !w.goSeat && !w.leaving && w.pause <= 0 && Math.random() < 0.5) hangOut(w);
   }
 
@@ -2116,6 +2123,7 @@ export function makeCrowd(E) {
     // (M47c: at the page camera with the page's pieces the sea's depth no longer cuts a wader: the page's clip at the
     // waterline, as over the video)
     sp.material.userData.cut.value = (over || occ) && (w.wade || 0) > 0 ? w.wade : 0;
+    if (w.qdCut != null) sp.material.userData.cut.value = w.qdCut;   // OPUS-Q1: the loser in the snow pile (only the hat out)
     setWz(sp, w.wz8);
     // glow (supporters in their chat's colour; the golden WEOW gold)
     const glowOn = show && (w.sup || w.gold || WEAR_GLOW);
@@ -2179,7 +2187,7 @@ export function makeCrowd(E) {
     }
     // F1: the reflection on the wet floor (not seated)
     const seated = !!(w.seat && w.seat.kind === 'seat' && w.pause > 0);
-    const wantRefl = reflOn() && show && !seated && (E.reflHere?.(w.x, w.y) ?? true);
+    const wantRefl = reflOn() && show && !seated && (E.reflHere?.(w.x, w.y) ?? true) && !E.quickdraw?.moving;   // (OPUS-Q1: the wet-floor copies are a page-camera picture; off in the move)
     if (wantRefl && !w.reflMesh) { w.reflMesh = new THREE.Mesh(reflGeo, reflMaterial(w)); w.reflMesh.layers.set(2); w.reflMesh.matrixAutoUpdate = false; w.reflMesh.renderOrder = -1; E.scene3.add(w.reflMesh); }
     if (w.reflMesh) {
       w.reflMesh.visible = wantRefl;
@@ -2395,11 +2403,16 @@ export function makeCrowd(E) {
       if (!m?.nick || !m.text) return;
       const color = /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : SB.nickColor(m.nick);
       const mod = Array.isArray(m.badges) && m.badges.includes('moderator');
-      (mod ? onModMessage : onChat)('k', m.nick, color, m.text, kickTokens(m.text));
+      const meta = { ts: Date.now(), bot: Array.isArray(m.badges) && m.badges.includes('bot') };   // OPUS-Q1 (Kick lines carry no id or time)
+      if (mod) onModMessage('k', m.nick, color, m.text, kickTokens(m.text), meta); else onChat('k', m.nick, color, m.text, kickTokens(m.text), false, meta);
     };
   }
   async function start() {
-    if (q.get('dgg') !== '0') SB.on('msg', (m) => (isDggMod(m) ? onModMessage : onChat)('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens));
+    if (q.get('dgg') !== '0') SB.on('msg', (m) => {
+      const meta = { ts: m.ts, bot: Array.isArray(m.features) && m.features.includes('bot') };   // OPUS-Q1
+      if (isDggMod(m)) onModMessage('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens, meta);
+      else onChat('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens, false, meta);
+    });
     kickListen(q.get('kick') !== '0');
     await pollCtl(); setInterval(pollCtl, 120_000);
     const loadSeven = async () => { try { const s7 = await (await fetch('/7tv/set.json')).json(); if (s7 && typeof s7 === 'object' && Object.keys(s7).length) { seven = s7; return true; } } catch { /* again later */ } return false; };

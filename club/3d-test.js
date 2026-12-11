@@ -16,6 +16,7 @@ import { makeBeach } from './3d-beach.js';
 import { makeMirror } from './3d-mirror.js';
 import { makePieces } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
+import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
 const q = new URLSearchParams(location.search);
 // M47c: at the page camera the chatters (and everything else in the page's people layer) are covered by the page's own
@@ -1836,7 +1837,7 @@ function stepDoors(dt) {
 const T0 = performance.now();
 const inUse = new Set();
 let emoteUpdates = 0;   // animated cutout frames drawn (for the capture tool's progress lines)
-let life = null, screen = null, beach = null, mirror = null;
+let life = null, screen = null, beach = null, mirror = null, quickdraw = null;
 const timer = new THREE.Timer();
 let fpsN = 0, fpsT = 0, fps = 0, scale = 1, fpsDue = 0;
 const fwd = new THREE.Vector3(), side = new THREE.Vector3();
@@ -1875,6 +1876,13 @@ function frame() {
     const r = 30 * scale;
     flyCam.position.set(center.x + Math.sin(orbitA) * r, center.y + 13 * scale, center.z + Math.cos(orbitA) * r);
     flyCam.lookAt(center);
+  }
+  // OPUS-Q1: the Quickdraw winner's move (club/3d-quickdraw.js) takes over from the page camera while it plays
+  if (quickdraw) {
+    quickdraw.frame(now, dt);
+    const qc = quickdraw.camera(now, dt);
+    if (qc && mode === 'page') { cam = qc; mode = 'qd'; }
+    else if (!qc && mode === 'qd') { cam = pageCam; mode = 'page'; dirKey = ''; }
   }
   // M47c: the page camera's picture covers the people layer by the page's own pieces (3d-occl.js) once they are loaded
   occlNow = !!occl?.ready() && mode === 'page';
@@ -1950,6 +1958,7 @@ function frame() {
       renderer.autoClear = false; renderer.render(hdScene, cam); renderer.autoClear = true;
     }
   }
+  try { quickdraw?.post(cam); } catch (e) { console.warn('quickdraw', e); }   // OPUS-Q1: the dark room, the spotlights
   OCU.on.value = 0; OCU.dec.value = 0;   // (M47c: the mirrors' captures next frame see the room's depth)
   // names, bubbles, floats and the events' layer over the picture
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
@@ -2067,8 +2076,11 @@ function frame() {
     hd: HD && !!haloTarget, chatters: () => (crowd ? [...crowd.walkers.values()].filter((w) => !(w.jan && w.auto)) : []) });
   if (screen) screen.quad.layers.set(2);
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
+  // OPUS-Q1: the Quickdraw chat vote (before the crowd, which hands it its tools)
+  try { quickdraw = makeQuickdraw({ THREE, q, scene, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
+    mode: () => mode, halo: () => haloTarget, OCU, zoomOf: () => (crowd?.cam.z || 1) * (pageCam.zoom || 1) }); } catch (e) { console.warn('quickdraw', e); quickdraw = null; }
   // M43: the club page's crowd (club/3d-crowd.js)
-  crowd = makeCrowd({ q, SB, sceneJson, art, scene3: scene, labels, bubbleLayer: bubbles, evLayer,
+  crowd = makeCrowd({ q, SB, sceneJson, art, scene3: scene, labels, bubbleLayer: bubbles, evLayer, quickdraw,
     life: () => life, screen: () => screen, pageMode: () => mode === 'page',
     occl, occlOn: () => occlNow,   // M47c
     posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
@@ -2097,6 +2109,7 @@ function frame() {
   if ((NAMEHIDE !== '0' && NAMEHIDE !== 'depth') || occl) makePieces({ manifest, mover: (id) => life?.mover?.(id) ?? null, palmLean,
     musicTick: (t) => (life ? life.musicTick(t) : 0) }).then((p) => { pieces = p; return occl?.setPieces(p); }).catch((e) => console.warn('name pieces', e));
   crowd.start().then(setLabel).catch((e) => console.warn('crowd start', e));
+  setTimeout(() => quickdraw?.warm(pageCam), 2500);   // OPUS-Q1: its programs made before the first show
   SB.start();
   frame();
   setLabel();
@@ -2112,7 +2125,8 @@ function frame() {
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
     captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, hdScene, HDU,   // (M47d: hdScene, HDU)
-    setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; } };   // (M48a)
+    setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
+    get quickdraw() { return quickdraw; } };   // (OPUS-Q1)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
   window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,
     run: crowd.run, celebrate: crowd.celebrate, cheer: crowd.cheer, hangSpots: crowd.hangSpots, walkers: () => crowd.walkers };
