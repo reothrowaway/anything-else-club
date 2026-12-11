@@ -1,0 +1,744 @@
+{
+  "version": 1,
+  "id": "life-b",
+  "brief": "briefs/OPUS-L4-life-props-art.md",
+  "notes": "NOTES-L4.md",
+  "status": "staging pack, not loaded by any page",
+  "reference_packs": {
+    "beach": "beach-i (sunset)",
+    "club": "pack-m (night, neon)"
+  },
+  "stage_px": {
+    "club": [
+      1920,
+      1080
+    ],
+    "beach": [
+      1920,
+      2688
+    ]
+  },
+  "native_scale": 2,
+  "sampling": "nearest",
+  "alpha": "straight",
+  "camera": "both rooms: orthographic, 26 degrees above the ground (the rooms' survey camera)",
+  "outline": {
+    "native_px": 1,
+    "connectivity": 4,
+    "beach": "#2a1530 (as boombox-a)",
+    "club": "#311d37 (as club-life-a)",
+    "none_on": [
+      "yacht-wake",
+      "yacht-reflection",
+      "coconut-cart-shadow",
+      "puddle"
+    ]
+  },
+  "layout": "One clip per row, poses left to right; ignore padding after clips[].frames.",
+  "coordinates": "Stage pixels. Draw a frame at (pin - anchor_stage_px); offsets marked *_stage_px are from the anchor. Left-facing rows are separate renders unless a clip says pixel mirror.",
+  "checksums": "checksums.json",
+  "assets": [
+    {
+      "id": "yacht",
+      "review_id": "B1",
+      "room": "beach",
+      "file": "yacht.png",
+      "cell_px": [
+        260,
+        100
+      ],
+      "cell_stage_px": [
+        520,
+        200
+      ],
+      "cols": 4,
+      "rows": 4,
+      "frames": 10,
+      "anchor_stage_px": [
+        260,
+        190
+      ],
+      "anchor_is": "hull waterline at midships on the near (camera) side; put it on the lane y",
+      "facing": [
+        "right",
+        "left"
+      ],
+      "clips": [
+        {
+          "name": "hull_right",
+          "row": 0,
+          "frames": 4,
+          "fps": 6,
+          "loop": true,
+          "facing": "right",
+          "note": "waterline loop: bow wave, broken foam along the hull, stern churn"
+        },
+        {
+          "name": "hull_left",
+          "row": 1,
+          "frames": 4,
+          "fps": 6,
+          "loop": true,
+          "facing": "left",
+          "note": "the same model turned 180 degrees (not a pixel mirror), lit by the same sunset key"
+        },
+        {
+          "name": "cover_right",
+          "row": 2,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "right",
+          "note": "near aft bulwark and near flybridge coaming (white panel, smoked glass, steel rail); pixel-identical to the hull, draw it over the deck chatters"
+        },
+        {
+          "name": "cover_left",
+          "row": 3,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "left"
+        }
+      ],
+      "deck_spots": {
+        "right": [
+          {
+            "name": "aft deck 1",
+            "level": "aft deck",
+            "feet_stage_px": [
+              -203.2,
+              -34.9
+            ],
+            "cover_top_above_feet_stage_px": 23.1
+          },
+          {
+            "name": "aft deck 2",
+            "level": "aft deck",
+            "feet_stage_px": [
+              -165.1,
+              -34.9
+            ],
+            "cover_top_above_feet_stage_px": 23.1
+          },
+          {
+            "name": "flybridge 1",
+            "level": "flybridge",
+            "feet_stage_px": [
+              -115.4,
+              -79.2
+            ],
+            "cover_top_above_feet_stage_px": 20.8
+          },
+          {
+            "name": "flybridge 2",
+            "level": "flybridge",
+            "feet_stage_px": [
+              -77.3,
+              -79.2
+            ],
+            "cover_top_above_feet_stage_px": 20.8
+          }
+        ],
+        "left": [
+          {
+            "name": "aft deck 1",
+            "level": "aft deck",
+            "feet_stage_px": [
+              203.2,
+              -34.9
+            ],
+            "cover_top_above_feet_stage_px": 23.1
+          },
+          {
+            "name": "aft deck 2",
+            "level": "aft deck",
+            "feet_stage_px": [
+              165.1,
+              -34.9
+            ],
+            "cover_top_above_feet_stage_px": 23.1
+          },
+          {
+            "name": "flybridge 1",
+            "level": "flybridge",
+            "feet_stage_px": [
+              115.4,
+              -79.2
+            ],
+            "cover_top_above_feet_stage_px": 20.8
+          },
+          {
+            "name": "flybridge 2",
+            "level": "flybridge",
+            "feet_stage_px": [
+              77.3,
+              -79.2
+            ],
+            "cover_top_above_feet_stage_px": 20.8
+          }
+        ]
+      },
+      "deck_spot_notes": "Feet of the deck chatters (stage px from the anchor). Stand emotes at 51x51 (the sand size) with their feet on the spot; draw them after the hull frame and before the cover. The cover hides about the lower 40-47 percent of each emote. Order on screen: aft deck 1-2 (low, stern), flybridge 1-2 (high). Fill flybridge first with 3 riders, all four with 4.",
+      "draw_order": [
+        "yacht-reflection",
+        "yacht-wake",
+        "hull frame",
+        "deck chatters (sorted by feet y)",
+        "cover"
+      ],
+      "depth": "Draw the whole yacht group above the sea and below the beach rain; it sits below every sand walker and wader feet line it overlaps (it is farther out, lower on screen).",
+      "motion": {
+        "lane_stage_y": 2625,
+        "enter_x": -300,
+        "exit_x": 2220,
+        "speed_stage_px_s": 65,
+        "direction": "random per pass; facing right sails left to right",
+        "bob": "page-side: the whole group (hull, chatters, cover) moves together, 1 stage px up and down, period 2.4 s, no tilt; never offset the cover from the hull",
+        "lights": "deck string lights, the magenta rub-rail LED and the cyan flybridge soffit LED are steady (owner: no flicker)",
+        "timing": "first pass 90-180 s after landing, then every 6-10 min (L2 approved); ~30 s in frame",
+        "yields": "as NOTES-L2.md B1 (paddleboarder waits, hidden for the ending and the trip back)",
+        "frame_bottom": "At the landing view the frame ends at stage y 2664, so the hull shows 39 px below the lane: the waterline foam and the bottom of the boot stripe sit just above the frame edge."
+      },
+      "size_note": "520x200 stage (owner, 10 Dec 2026). Modelled as a ~70 ft (21 m) flybridge motor yacht at 10.58 native px/m; the deck emotes are drawn near full size on purpose.",
+      "colors_before_lights": 20,
+      "lights_note": "Party lights are drawn on the native grid after the render (L4b): 2 px #ff3fcf rub-rail LED, 1 px #5ff0ff salon-roof trim, a 1 px #6a4a6a catenary from the hardtop to bow and stern with 1 px bulbs every ~3.5 px (#fff2b0, #ff5fd8, #5ff0ff). All steady; hidden stretches dropped by a ray test in Blender. L4c: the aft soffit stub is gone, the catenary is lighter, the hardtop is a thin roof on four slim posts."
+    },
+    {
+      "id": "yacht-wake",
+      "review_id": "B1",
+      "room": "beach",
+      "file": "yacht-wake.png",
+      "cell_px": [
+        160,
+        40
+      ],
+      "cell_stage_px": [
+        320,
+        80
+      ],
+      "cols": 6,
+      "rows": 2,
+      "frames": 12,
+      "anchor_stage_px": [
+        308.0,
+        40.0
+      ],
+      "anchor_is": "the V apex; pin it to the stern apex of the current hull facing",
+      "attach_to_yacht_anchor_stage_px": {
+        "right": [
+          -222.3,
+          -21.9
+        ],
+        "left": [
+          222.3,
+          -21.9
+        ]
+      },
+      "mirrored_left_anchor_stage_px": [
+        12.0,
+        40.0
+      ],
+      "clips": [
+        {
+          "name": "wake_right",
+          "row": 0,
+          "frames": 6,
+          "fps": 8,
+          "loop": true,
+          "facing": "right"
+        },
+        {
+          "name": "wake_left",
+          "row": 1,
+          "frames": 6,
+          "fps": 8,
+          "loop": true,
+          "facing": "left",
+          "anchor_stage_px": [
+            12.0,
+            40.0
+          ],
+          "note": "pixel mirror of row 0"
+        }
+      ],
+      "notes": "Kelvin-style V plus centre wash, crests drift outward with the loop. Draw under the hull. The shore wash (3 lines reaching the wet band ~6 s after the stern passes) and the waders' bob stay page-side (L2)."
+    },
+    {
+      "id": "yacht-reflection",
+      "review_id": "B1",
+      "room": "beach",
+      "file": "yacht-reflection.png",
+      "cell_px": [
+        260,
+        34
+      ],
+      "cell_stage_px": [
+        520,
+        68
+      ],
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "anchor_stage_px": [
+        260,
+        0
+      ],
+      "anchor_is": "same pin as the yacht anchor: the top row of the cell is the waterline",
+      "alpha": "partial: pale hull reflection 90, band #16303a 128, light columns 200",
+      "clips": [
+        {
+          "name": "reflection_right",
+          "row": 0,
+          "frames": 4,
+          "fps": 6,
+          "loop": true,
+          "facing": "right",
+          "note": "run in step with hull_right (same frame index)"
+        },
+        {
+          "name": "reflection_left",
+          "row": 1,
+          "frames": 4,
+          "fps": 6,
+          "loop": true,
+          "facing": "left"
+        }
+      ],
+      "notes": "L4c: dark band under the hull, a faint broken pale hull reflection (#c8a8a0 at alpha 90) in the top 8 rows, and 7 light columns 3-6 native px wide (6-12 stage) and 16-28 native long, built from short horizontal dashes that wobble 1 px a frame, bunched under the rub-rail LED and the bulbs (#ff4fd8, #ffd08a, one #5ff0ff), like the torch reflections on beach-i. Draw after the sea and before the wake and the hull; it bobs with the yacht.",
+      "alpha_levels": [
+        90,
+        128,
+        200
+      ]
+    },
+    {
+      "id": "coconut-cart",
+      "review_id": "B2",
+      "room": "beach",
+      "file": "coconut-cart.png",
+      "cell_px": [
+        48,
+        48
+      ],
+      "cell_stage_px": [
+        96,
+        96
+      ],
+      "cols": 4,
+      "rows": 8,
+      "frames": 20,
+      "anchor_stage_px": null,
+      "anchor_is": "sand under the middle of the axle (the cart's ground point; sort walkers against it). One anchor for both facings: (48, 82) stage px (also in clips[].anchor_stage_px). Since L4c the short handle makes both facings fit the cell symmetrically.",
+      "shadow_alignment": "checked (L4c): the wheel and leg contact points sit at the same offsets from the cart anchor of each facing and from the shadow anchor (48, 60), so pin both to one ground point.",
+      "facing": [
+        "east",
+        "west"
+      ],
+      "facing_note": "east: push handle and vendor at the east (+x) end, as drawn at stop A; use it parked and when rolling west. west: the model turned 180 degrees (handle west), for rolling east.",
+      "clips": [
+        {
+          "name": "body_east",
+          "row": 0,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "east",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "cart box, cooler, coconut tray, machete board, sign, stand legs, far handle arm"
+        },
+        {
+          "name": "wheels_east",
+          "row": 1,
+          "frames": 4,
+          "fps": 16,
+          "loop": true,
+          "facing": "east",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "8 spokes, 11.25 degrees a frame; fps = speed_stage_px_s * 32 / (2 pi r_stage) with r_stage = 10.4; ~16 fps at 35 px/s; hold frame 0 when parked"
+        },
+        {
+          "name": "handle_cover_east",
+          "row": 2,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "east",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "L4c: short near handle arm + grip ending at the vendor's near edge (grip x ~30, 6-7 px above the feet): only the knob overlaps the emote; draw after the vendor"
+        },
+        {
+          "name": "parasol_east",
+          "row": 3,
+          "frames": 4,
+          "fps": 4,
+          "loop": true,
+          "facing": "east",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "sway loop; canopy edge moves <= 2 stage px; draw last"
+        },
+        {
+          "name": "body_west",
+          "row": 4,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "west",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "cart box, cooler, coconut tray, machete board, sign, stand legs, far handle arm"
+        },
+        {
+          "name": "wheels_west",
+          "row": 5,
+          "frames": 4,
+          "fps": 16,
+          "loop": true,
+          "facing": "west",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "8 spokes, 11.25 degrees a frame; fps = speed_stage_px_s * 32 / (2 pi r_stage) with r_stage = 10.4; ~16 fps at 35 px/s; hold frame 0 when parked"
+        },
+        {
+          "name": "handle_cover_west",
+          "row": 6,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "west",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "L4c: short near handle arm + grip ending at the vendor's near edge (grip x ~30, 6-7 px above the feet): only the knob overlaps the emote; draw after the vendor"
+        },
+        {
+          "name": "parasol_west",
+          "row": 7,
+          "frames": 4,
+          "fps": 4,
+          "loop": true,
+          "facing": "west",
+          "anchor_stage_px": [
+            48,
+            82
+          ],
+          "note": "sway loop; canopy edge moves <= 2 stage px; draw last"
+        }
+      ],
+      "vendor": {
+        "east": {
+          "feet_stage_px": [
+            43.3,
+            -6.9
+          ],
+          "grip_stage_px": [
+            29.8,
+            -14.2
+          ],
+          "coconut_handover_stage_px": [
+            11.6,
+            -53.6
+          ]
+        },
+        "west": {
+          "feet_stage_px": [
+            -43.3,
+            -6.9
+          ],
+          "grip_stage_px": [
+            -29.8,
+            -14.2
+          ],
+          "coconut_handover_stage_px": [
+            -8.7,
+            -57.1
+          ]
+        }
+      },
+      "vendor_notes": "The vendor is a stand-in walker wearing DGG FLIPMYBURGER (owner, 10 Dec 2026); no vendor art. Stand its feet on vendor.feet, facing the cart. Pass the coconut from coconut_handover.",
+      "draw_order": [
+        "coconut-cart-shadow",
+        "body",
+        "wheels",
+        "vendor walker",
+        "handle_cover",
+        "parasol"
+      ],
+      "layers_note": "body, wheels, handle and parasol are disjoint renders of one model, so any order composes the same cart; the order above only matters for the vendor.",
+      "parasol_sway_stage_px": {
+        "east": 2,
+        "west": 2
+      },
+      "spots_from_notes_l2": {
+        "enter": [
+          [
+            904,
+            1780
+          ],
+          [
+            904,
+            1846
+          ]
+        ],
+        "gap": [
+          [
+            935,
+            1925
+          ],
+          [
+            940,
+            2040
+          ]
+        ],
+        "stop_a": {
+          "cart": [
+            900,
+            2140
+          ],
+          "vendor": [
+            957,
+            2137
+          ],
+          "queue": [
+            [
+              846,
+              2172
+            ],
+            [
+              832,
+              2214
+            ],
+            [
+              820,
+              2256
+            ]
+          ],
+          "hold_s": 90
+        },
+        "stop_b": {
+          "cart": [
+            1265,
+            1925
+          ],
+          "vendor": [
+            1322,
+            1922
+          ],
+          "queue": [
+            [
+              1262,
+              1972
+            ],
+            [
+              1222,
+              1994
+            ],
+            [
+              1184,
+              2016
+            ]
+          ],
+          "hold_s": 60
+        },
+        "exit": [
+          [
+            1840,
+            1925
+          ]
+        ],
+        "speed_stage_px_s": 35,
+        "visit": "first 3-5 min after landing, then every 8-12 min"
+      },
+      "spot_note": "At stop A the art's vendor spot lands at x 900 + 43.3 = 943 (L2 drew the vendor at 957).",
+      "coconut_prop": "Chatters' coconut-with-straw prop (22x24) is not part of this brief; the opened coconut on the tray marks the hand-over point."
+    },
+    {
+      "id": "coconut-cart-shadow",
+      "review_id": "B2",
+      "room": "beach",
+      "file": "coconut-cart-shadow.png",
+      "cell_px": [
+        96,
+        48
+      ],
+      "cell_stage_px": [
+        192,
+        96
+      ],
+      "cols": 1,
+      "rows": 2,
+      "frames": 2,
+      "anchor_stage_px": [
+        48,
+        60
+      ],
+      "anchor_is": "same ground point as the cart anchor",
+      "alpha": "partial: 44 / 72 / 90 of 255 over #321638 (beach-i torch shadows read as ~0.33); contact spots 150 over #240e2c",
+      "clips": [
+        {
+          "name": "shadow_east",
+          "row": 0,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "east"
+        },
+        {
+          "name": "shadow_west",
+          "row": 1,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "facing": "west"
+        }
+      ],
+      "notes": "Cast up and to the right like the pack's torch shadows (key azimuth, 35 degree elevation). Draw on the sand before walkers; it may lie over walkers' own shadows."
+    },
+    {
+      "id": "puddle",
+      "review_id": "C2",
+      "room": "club",
+      "file": "puddle.png",
+      "cell_px": [
+        32,
+        12
+      ],
+      "cell_stage_px": [
+        64,
+        24
+      ],
+      "cols": 4,
+      "rows": 4,
+      "frames": 12,
+      "anchor_stage_px": [
+        30.09,
+        12.44
+      ],
+      "anchor_is": "centre of the spill on the floor",
+      "clips": [
+        {
+          "name": "splash_in",
+          "row": 0,
+          "frames": 3,
+          "fps": 10,
+          "loop": false,
+          "note": "drink lands, droplets fall, spreads"
+        },
+        {
+          "name": "shimmer",
+          "row": 1,
+          "frames": 4,
+          "fps": 5,
+          "loop": true,
+          "note": "mirrored neon wobbles; loop while wet"
+        },
+        {
+          "name": "mopped",
+          "row": 2,
+          "frames": 4,
+          "fps": 0,
+          "loop": false,
+          "note": "one step per mop stroke (L2: 4 steps over ~10 s), dragged along the stroke"
+        },
+        {
+          "name": "gone",
+          "row": 3,
+          "frames": 1,
+          "fps": 0,
+          "loop": false,
+          "note": "empty cell"
+        }
+      ],
+      "look": "L4b: wet reads brighter than the floor: base #7a48c0/#8c5ad0, vertical neon streaks at full strength (#f959d7, #73ecf2, #ecc17a, violet #b48cf0) whose breaks step 1 px a frame, 2-3 moving specular pixels, a 1 px #4a2a86 near lip and a dashed #ecc4ff far lip; rounded blob with a drip; no ink outline, so it lies flat on the tiles.",
+      "depth": "floor decal: draw after the floor and its reflections, before every walker, janny and the sign",
+      "spots_from_notes_l2": {
+        "P1": [
+          955,
+          560
+        ],
+        "P2": [
+          1060,
+          640
+        ],
+        "P3": [
+          1385,
+          612
+        ],
+        "sign": [
+          930,
+          590
+        ],
+        "janny_mop": [
+          962,
+          538
+        ],
+        "blocked_ellipse_stage_px": [
+          90,
+          40
+        ]
+      }
+    },
+    {
+      "id": "wet-floor-sign",
+      "review_id": "C2",
+      "room": "club",
+      "file": "wet-floor-sign.png",
+      "cell_px": [
+        11,
+        17
+      ],
+      "cell_stage_px": [
+        22,
+        34
+      ],
+      "cols": 2,
+      "rows": 2,
+      "frames": 3,
+      "anchor_stage_px": [
+        10.27,
+        29.08
+      ],
+      "anchor_is": "floor point between the two feet of the A-frame",
+      "clips": [
+        {
+          "name": "set_down",
+          "row": 0,
+          "frames": 2,
+          "fps": 6,
+          "loop": false,
+          "note": "0: folded, tipped and 7 cm up (held by the janny); 1: half open, touching down"
+        },
+        {
+          "name": "standing",
+          "row": 1,
+          "frames": 1,
+          "fps": 0,
+          "loop": false
+        }
+      ],
+      "look": "L4b: safety-yellow A-frame (#ffd21a front, #e0a800 side, #fff27a highlight), trapezoid with a narrow top, the gap between the feet and a 1 px handle notch, black #1a1020 CAUTION band near the top and a second WET FLOOR band (rows 9-10); short rims (pink top-left, cyan lower right); open gap between the feet; turned 14 degrees (the same angle as NOTES-L4.md); plum ink of club-life-a.",
+      "depth": "sorts with walkers by its anchor y",
+      "spot_stage_px": [
+        930,
+        590
+      ],
+      "reflection": "Not baked: the cell is the approved 22x34. If the page mirrors props on the floor, a flipped, 35 percent copy under the feet matches the club look."
+    }
+  ]
+}

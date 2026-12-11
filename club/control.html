@@ -115,6 +115,9 @@
       <p class="help">A small show every 3-6 minutes and a dance party every 12-20 minutes. A show only starts by itself when its cast is there (a PEPE and a YEE wearer for the fight, for example).</p>
       <div class="row"><select id="evsel"></select><button id="evrun">Play it now</button></div>
       <p class="help" id="evhelp"></p>
+      <!-- (L5, 11 Dec 2026) the owner's four life picks: index.html (club) and beach.js (beach) -->
+      <div class="row"><span class="note">Life:</span><button data-ev="conga">Conga</button><button data-ev="spill">Spill</button><button data-ev="yacht">Yacht</button><button data-ev="cart">Coconut cart</button></div>
+      <p class="help">Conga and Spill play in the club, Yacht and Coconut cart at the beach. They also come by themselves: the conga on a dance combo or in the show rotation (at most every 8 minutes), the spill on a chat spike (at most every 6 minutes), the yacht every 6-10 minutes and the cart every 8-12 minutes at the beach.</p>
       <label><input type="checkbox" id="partyMusic"> Music for the beach dance party</label>
       <p class="help">The club page plays its own little instrumental during the beach party. Off by default: in OBS it would go into the stream over your own music.</p>
       <p class="help">Playing one by hand works with the switch above off too. Missing roles are filled by chatters in a costume. Any camera button stops a running show.</p>
@@ -402,7 +405,8 @@
   $('secs').onchange = () => { const v = $('secs').valueAsNumber; if (Number.isInteger(v) && v >= 5 && v <= 600) save({ filterSeconds: v }); else render(); };
   $('showers').onchange = () => save({ showers: $('showers').checked });
   $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
-  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep / lifeguard welcome', leader: 'Dear Leader arrives', limbo: 'Limbo' };
+  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep / lifeguard welcome', leader: 'Dear Leader arrives', limbo: 'Limbo',
+    conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart' };   // (L5: the last four)
   for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
   const EVHELP = {
     fight: 'A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner and the loser sees stars.',
@@ -412,6 +416,10 @@
     vice: 'The DJ sheep hypes at the decks under a spotlight and says "WELCOME TO THE CLUB!" (the line is under The big screen). At the beach the lifeguard calls "WELCOME TO THE BEACH!" from the tower. Plays by itself when MrMouton chats, at most once per 30 minutes.',
     leader: 'A spotlight at the door, the Dear Leader walks in as the golden WEOW, glowing yellow, and the crowd turns and salutes; at the beach the arrival comes down the park path. Plays by itself when Destiny chats.',
     limbo: 'A limbo bar on the dance floor (at the beach, posts and a bar on the sand): a chatter bends under it and is named champion.',
+    conga: 'Club only. A PepoTurtle leads a conga line of chatters twice round the medallion floor on the 1-2-3-kick, then across, and it breaks up with a big kick (about a minute). Chatters who post a dancing emote join the tail.',
+    spill: 'Club only. A chatter drops their drink on the walkway, the next one to walk by slips, and a janny brings the wet-floor sign and mops it up (about half a minute). Waits for a running show to end.',
+    yacht: 'Beach only. A party yacht sails past with three or four of the chatters on deck; the waders wave and bob in its wash. It takes its turn after the paddleboarder.',
+    cart: 'Beach only. FLIPMYBURGER pushes the coconut cart onto the sand, stops twice and calls COCO FRÍO!; chatters who chat then queue for a coconut (about three minutes).',
   };
   const evHelp = () => { $('evhelp').textContent = EVHELP[$('evsel').value] || ''; };
   $('evsel').onchange = evHelp; evHelp();
@@ -419,7 +427,10 @@
   $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
   $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 3) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
   $('tev').onchange = () => save({ timedEvents: $('tev').checked });
-  $('evrun').onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: $('evsel').value }); if (r) toast(`${EVENTS[$('evsel').value]} · ${told(r)}`); };
+  $('evrun').onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: $('evsel').value }); if (r) toast(`${EVENTS[$('evsel').value]} · ${told(r)}`); else lifeRefused($('evsel').value); };
+  // (L5) the life buttons send the same Run event; a club server without the four in its list refuses them
+  const lifeRefused = (ev) => { if (['conga', 'spill', 'yacht', 'cart'].includes(ev)) addLog(`${EVENTS[ev]}: this club server doesn't know the life events yet (server.mjs CTL_EVENTS needs conga, spill, yacht, cart; NOTES-L5.md)`, 'bad'); };
+  for (const b of document.querySelectorAll('[data-ev]')) b.onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: b.dataset.ev }); if (r) toast(`${EVENTS[b.dataset.ev]} · ${told(r)}`); else lifeRefused(b.dataset.ev); };
   // DinkDonk's general settings, live (7 Dec 2026)
   const intIn = (k, lo, hi) => { $(k).onchange = () => { const v = $(k).valueAsNumber; if (Number.isInteger(v) && v >= lo && v <= hi) save({ [k]: v }); else render(); }; };
   intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('janidle', 20, 3600);

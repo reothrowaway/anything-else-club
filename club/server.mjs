@@ -405,7 +405,7 @@ const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', '
   'restart']);   // "Restart the scene" (owner, 11 Dec 2026, M48b): back to the club at once, from a show, the beach or the ending
 // panel 'Test' card (owner, 7 Dec 2026: test what chat or the stream would trigger, without waiting for it)
 const CTL_TESTS = new Set(['sub', 'gift', 'massgift', 'donation', 'poll', 'pollend', 'combo', 'janny', 'vice', 'leader']);
-const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'leader', 'limbo']);
+const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'leader', 'limbo', 'conga', 'spill', 'yacht', 'cart']);   // (L5, 11 Dec 2026: the owner's four life picks)
 const CTL_PEEKS = new Set(['dance', 'dj', 'bar', 'jukebox', 'talk', 'screen']);
 const ctlScreens = new Map();
 let cmdSeq = 0;
@@ -501,7 +501,7 @@ function pruneScreens() {
   for (const [k, v] of ctlScreens) if (!screenFresh(v, now)) { ctlScreens.delete(k); clog(`${pageLabel(v)} closed or stopped answering`, 'page'); }
 }
 setInterval(pruneScreens, 5000).unref();
-const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo' };
+const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo', conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart' };
 const CMD_NAMES = { shower: 'Light rain', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow',
   peek: 'Camera: look at', runEvent: 'Run event', test: 'Test', say: 'Make someone talk', reset: 'Empty the club', settingsReset: 'Settings back to defaults', beach: 'Go to the beach', club: 'Back to the club', ending: 'Stream ending', restart: 'Restart the scene' };
 
