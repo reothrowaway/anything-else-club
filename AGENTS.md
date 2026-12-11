@@ -18,14 +18,15 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   local files, both hosted clubs and the repo (commit your own files only, push) in the same turn.
 - The owner's standing rules in `../standby/AGENTS.md` apply here too (art workflow, one question at a time, American
   English, dates like "5 Dec 2026", no computer use, no secrets in files, check Codex weekly usage and stop at 90%: owner, 10 Dec 2026).
-- **Every Codex job runs on GPT-6.2 Sol, high effort, and stops at 90% weekly usage** (owner, 10 Dec 2026: "we need to start
-  chilling with Astra because the usage is getting kind of high ... everything else is done on 6.2 sol, high, and ...
-  everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.2-sol -c
-  model_reasoning_effort=high`). Read Astra and Terra below as Sol. Claude Opus 5.5 orchestrates and reviews.
+- **Every Codex job runs on GPT-6.3 Astra, high effort, and stops at 90% weekly usage** (owner, 11 Dec 2026, the day
+  GPT-6.3 Astra came out: "Switch all to 6.3"; it replaces the 10 Dec GPT-6.2 Sol rule. The 90% stop is from 10 Dec:
+  "everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.3-astra -c
+  model_reasoning_effort=high`). Read GPT-6.2 Astra, Sol and Terra below as GPT-6.3 Astra. Claude Opus 5.5 orchestrates
+  and reviews.
 - **At 90% or more Codex weekly usage, Claude Opus 5.5 does the work instead** (owner, 10 Dec 2026: "when codex is at 90%
-  or more, opus 5.5 does it instead"): design, visual, Blender, code and QA work that would go to Sol is done by Claude
+  or more, opus 5.5 does it instead"): design, visual, Blender, code and QA work that would go to Codex is done by Claude
   Opus 5.5 (itself or an Opus 5.5 subagent) from the same brief and workflow; a separate read-only Opus 5.5 agent still
-  does the independent review. Back to Sol once the weekly usage resets below 90%. Details in `../standby/AGENTS.md`.
+  does the independent review. Back to GPT-6.3 Astra once the weekly usage resets below 90%. Details in `../standby/AGENTS.md`.
 - **QA passes: GPT-6.1 Terra at ultra effort** (owner, 8 Dec 2026: "terra as QA was actually ok, we'll keep using it
   in the future for QA"). Report only; Claude checks every finding against the code before fixing. Example brief:
   `briefs/TERRA-QA1-full-pass.md`; first report: `qa/terra-1/REPORT.md` (local).
