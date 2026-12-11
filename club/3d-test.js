@@ -26,10 +26,15 @@ let occl = null, occlNow = false;
 const W = 1920, H = 1080;
 // render resolution: one picture pixel = PX stage pixels (2 = 960x540, the club's art). Owner, 11 Dec 2026: "an option to
 // change the resolution": ?px= on the address wins, else the last choice made with Shift+P (kept in this browser)
-const PX_STEPS = [2, 1, 3, 4];
+// M48c (owner, 11 Dec 2026: "there's also options for 1440p and 4K"): px 0.75 = 2560x1440 and 0.5 = 3840x2160, drawn above
+// the 1920x1080 stage (sharp when the window or OBS source is that big, supersampled when it isn't)
+const PX_STEPS = [2, 1, 0.75, 0.5, 3, 4];
+const PX_OK = (v) => { v = Number(v); if (!(v > 0)) return 0; return PX_STEPS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)); };
+const PX_NAME = { 2: '960x540', 1: '1080p', 0.75: '1440p', 0.5: '4K', 3: '640x360', 4: '480x270' };
+const resText = () => `${PX_NAME[PX] && PX_NAME[PX].includes('x') ? '' : PX_NAME[PX] + ' '}${Math.round(W / PX)}x${Math.round(H / PX)}`;
 const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.px')) || 0; } catch { return 0; } })();
 // M48a: Shift+P changes it live (setPx): the renderer stays, its size and the picture's targets follow, the room runs on
-let PX = Math.max(1, Math.min(4, Number(q.get('px')) || PX_SAVED || 2));
+let PX = PX_OK(q.get('px')) || PX_OK(PX_SAVED) || 2;
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
 const MODEL = q.get('model') || '/club/art/club3d-b/club.glb';
 const DIR = MODEL.slice(0, MODEL.lastIndexOf('/') + 1);
@@ -49,7 +54,7 @@ const fit = () => { const k = Math.min(innerWidth / W, innerHeight / H); stage.s
 addEventListener('resize', fit); fit();
 
 // ---------- renderer: drawn at 960x540 (px=2) and scaled up with hard pixels, like the club's art ----------
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: PX === 1, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: PX <= 1, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.setSize(W / PX, H / PX, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -900,12 +905,12 @@ const OUTLINE = q.get('outline') !== '0';
 // M48a: the room's picture at the size now (px=1: 4x MSAA, as the canvas's antialias did before); setPx makes a new one
 function makeHaloTarget() {
   const size = nativeSize = new THREE.Vector2(Math.round(W / PX), Math.round(H / PX));
-  haloTarget = new THREE.WebGLRenderTarget(size.x, size.y, { samples: PX === 1 ? 4 : 0 });
+  haloTarget = new THREE.WebGLRenderTarget(size.x, size.y, { samples: PX <= 1 ? 4 : 0 });
   haloTarget.texture.colorSpace = THREE.SRGBColorSpace;
   // (M48a: with HD_OK, not HD: the screen and the rings read the depth at whatever size comes next)
   if (OUTLINE || HD_OK) { haloTarget.depthTexture = new THREE.DepthTexture(size.x, size.y); haloTarget.depthTexture.type = THREE.UnsignedIntType; }
   renderer.setSize(HD ? W : size.x, HD ? H : size.y, false);
-  if (hdScene) { HDU.hdDepth.value = haloTarget.depthTexture; HDU.hdPic.value = haloTarget.texture; HDU.hdNative.value.copy(size); HDU.hdScale.value = PX; }   // M47
+  if (hdScene) { HDU.hdDepth.value = haloTarget.depthTexture; HDU.hdPic.value = haloTarget.texture; HDU.hdNative.value.copy(size); HDU.hdScale.value = Math.max(1, PX); }   // M47 (M48c: one canvas pixel a native pixel below px 1)
   return size;
 }
 function setupHalo() {
@@ -1052,7 +1057,7 @@ function setupHalo() {
 // the room or over the finished picture) follow. Bloom (240x135), mirrors, the cover and height maps don't depend on it.
 // Chatters, camera, director, scene, events and the ending keep running.
 function setPx(next) {
-  next = Math.max(1, Math.min(4, Math.round(Number(next)) || 2));
+  next = PX_OK(next) || 2;
   if (next === PX) return PX;
   PX = next; HD = PX > 1 && HD_OK;
   if (haloTarget) {
@@ -1066,6 +1071,7 @@ function setPx(next) {
   } else renderer.setSize(W / PX, H / PX, false);
   screen?.setMode?.({ px: PX, hd: HD && !!haloTarget });
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
+  setLabel();
   return PX;
 }
 function renderBloom() {
@@ -1660,7 +1666,7 @@ addEventListener('keydown', (ev) => {
   else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else if (flyOK()) { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
   else if (k === 'h') help.classList.toggle('off');
   else if (k === 'p' && ev.shiftKey && !ev.repeat) {
-    // Shift+P: the next resolution (960x540 -> 1920x1080 -> 640x360 -> 480x270), live (M48a: setPx, no reload)
+    // Shift+P: the next resolution (960x540 -> 1080p -> 1440p -> 4K -> 640x360 -> 480x270), live (M48a: setPx, no reload)
     const next = PX_STEPS[(PX_STEPS.indexOf(PX) + 1) % PX_STEPS.length];
     try { localStorage.setItem('club3d.px', String(next)); } catch { /* private mode: the address still carries it */ }
     setPx(next);
@@ -1948,7 +1954,7 @@ function frame() {
   // names, bubbles, floats and the events' layer over the picture
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
   if (!help.classList.contains('off')) help.textContent =
-    `3D test · ${mode === 'page' ? 'page camera' : mode} · ${crowd?.walkers.size ?? 0} chatters (${crowd?.activeJannies().length ?? 0} jannies) · ${fps} fps · ${W / PX}x${H / PX}\n` +
+    `3D test · ${mode === 'page' ? 'page camera' : mode} · ${crowd?.walkers.size ?? 0} chatters (${crowd?.activeJannies().length ?? 0} jannies) · ${fps} fps · ${resText()}\n` +
     `Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit${flyOK() ? '' : ' (director off first: D)'} · H hide · Shift+P resolution\n` +
     'Director: F next arrival · R someone · W/Esc wide · D on/off · T stop the show · Alt+C panel · Shift+F filters';
 }
@@ -2127,6 +2133,7 @@ function frame() {
 function setLabel() {
   if (!label.isConnected) return;
   label.textContent = `Anything Else? club · ${crowd?.clubName || 'prototype'}  `;
-  const sm = document.createElement('small'); sm.textContent = `live DGG + Kick chat · 3D ${MODEL.split('/').filter(Boolean).slice(-2, -1)[0] || 'model'}`;
+  // M48c (owner, 11 Dec 2026: "the resolution always shows up on the bottom left"): the render size, kept current by setPx
+  const sm = document.createElement('small'); sm.textContent = `live DGG + Kick chat · 3D ${MODEL.split('/').filter(Boolean).slice(-2, -1)[0] || 'model'} · ${resText()}`;
   label.append(sm);
 }

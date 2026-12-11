@@ -181,7 +181,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     // (M41: the 3D room renders at 960x540 by default: a dot must be a whole native pixel there, so the pitch is 4 stage
     // px, a native dot and a native gap, or 2 px, solid native pixels, where the club page uses 3 and 2 at full size;
     // M42 hd: drawn at full resolution, so the club page's own 3 and 2 px pitch and margins)
-    const full = hd || px === 1;
+    const full = hd || px <= 1;
     for (P of full ? [3, 2] : [4, 2]) {
       cols = Math.floor((SW - (full ? 8 : 30)) / P); rows = Math.floor((SH - (full ? 6 : 10)) / P);
       out = L.flatMap((l) => ledWrap(l.txt, cols).map((s) => ({ ...l, s })));
@@ -267,7 +267,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   // M48a: the 3D page's render size changed live: the quad goes to the room picture (px=1, `screenhd=0`) or over the
   // finished picture (hd), and the LED pitch follows (full size 3/2 px, else 4/2): the same lines are painted again
   function setMode(m) {
-    const full0 = hd || px === 1;
+    const full0 = hd || px <= 1;
     if (m.px != null) px = m.px;
     if (m.hd != null && !!m.hd !== hd) {
       hd = !!m.hd;
@@ -275,7 +275,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
       quad.material = hd ? hdMat : roomMat;
       (hd ? overlayScene : scene).add(quad);
     }
-    if ((hd || px === 1) !== full0 && shownLines && ledOn()) { paintLed(shownLines); tex.needsUpdate = true; }
+    if ((hd || px <= 1) !== full0 && shownLines && ledOn()) { paintLed(shownLines); tex.needsUpdate = true; }
   }
   function screenNote(n) { note = { ...n, until: Date.now() + (n.ms || 10_000) }; draw(true); }
 
