@@ -35,8 +35,44 @@
     rain=1                              M42: keep a rain shower going (showers come every 8-20 min; panel `showers` off = none)
     t_wm, t_wp, t_wk, ...               M42: tuning numbers for the bay's reflection (see TUNE in 3d-test.js)
     dgg=0 / kick=0                      leave one chat out
+  M43 (parity with the club page, club/3d-crowd.js; every panel setting applies as on the page, a value here wins):
+    director=0 / zoom= / widezoom=      the director camera off / its zoom / the wide shot's rest zoom (1.25)
+    dancezoom=0 / followmax=            no dance-floor zoom / how long a follow lasts (s)
+    names=always|auto|never             chatters' names (the panel's setting; auto = while new, followed or a janny)
+    bubstyle=0..5 / bubmode=static|stack|leash / bubbles=8    the page's bubble look, placement and most bubbles
+    size=125 / k=0.6                    emote size in % / walker height per painted person (the page's)
+    seats=0.3                           share of goals that are a free seat (bar stools, booths, the rail)
+    fps=30|60|0                         the page's frame rate cap (the panel's; 0 = uncapped)
+    chrefl=0                            no chatter reflections on the wet floor (also the panel's reflections switch)
+    shadow=0 / band=0|1                 no contact shadows / the admission rings off or on (the panel's armbands)
+    steam=0 / haze=0                    no drain steam / no truss floor haze
+    look=off|0..12 / label=0 / hint=0 / state=0 / everyone=1      as on the club page
+  M44 (the beach below the club, club/3d-beach.js = club/beach.js; the panel's beach, club and ending commands):
+    beach=0                             no beach (the commands answer that it isn't loaded)
+    beachmodel=/club/art/beach3d-a/beach.glb   the park and beach model (in the club model's world)
+    beachpack= / beachsecs= / beachpace= / ending= / followmax=   as on the club page (beach.js)
+    life=0 / lifesprites=0              as on the club page (beach-life.js: gulls, flock, flag, embers, paddler, splash,
+                                        the ending's banner shot; the park lamps' and string bulbs' flicker)
+  M45 (parity fixes, NOTES-M45.md):
+    help=1                              show the 3D help box from the start (hidden by default: it would be on stream; H toggles it)
+    fly=1                               the 3D-only keys (Tab, C, O, wheel, right-drag) also work while the director owns the
+                                        camera (otherwise only with the director off, D, or once in free fly)
+    wear=glow|ring|hat                  as on the club page (a glow, a glowing ring at the feet, a party hat)
+    seam=0                              the club and the park models both whole at stage y 1080 (default: clipped there, as
+                                        the page's club picture and park plate meet)
+    mirror=0                            the beach's page pieces (lifeguard, ball, frisbee, gulls, flag, embers, paddler,
+                                        limbo set) over the 3D picture again instead of in the room's depth (club/3d-mirror.js)
+    warmms=500                          as on the club page: the club's room life steps every 0.5 s while only the beach is seen
+  M46 (last parity gaps, NOTES-M46.md):
+    namehide=0                          names over everything again (default: hidden behind the room's walk-behind pieces, by
+                                        the room's depth, as the page's names are hidden behind its walk-behind copies)
+    namerise=0.2                        how far above a chatter's floor (m) a surface in front of them counts as a piece
+    holdmask=0                          the drain steam and the truss haze over every piece (default: under the pieces the page
+                                        draws over them right now, i.e. with someone standing behind them)
+  Keys (page camera): F follow the next arrival, R someone now, W / Esc wide, D director on/off, T stop the show;
+        Alt+C the control panel, Shift+F the filter menu.
   Keys: Tab free fly (hold right mouse to look, WASD, Q/E down/up, Shift faster), C back to the page camera,
-        mouse wheel zoom, O slow orbit, H hide the help.
+        mouse wheel zoom, O slow orbit (these with the director off, D, or ?fly=1), H the help.
 -->
 <link rel="stylesheet" href="/shared/base.css">
 <style>
@@ -44,13 +80,114 @@
   #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; }
   #gl { position: absolute; inset: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
   #labels { position: absolute; inset: 0; pointer-events: none; }
-  .tag { position: absolute; transform: translate(-50%, 0); font: 600 15px/1 system-ui, sans-serif; color: #fff;
-    padding: 3px 7px 4px; border-radius: 9px; background: rgba(10, 6, 20, 0.62); border: 2px solid #3d8bff; white-space: nowrap; }
-  .tag.k { border-color: #53fc18; }
-  .bub { position: absolute; transform: translate(-50%, -100%); max-width: 300px; font: 500 17px/1.25 system-ui, sans-serif;
-    color: #111; background: #fff; border-radius: 12px; padding: 6px 10px; box-shadow: 0 2px 0 rgba(0,0,0,.35); }
-  .bub .ie { height: 24px; vertical-align: middle; }
-  #help { position: absolute; left: 16px; bottom: 14px; font: 500 15px/1.4 system-ui, sans-serif; color: #e8e2ff;
+  /* M46: the club page's name box (index.html .w .nm): the name in the chatter's chat/flair colour (set by 3d-crowd.js), its
+     font, black glow and the rounded box with the blue (DGG) / green (Kick) outline and its glow; the Dear Leader's gold
+     name. The outer .tag is an 8 px see-through margin round the box, so the clip-path that hides the name behind a walk-behind
+     piece (3d-test.js nameMask) keeps the box's glow; the names zoom with the room about the box's top (M45) */
+  .tag { position: absolute; transform: translate(-50%, 0); transform-origin: 50% 8px; padding: 8px; pointer-events: none; --wc: #3d8bff; }
+  .tag.k { --wc: #3dff5a; }
+  .tag > span { display: block; white-space: nowrap; font: 500 14px/1 Roboto, Helvetica, 'Trebuchet MS', Verdana, sans-serif;
+    border: 2px solid var(--wc); border-radius: 999px; padding: 1px 7px 2px; background: rgba(8, 6, 18, .72);
+    text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 2px #000; box-shadow: 0 0 5px color-mix(in srgb, var(--wc) 55%, transparent); }
+  .tag.gold > span { color: #ffd75a !important; text-shadow: 0 0 6px rgba(255, 200, 60, .9); }
+  .m3d { visibility: hidden !important; }   /* M45: drawn in the 3D picture instead (club/3d-mirror.js) */
+  /* M45: a beach duel's role under the name (the page's .w[data-duel]::after); M46: its ring (::before) is in the 3D picture, 3d-crowd.js */
+  .duel { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; --duel: #ffd58a; }
+  .duel.pd { --duel: #8df5db; }
+  .duel b { position: absolute; left: 0; top: 31px; transform: translateX(-50%); white-space: nowrap; color: var(--duel); background: #302036;
+    padding: 2px 4px; font: bold 12px/1 'Courier New', monospace; }
+  .duel.noname b { top: 6px; }
+  /* M43: the club page's own speech bubbles (its dialog box, the five looks of the panel's "Bubble look", the name line),
+     copied from club/index.html; placed by 3d-crowd.js as the page places them (static, stack, leash) */
+  #bubbles { position: absolute; inset: 0; pointer-events: none; }
+  .bub { position: absolute; left: 0; top: 0; max-width: 330px; padding: 5px 10px 6px; border-radius: 3px;
+    background: rgba(10, 9, 22, .9); border: 1px solid rgba(200, 220, 255, .6); color: #f4f4ff;
+    font: 700 18px/1.28 Verdana, Tahoma, 'Segoe UI', sans-serif; white-space: normal; overflow-wrap: anywhere;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, .55); }
+  .bub .bn { font: 700 13px/1.2 Verdana, Tahoma, sans-serif; margin-bottom: 1px; letter-spacing: .02em; }
+  .bub .bt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .bub::after { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -8px; margin-left: -7px; border: 7px solid transparent;
+    border-top-color: rgba(200, 220, 255, .6); border-bottom: 0; }
+  .bub .sb-emote { vertical-align: middle; margin: 0 2px; }
+  .teth { position: absolute; left: 0; top: 0; height: 2px; transform-origin: 0 50%; background: rgba(200, 220, 255, .55); pointer-events: none; }
+  .bub .ie { vertical-align: middle; margin: 0 2px; height: 24px; width: auto; }
+  /* ---- bubble look drafts (07 Nov 2026), ?bubstyle=1..5; none = the current dialog box ----
+     every look keeps the same box model (padding, max-width, 3-line clamp), so placement and stacking are unchanged */
+  :is(.bs1, .bs2, .bs3, .bs4, .bs5) .bub::after { border-top-color: var(--tc); }
+  :is(.bs1, .bs2, .bs3, .bs4, .bs5) .bub.below::after { border-top-color: transparent; border-bottom-color: var(--tc); }
+  /* light looks: the name sits on a dark chip so pale flair colors stay readable */
+  .bs1 .bub .bn, .bs2 .bub .bn, .bs4 .bub .bn { display: inline-block; padding: 1px 6px; margin-bottom: 3px; border-radius: 3px; background: #1c1524; }
+
+  /* 1 MARQUEE: warm cream marquee panel with a row of bulbs along the top */
+  .bs1 .bub { --tc: #3a2410; background: linear-gradient(#fff4d2, #f0d99c); color: #1f1408; border: 2px solid #3a2410;
+    border-radius: 4px; padding-top: 11px; box-shadow: 0 0 10px rgba(255, 196, 90, .45), 2px 3px 0 rgba(0, 0, 0, .6);
+    font: 800 18px/1.25 'Trebuchet MS', Verdana, sans-serif; }
+  .bs1 .bub::before { content: ''; position: absolute; left: 6px; right: 6px; top: 3px; height: 5px;
+    background: radial-gradient(circle, #fff7c0 0 1.6px, #ffb43a 2.2px, transparent 2.8px) 0 0 / 10px 5px repeat-x; }
+
+  /* 2 TICKET STUB: off-white admit-one stub, notched sides, typewriter text, red stamped name */
+  .bs2 .bub { --tc: #efe4cc; color: #2a2017; border: 0; border-radius: 2px; padding: 6px 16px 7px;
+    background: radial-gradient(circle at 0 50%, transparent 7px, #efe4cc 7.5px) left / 51% 100% no-repeat,
+                radial-gradient(circle at 100% 50%, transparent 7px, #efe4cc 7.5px) right / 51% 100% no-repeat;
+    box-shadow: none; filter: drop-shadow(2px 3px 0 rgba(0, 0, 0, .55)); font: 700 17px/1.28 'Courier New', Courier, monospace; }
+  .bs2 .bub::before { content: ''; position: absolute; left: 9px; top: 4px; bottom: 4px; border-left: 2px dashed rgba(120, 30, 30, .35); }
+  .bs2 .bub .bn { background: #8e1d1d; color: #fff3e0 !important; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+  .bs2 .bub .bn .rbt { -webkit-text-fill-color: #fff3e0; }
+
+  /* 3 NEON: dark glass with a rounded outline and a soft glow in the speaker's own name color */
+  .bs3 .bub { --tc: var(--nc, #9fd0ff); background: rgba(8, 6, 20, .86); border: 2px solid var(--nc, #9fd0ff); border-radius: 12px;
+    color: #fbf8ff; box-shadow: 0 0 8px color-mix(in srgb, var(--nc, #9fd0ff) 70%, transparent), inset 0 0 6px color-mix(in srgb, var(--nc, #9fd0ff) 35%, transparent);
+    font: 700 18px/1.28 Verdana, Tahoma, sans-serif; padding: 5px 12px 7px; }
+  .bs3 .bub .bn { text-shadow: 0 0 6px currentColor; }
+
+  /* 4 COMIC: white rounded speech balloon with a thick black outline */
+  .bs4 .bub { --tc: #111; background: #fff; color: #111; border: 3px solid #111; border-radius: 16px; padding: 5px 12px 7px;
+    box-shadow: 3px 3px 0 rgba(0, 0, 0, .55); font: 700 18px/1.25 'Comic Sans MS', 'Trebuchet MS', sans-serif; }
+  .bs4 .bub::after { border-width: 9px; margin-left: -9px; bottom: -11px; }
+  .bs4 .bub.below::after { top: -11px; bottom: auto; }
+
+  /* 5 RPG WINDOW: blue gradient game window, white double frame, drop-shadowed text, name over a rule */
+  .bs5 .bub { --tc: #e8ecff; background: linear-gradient(#3248b0, #121c5c 70%, #0b1240); color: #fff; border: 2px solid #e8ecff;
+    border-radius: 6px; outline: 2px solid #0a0d22; box-shadow: inset 0 0 0 2px #0a0d22, inset 0 0 0 3px rgba(232, 236, 255, .35), 3px 4px 0 rgba(0, 0, 0, .5);
+    text-shadow: 2px 2px 0 #000; padding: 6px 12px 8px; font: 700 18px/1.28 Verdana, Tahoma, sans-serif; }
+  .bs5 .bub .bn { padding-bottom: 2px; margin-bottom: 3px; border-bottom: 1px solid rgba(232, 236, 255, .35); }
+  /* (15 Nov: the see-through rainbow letters took the bubble's hard text-shadow over them; drawn behind instead) */
+  .bs5 .bub .bn .rbt { filter: drop-shadow(2px 2px 0 #000); }
+  /* the timed events' pictures (club/index.html), in a layer that moves and zooms with the page camera */
+  #ev { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+  /* timed events (ported from the DinkDonk lobby's PEPE vs YEE, Quickdraw, Reeducate): drawn in the room, so they zoom */
+  .ev { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
+  .ev.scuffle { width: 96px; height: 64px; }
+  .ev.scuffle i { position: absolute; width: 36px; height: 36px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff 0, #e2dcf2 45%, rgba(200, 190, 230, 0) 72%); animation: puff .45s ease-in-out infinite alternate; }
+  .ev.scuffle i:nth-child(1) { left: 0; top: 18px; } .ev.scuffle i:nth-child(2) { left: 22px; top: 4px; animation-delay: -.1s; }
+  .ev.scuffle i:nth-child(3) { left: 46px; top: 10px; animation-delay: -.2s; } .ev.scuffle i:nth-child(4) { left: 60px; top: 26px; animation-delay: -.3s; }
+  .ev.scuffle i:nth-child(5) { left: 30px; top: 28px; animation-delay: -.15s; } .ev.scuffle i:nth-child(6) { left: 10px; top: 34px; animation-delay: -.25s; }
+  .ev.scuffle i:nth-child(7) { left: 44px; top: 36px; animation-delay: -.05s; } .ev.scuffle i:nth-child(8) { left: 20px; top: 16px; animation-delay: -.35s; }
+  @keyframes puff { from { transform: scale(.82); } to { transform: scale(1.12); } }
+  .ev.fightbit { font: 700 22px/1 Verdana, sans-serif; color: #ffe36b; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .ev.fightwin, .ev.banner { font: 900 44px/1 'Courier New', monospace; letter-spacing: 2px; color: #ffe36b;
+    -webkit-text-stroke: 2px #1a0b2a; text-shadow: 0 0 10px #ff3fc8, 0 0 22px #b02dff; }
+  .ev.fightwin.yee { color: #a8ff6a; } .ev.fightwin.pepe { color: #5ce87a; }
+  .ev.banner.noon { color: #ffcf6b; } .ev.banner.draw { color: #fff; font-size: 56px; } .ev.banner.bang { color: #ff5d6c; font-size: 38px; }
+  .ev.weed { font: 30px/1 sans-serif; }
+  /* the DJ sheep's welcome (owner, 10 Dec 2026): a speech bubble over the decks */
+  .ev.sheepsay { padding: 7px 14px 8px; background: #fff; color: #1a1030; border: 3px solid #1a1030; border-radius: 12px;
+    font: 700 24px/1.1 'Courier New', monospace; letter-spacing: 1px; box-shadow: 0 0 14px #ff3fc8, 0 0 4px #33e1ff; }
+  .ev.sheepsay::after { content: ''; position: absolute; left: 50%; bottom: -14px; margin-left: -9px; border: 9px solid transparent;
+    border-top: 12px solid #1a1030; border-bottom: 0; }
+  .ev.thanks { font: 900 40px/1.15 'Courier New', monospace; letter-spacing: 2px; color: #ffe36b; text-align: center;
+    -webkit-text-stroke: 2px #1a0b2a; text-shadow: 0 0 10px #ff3fc8, 0 0 22px #b02dff; }
+  .ev.thanks small { display: block; font-size: 26px; color: #fff; }
+  /* the arrival spotlight: a warm beam from above onto a bright pool round their feet */
+  .ev.vicelight { width: 150px; height: 330px; clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+    background: linear-gradient(rgba(255, 236, 170, 0), rgba(255, 228, 150, .30) 70%, rgba(255, 228, 150, .42)); }
+  .ev.vicelight b { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 244, 200, .85), rgba(255, 214, 120, .45) 55%, rgba(255, 200, 100, 0)); }
+  #label { position: absolute; left: 14px; bottom: 12px; z-index: 200000; font: 700 15px/1.25 Verdana, sans-serif;
+    color: #fff; background: rgba(12, 8, 28, .74); padding: 5px 11px 6px; border-radius: 4px; }
+  #label small { font-weight: 400; opacity: .8; }
+  #help { position: absolute; left: 16px; bottom: 50px; font: 500 15px/1.4 system-ui, sans-serif; color: #e8e2ff;
     background: rgba(10, 6, 20, 0.7); padding: 8px 12px; border-radius: 8px; white-space: pre; }
   #help.off { display: none; }
   .float { position: absolute; transform: translate(-50%, -100%); font: 700 15px/1 Verdana, sans-serif; white-space: nowrap;
@@ -66,10 +203,25 @@
 <div id="stage">
   <canvas id="gl"></canvas>
   <div id="labels"></div>
+  <!-- event art and confetti over the names, as on the club page (event layer z 95000, confetti z 90000) -->
+  <div id="ev"></div>
+  <div id="bubbles"></div>
+  <div id="label">loading the club… 0%</div>
   <div id="msg">Loading the club model…</div>
   <div id="help"></div>
 </div>
 <script src="/shared/core.js"></script>
+<!-- M43: the club page's cinema looks (look-director.js, look.js: one SVG filter over the whole stage, as on the page),
+     the Shift+F filter menu, Alt+C and the 10 s panel hint, the loading screen -->
+<script src="/club/look-director.js"></script>
+<script src="/club/look.js"></script>
+<script src="/club/panel-key.js"></script>
+<script src="/club/filter-menu.js"></script>
+<script src="/club/loading.js"></script>
+<!-- M44: the beach's show props and party music (the page's own), the beach's life (club/beach-life.js without the club
+     room's pieces, which 3d-life.js draws in 3D) -->
+<script src="/club/beach-shows.js"></script>
+<script src="/club/3d-beach-life.js"></script>
 <script type="module" src="/club/3d-test.js"></script>
 </body>
 </html>

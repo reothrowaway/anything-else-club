@@ -1,0 +1,2304 @@
+// M43 (11 Dec 2026, owner: "reach full parity"): the club page's crowd, ported to the 3D page. Port, don't invent: the
+// code below is club/index.html's own (routes and A*, seats, talk groups, dancers and their moves, who outranks whom,
+// jannies, the door queue, the director camera, the timed events, crowd moments, bubbles, the control panel), with the
+// same rules, timings and panel switches. Everyone lives in stage pixels (w.x, w.y) as on the page; only the drawing is
+// 3D: each chatter is an emote cutout standing on the 3D floor under their stage pixel (the floor's height from a height
+// map the 3D page renders once), and the director's shots are moves of the page camera (3d-test.js turns `cam` into
+// the orthographic camera's crop, the same framing as the page's CSS zoom).
+// 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
+import * as THREE from 'three';
+import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emotes.js';
+
+export function makeCrowd(E) {
+  const { q, SB } = E;
+  const scene = E.sceneJson;
+  const art = E.art;   // { queue (3D spacing), limbo, drinks, holdouts (west wall pieces), sheep (its stage rect) }
+  // errors in viewers' browsers go to the server log (as the page)
+  const report = (kind, msg) => { try { navigator.sendBeacon('/client-log', JSON.stringify({ kind, msg: String(msg?.stack || msg).slice(0, 900),
+    ua: navigator.userAgent, page: location.pathname + location.search, w: innerWidth, h: innerHeight, dpr: devicePixelRatio })); } catch { /* nothing */ } };
+  let reported = 0;
+  addEventListener('error', (e) => { if (reported++ < 6) report('error', `${e.message} @${e.filename}:${e.lineno}:${e.colno}`); });
+  addEventListener('unhandledrejection', (e) => { if (reported++ < 6) report('rejection', e.reason); });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const frac = (x) => x - Math.floor(x);
+  const K = Number(q.get('k') || 0.6);
+  let MAX = Number(q.get('max') || 40);
+  const NAME_MODES = ['always', 'auto', 'never'];
+  let NAMES = q.get('names') === '0' ? 'auto' : NAME_MODES.includes(q.get('names')) ? q.get('names') : 'auto';
+  const BPM = Number(q.get('bpm') || 118);
+  let BUB_STYLE = -1;
+  const walkers = new Map();
+  const bubbles = [];
+  function setBubStyle(v) {   // ?bubstyle= / panel "Bubble look" (as the DinkDonk lobby)
+    v = Math.min(5, Math.max(0, Math.round(Number(v)) || 0));
+    if (v === BUB_STYLE) return;
+    document.documentElement.classList.remove(`bs${BUB_STYLE}`);
+    BUB_STYLE = v;
+    if (v) document.documentElement.classList.add(`bs${v}`);
+    for (const e of bubbles) e.bw = undefined;
+  }
+  const BUBBLE_MS = 7000, H0 = 60, MAXW = 88, JAN_H = 64;
+  let MAX_BUBBLES = Math.min(14, Math.max(2, Math.round(Number(q.get('bubbles')) || 8)));
+  const BUB_MODES = ['static', 'leash', 'stack'];
+  let BUB_MODE = BUB_MODES.includes(q.get('bubmode')) ? q.get('bubmode') : 'static';
+  const LEASH = Math.min(400, Math.max(60, Number(q.get('leash')) || 170));
+  const POOL_WANT = ['PEPE', 'YEE', 'AYAYA', 'OMEGALUL', 'monkaS', 'Klappa', 'FeelsGoodMan', 'SoSad', 'Wowee',
+    'PepeLaugh', 'WEOW', 'AngelThump', 'NOBULLY', 'GIMI', 'LUL', 'DuckerZ', 'Aware', 'FerretLOL', 'PepoTired',
+    'SPY', 'NODDERS', 'Hhhehhehe', 'MiyanoHype', 'BasedGod', 'Slugge'];
+  setBubStyle(q.get('bubstyle') ?? 5);
+  let pool = [], counts = { d: 0, k: 0 }, seven = {};
+  let SIZE = clamp(Number(q.get('size')) || 125, 50, 200) / 100;
+  const ctl = { showers: true };
+  const life = () => E.life();
+  const screen = () => E.screen();
+  const tx = (k, d) => screen()?.tx?.(k, d) ?? d;
+  const screenNote = (n) => screen()?.screenNote(n);
+
+  // ---------- floor ----------
+  const xs = scene.walk.flat().map((p) => p[0]), ys = scene.walk.flat().map((p) => p[1]);
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  function inPoly(x, y, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const BOOTH_INSIDE = [[1718, 566, 1822, 614], [1426, 504, 1534, 554], [1362, 386, 1412, 424]];
+  const inBooth = (x, y) => BOOTH_INSIDE.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
+  const onFloor = (x, y) => scene.walk.some((p) => inPoly(x, y, p)) && !(scene.avoid || []).some((p) => inPoly(x, y, p)) && !inBooth(x, y);
+  const onDance = (x, y) => !!scene.dancefloor && inPoly(x, y, scene.dancefloor.corners);
+  function randPoint() {
+    for (let i = 0; i < 500; i++) {
+      const x = rnd(box[0], box[2]), y = rnd(box[1], box[3]);
+      if (onFloor(x, y)) return [x, y];
+    }
+    const s = scene.spots?.[0];
+    return s ? [s.x, s.y] : [960, 700];
+  }
+  function pointNear(s, spread = 1.6) {
+    const r = personH(s.y) * spread;
+    for (let i = 0; i < 40; i++) {
+      const x = s.x + rnd(-r, r), y = s.y + rnd(-r * 0.5, r * 0.5);
+      if (onFloor(x, y)) return [x, y];
+    }
+    return null;
+  }
+  function dancePoint() {
+    const c = scene.dancefloor?.corners;
+    if (!c) return null;
+    for (let i = 0; i < 60; i++) {
+      const u = rnd(0.08, 0.92), v = rnd(0.1, 0.92);
+      const x = (c[0][0] * (1 - u) + c[1][0] * u) * (1 - v) + (c[3][0] * (1 - u) + c[2][0] * u) * v;
+      const y = (c[0][1] * (1 - u) + c[1][1] * u) * (1 - v) + (c[3][1] * (1 - u) + c[2][1] * u) * v;
+      if (onFloor(x, y)) return [x, y];
+    }
+    return null;
+  }
+  function personH(y) {
+    if (y > 1080 && window.Beach?.ph) return window.Beach.ph;   // M44: below the club (the beach): the club front size
+    const p = scene.person;
+    const t = clamp((y - p.yTop) / ((p.yBottom - p.yTop) || 1), -0.3, 1.3);
+    return p.hTop + (p.hBottom - p.hTop) * t;
+  }
+  // 3D (M42b, owner's OK): the door. The 3D emotes are wider than the art's queue marks, so nobody but the queue stops or
+  // turns up at the rope, its marks and the bouncer; everyone else walks through it normally (queue off: no door zone)
+  function atDoor(x, y) {
+    const Q = art.queue;
+    if (ctl.doorQueue === false || q.get('queue') === '0' || !Q?.spots?.length) return false;
+    const qx = Q.spots.map((s) => s[0]), qy = Q.spots.map((s) => s[1]);
+    return x > Math.min(902, ...qx) - 40 && x < Math.max(990, ...qx) + 35 && y > 828 && y < Math.max(...qy) + 40;
+  }
+
+  // ---------- routes (the page's walk grid and A*) ----------
+  const CELL = 12;
+  let nav = null;
+  const EXTRA_AVOID = [[[1100, 510], [1138, 510], [1138, 544], [1100, 544]], [[1262, 510], [1300, 510], [1300, 546], [1262, 546]],
+    [[398, 986], [492, 986], [492, 1024], [398, 1024]]];
+  let mask = null;
+  function buildMask() {
+    const W = 1920, H = 1080, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const area = (p) => p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + x * y2 - x2 * y; }, 0);
+    const fill = (polys, style) => {
+      g.beginPath();
+      for (const p0 of polys) { const p = area(p0) < 0 ? [...p0].reverse() : p0; p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
+      g.fillStyle = style; g.fill('nonzero');
+    };
+    fill(scene.walk, '#fff');
+    fill([...(scene.avoid || []), ...EXTRA_AVOID, ...postsWide(), ...BOOTH_INSIDE.map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]])], '#000');
+    const d = g.getImageData(0, 0, W, H).data, a = new Uint8Array(W * H), m = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) a[i] = d[i * 4] >= 128 ? 1 : 0;
+    try { wallKeepOut(a, W, H); } catch (e) { console.warn('wall keep-out', e); }
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; m[i] = a[i] & a[i - 1] & a[i + 1] & a[i - W] & a[i + W]; }
+    mask = { W, H, m };
+  }
+  function postsWide() {
+    const out = [];
+    for (const p0 of scene.avoid || []) {
+      const p = p0.map((v) => (Array.isArray(v) ? v : [v.x, v.y]));
+      const px = p.map((v) => v[0]), py = p.map((v) => v[1]);
+      const x0 = Math.min(...px), x1 = Math.max(...px), y0 = Math.min(...py), y1 = Math.max(...py);
+      if (x1 - x0 <= 40 && y1 - y0 <= 30 && x1 - x0 >= 8) out.push([[x0 - 14, y0 - 6], [x1 + 14, y0 - 6], [x1 + 14, y1 + 6], [x0 - 14, y1 + 6]]);
+    }
+    return out;
+  }
+  let floorPolys = null;
+  function clubFloorPolys() {
+    if (floorPolys) return floorPolys;
+    const area = (p) => Math.abs(p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + x * y2 - x2 * y; }, 0) / 2);
+    floorPolys = (scene.walk || []).map((p) => p.map((v) => (Array.isArray(v) ? v : [v.x, v.y]))).filter((p) => !p.some((v) => v[1] >= 1040) && area(p) > 5000);
+    return floorPolys;
+  }
+  const inClubFloor = (x, y) => clubFloorPolys().some((p) => inPoly(x, y, p));
+  const WALL_NEVER_OVER = /west-return|West return/i;
+  function wallKeepOut(a, W, H) {
+    const pieces = (art.holdouts || []).filter((h) => WALL_NEVER_OVER.test(`${h.id} ${h.name || ''}`) && h.img);
+    if (!pieces.length) return;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    for (const h of pieces) g.drawImage(h.img, h.x, h.y, h.w, h.h);
+    const d = g.getImageData(0, 0, W, H).data;
+    const S = new Uint32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += d[(y * W + x) * 4 + 3] > 60 ? 1 : 0; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row; } }
+    const any = (x0, y0, x1, y1) => {
+      x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+      if (x1 <= x0 || y1 <= y0) return false;
+      return S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] > 0;
+    };
+    let bx0 = W, by0 = H, bx1 = 0, by1 = 0;
+    for (const h of pieces) { bx0 = Math.min(bx0, h.x); by0 = Math.min(by0, h.y); bx1 = Math.max(bx1, h.x + h.w); by1 = Math.max(by1, h.y + h.h); }
+    const behindWall = (x, y) => pieces.some((h) => x >= h.x && x < h.x + h.w + 30 && y >= h.y - 10 && y <= (h.base_y ?? h.y + h.h));
+    const STEP = 3;
+    for (let y = Math.max(0, by0); y < Math.min(H, by1 + 260); y += STEP) {
+      const eh = personH(y) * K * SIZE * 1.05, hw = eh * 0.55 + 4;
+      for (let x = Math.max(0, bx0 - 140); x < Math.min(W, bx1 + 160); x += STEP) {
+        if (!a[y * W + x] || !inClubFloor(x, y)) continue;
+        if (!any(x - hw, y - eh, x + hw, y + 2) && !behindWall(x, y)) continue;
+        for (let yy = y; yy < Math.min(H, y + STEP); yy++) for (let xx = x; xx < Math.min(W, x + STEP); xx++) a[yy * W + xx] = 0;
+      }
+    }
+  }
+  const clearPx = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < mask.W && y < mask.H && mask.m[y * mask.W + x] === 1; };
+  function segClear(a, b) {
+    const n = Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])));
+    if (!n) return true;
+    let k = 0;
+    while (k <= n && k <= 30 && !clearPx(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)) k++;
+    if (k > 30) return false;
+    let e = n;
+    while (e > k && n - e <= 3 && !clearPx(a[0] + ((b[0] - a[0]) * e) / n, a[1] + ((b[1] - a[1]) * e) / n)) e--;
+    for (let j = k; j <= e; j++) if (!clearPx(a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n)) return false;
+    return true;
+  }
+  const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  function buildNav() {
+    buildMask();
+    const [x0, y0, x1, y1] = box;
+    const cols = Math.ceil((x1 - x0) / CELL) + 1, rows = Math.ceil((y1 - y0) / CELL) + 1;
+    const walk = new Uint8Array(cols * rows), dance = new Uint8Array(cols * rows), edge = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const x = x0 + c * CELL, y = y0 + r * CELL;
+      walk[r * cols + c] = onFloor(x, y) && clearPx(x, y) ? 1 : 0;
+      dance[r * cols + c] = onDance(x, y) ? 1 : 0;
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (!walk[i]) continue;
+      for (let k = 0; k < 4; k++) {
+        const nc = c + DIRS[k][0], nr = r + DIRS[k][1];
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows || !walk[nr * cols + nc]) continue;
+        if (segClear([x0 + c * CELL, y0 + r * CELL], [x0 + nc * CELL, y0 + nr * CELL])) { edge[i] |= 1 << k; edge[nr * cols + nc] |= 1 << (k + 4); }
+      }
+    }
+    nav = { x0, y0, cols, rows, walk, dance, edge };
+  }
+  const cellAt = (x, y) => [clamp(Math.round((x - nav.x0) / CELL), 0, nav.cols - 1), clamp(Math.round((y - nav.y0) / CELL), 0, nav.rows - 1)];
+  const cellXY = (i) => [nav.x0 + (i % nav.cols) * CELL, nav.y0 + Math.floor(i / nav.cols) * CELL];
+  function navOk(i, dancer, offFloor) { return nav.walk[i] && (dancer || offFloor || !nav.dance[i]); }
+  function nearestCell(x, y, dancer, offFloor) {
+    const [c0, r0] = cellAt(x, y);
+    for (let rad = 0; rad <= 5; rad++) for (let dr = -rad; dr <= rad; dr++) for (let dc = -rad; dc <= rad; dc++) {
+      if (Math.max(Math.abs(dr), Math.abs(dc)) !== rad) continue;
+      const c = c0 + dc, r = r0 + dr;
+      if (c < 0 || r < 0 || c >= nav.cols || r >= nav.rows) continue;
+      const i = r * nav.cols + c;
+      if (navOk(i, dancer, offFloor) && segClear([x, y], cellXY(i))) return i;
+    }
+    return -1;
+  }
+  // the limbo pole: while the set is up nobody but the performer crosses it
+  const LIMBO_POLE = [[412, 701], [582, 679]];
+  let limboOn = false, limboWho = null, poleIgnored = false;
+  const side = (u, v, p) => Math.sign((v[0] - u[0]) * (p[1] - u[1]) - (v[1] - u[1]) * (p[0] - u[0]));
+  function crossesPole(a, b) {
+    if (!limboOn || poleIgnored) return false;
+    const [p, r] = LIMBO_POLE;
+    return side(p, r, a) !== side(p, r, b) && side(a, b, p) !== side(a, b, r);
+  }
+  function poleDist(p) {
+    const [[ax, ay], [bx, by]] = LIMBO_POLE, dx = bx - ax, dy = by - ay;
+    const u = clamp(((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+    return Math.hypot(p[0] - (ax + dx * u), p[1] - (ay + dy * u));
+  }
+  function offPole(p, from) {
+    if (!limboOn || poleDist(p) > 14) return p;
+    const [[ax, ay], [bx, by]] = LIMBO_POLE, L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L;
+    const sd = side(LIMBO_POLE[0], LIMBO_POLE[1], from) || 1, sn = side(LIMBO_POLE[0], LIMBO_POLE[1], [ax + nx, ay + ny]);
+    return [p[0] + nx * 18 * sd * sn, p[1] + ny * 18 * sd * sn];
+  }
+  function los(a, b, dancer, offFloor) {
+    if (!segClear(a, b)) return false;
+    if (crossesPole(a, b)) return false;
+    if (dancer || offFloor) return true;
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL / 2));
+    for (let k = 1; k < n; k++) {
+      const [c, r] = cellAt(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n);
+      if (nav.dance[r * nav.cols + c]) return false;
+    }
+    return true;
+  }
+  function findPath(from, to, dancer) {
+    if (!nav) return [];
+    const offFloor = !dancer && onDance(from[0], from[1]);
+    if (los(from, to, dancer, offFloor)) return [];
+    const s = nearestCell(from[0], from[1], dancer, offFloor), g = nearestCell(to[0], to[1], dancer, false);
+    if (s < 0 || g < 0) return null;
+    const N = nav.cols * nav.rows, cost = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+    const [gx, gy] = [g % nav.cols, Math.floor(g / nav.cols)];
+    const heap = [];
+    const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    cost[s] = 0; push(0, s);
+    let found = false, steps = 0;
+    while (heap.length && steps++ < 20000) {
+      const [, i] = pop();
+      if (done[i]) continue;
+      done[i] = 1;
+      if (i === g) { found = true; break; }
+      const c = i % nav.cols, r = Math.floor(i / nav.cols);
+      for (let k = 0; k < 8; k++) {
+        if (!(nav.edge[i] & (1 << k))) continue;
+        const [dc, dr] = DIRS[k], nc = c + dc, nr = r + dr;
+        const j = nr * nav.cols + nc;
+        if (done[j]) continue;
+        if (limboOn && crossesPole(cellXY(i), cellXY(j))) continue;
+        let step = dr && dc ? 1.414 : 1;
+        if (nav.dance[j] && !dancer) { if (!offFloor) continue; step *= 4; }
+        const nc2 = cost[i] + step;
+        if (nc2 < cost[j]) { cost[j] = nc2; prev[j] = i; push(nc2 + Math.hypot(nc - gx, nr - gy), j); }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let i = g; i >= 0 && i !== s; i = prev[i]) cells.push(cellXY(i));
+    cells.reverse();
+    const pts = [from, ...cells, to], out = [];
+    let a = 0;
+    while (a < pts.length - 1) {
+      let b = pts.length - 1;
+      while (b > a + 1 && !los(pts[a], pts[b], dancer, offFloor && a === 0)) b--;
+      if (b < pts.length - 1) out.push(pts[b]);
+      a = b;
+    }
+    return out;
+  }
+  const pathCache = new WeakMap();
+  function reachable(w, p) {
+    poleIgnored = w === limboWho;
+    const path = findPath([w.x, w.y], p, isDancer(w) || !!w.partyDance);
+    poleIgnored = false;
+    if (path) pathCache.set(w, { p, path });
+    return !!path;
+  }
+  function nearestClear(p) {
+    if (!mask || clearPx(p[0], p[1])) return p;
+    for (let r = 2; r <= 40; r += 2) for (let a = 0; a < 16; a++) {
+      const v = [p[0] + Math.cos((a / 16) * Math.PI * 2) * r, p[1] + Math.sin((a / 16) * Math.PI * 2) * r * 0.6];
+      if (clearPx(v[0], v[1]) && clearPx(v[0] + 2, v[1]) && clearPx(v[0] - 2, v[1])) return v;
+    }
+    return p;
+  }
+  function roomFrom(w, p) {
+    for (let k = 0; k < 8; k++) {
+      let near = false;
+      for (const o of walkers.values()) if (o !== w && Math.hypot(o.tx - p[0], (o.ty - p[1]) * 1.6) < 20) { near = true; break; }
+      if (!near) return p;
+      p = nearestClear([p[0] + rnd(-28, 28), p[1] + rnd(-12, 12)]);
+    }
+    return p;
+  }
+  function go(w, p) {
+    if (w.seat) { const s0 = w.seat; if (s0.taken === w) s0.taken = null; w.x = s0.x; w.y = s0.y; w.seat = null; w.zy = undefined; }
+    if (w.goSeat && !(w.goSeat.x === p[0] && w.goSeat.y === p[1])) { if (w.goSeat.taken === w) w.goSeat.taken = null; w.goSeat = null; }
+    if (!w.script && !w.leaving && !(w.goSeat && w.goSeat.x === p[0] && w.goSeat.y === p[1])) { p = nearestClear(p); if (!w.goSeat && !w.partyDance && !isDancer(w)) p = roomFrom(w, p); }
+    if (limboOn && w !== limboWho) p = offPole(p, [w.x, w.y]);
+    [w.tx, w.ty] = p;
+    w.mopping = false;
+    const c = pathCache.get(w);
+    poleIgnored = w === limboWho;
+    const path = c && c.p === p ? c.path.slice() : findPath([w.x, w.y], p, isDancer(w) || !!w.partyDance);
+    poleIgnored = false;
+    w.path = path || [];
+    if (!path && !w.script) { if (w.leaving) { w.tx = w.x; w.ty = w.y; } else { w.tx = w.x; w.ty = w.y; w.pause = Math.max(w.pause, 1); } }
+  }
+  const DANCE_RE = /danc(e|er|ing)|pls$|jam|rave(?!win)|vibe|party|boogie|groov|wiggle|twerk|shuffle|headbang|disco/i;
+  const isDancer = (w) => !!w.emote && DANCE_RE.test(w.emote.name || '');
+  const SEAT_P = clamp(Number(q.get('seats') ?? 0.3), 0, 1);
+  function freeSeat(w) {
+    for (const sp of [w.seat, w.goSeat]) if (sp && sp.taken === w) sp.taken = null;
+    if (w.seat) { w.x = w.seat.x; w.y = w.seat.y; }
+    w.seat = w.goSeat = null; w.zy = undefined;
+  }
+  function newTarget(w) {
+    if (isDancer(w)) {
+      for (let i = 0; i < 10; i++) { const p = dancePoint(); if (p && reachable(w, p)) return p; }
+      return dancePoint() || [w.x, w.y];
+    }
+    if (!w.jan && !w.script && Math.random() < SEAT_P) {
+      const stoolN = (x) => Number(/^Bar stool (\d+)$/.exec(x.name)?.[1] || 0);
+      const takenStools = new Set((scene.spots || []).filter((x) => x.taken && stoolN(x)).map(stoolN));
+      const open = (scene.spots || []).filter((s) => (s.kind === 'seat' || s.kind === 'lean') && s.anchor && !s.taken
+        && !(stoolN(s) && (takenStools.has(stoolN(s) - 1) || takenStools.has(stoolN(s) + 1))));
+      for (let i = 0; i < 4 && open.length; i++) {
+        const sp = open.splice(Math.floor(Math.random() * open.length), 1)[0];
+        const sp2 = [sp.x, sp.y];
+        if (reachable(w, sp2)) { sp.taken = w; w.goSeat = sp; return sp2; }
+      }
+    }
+    const spots = (scene.spots || []).filter((s) => s.kind !== 'dance' && s.kind !== 'seat' && s.kind !== 'lean' && !onDance(s.x, s.y));
+    for (let i = 0; i < 16; i++) {
+      let p = Math.random() < 0.65 && spots.length ? pointNear(spots[Math.floor(Math.random() * spots.length)]) : null;
+      p = p || randPoint();
+      if (onDance(p[0], p[1]) || atDoor(p[0], p[1])) continue;   // (3D: the door zone, M42b)
+      if (reachable(w, p)) return p;
+    }
+    return [w.x, w.y];
+  }
+
+  // ---------- emotes ----------
+  const boxy = new Set(['JARVIS']);
+  async function findBoxyEmotes() {
+    const canvas = document.createElement('canvas');
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const jobs = [...SB.emotes.imageUrls].filter(([, url]) => typeof url === 'string');
+    const check = ([name, url]) => new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        if (w < 4 || h < 4) { resolve(); return; }
+        canvas.width = w; canvas.height = h;
+        g.clearRect(0, 0, w, h); g.drawImage(img, 0, 0);
+        const a = g.getImageData(0, 0, w, h).data;
+        let solid = 0, n = 0;
+        const at = (x, y) => { n += 1; if (a[(y * w + x) * 4 + 3] > 200) solid += 1; };
+        for (let x = 0; x < w; x++) { at(x, 0); at(x, h - 1); }
+        for (let y = 1; y < h - 1; y++) { at(0, y); at(w - 1, y); }
+        if (solid / n > 0.8) boxy.add(name);
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = `/dgg/emote-img?u=${encodeURIComponent(url)}`;
+    });
+    for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map(check));
+    pool = pool.filter((n) => !boxy.has(n));
+    for (const w of walkers.values()) if (w.emote?.t === 'emote' && boxy.has(w.emote.name)) setEmote(w, poolEmote(w.nick));
+  }
+  const poolEmote = (nick) => ({ t: 'emote', name: pool[SB.hashHue(nick) % pool.length] || 'PEPE' });
+  const emoteKey = (e) => (e.t === 'emote' ? e.name : e.src);
+  const KICK_EMOTE = /\[emote:(\d{1,12}):([^\]\s]{1,40})\]/g;
+  function kickTokens(text) {
+    const out = [];
+    let last = 0;
+    const words = (s) => {
+      for (const tok of SB.tokenize(s)) {
+        const id = tok.t === 'text' && seven[tok.v.trim()];
+        if (id && !SB.emotes.names.has(tok.v.trim())) out.push({ t: 'img', src: `/7tv/img/${id}`, name: tok.v.trim() });
+        else out.push(tok);
+      }
+    };
+    for (const m of text.matchAll(KICK_EMOTE)) {
+      if (m.index > last) words(text.slice(last, m.index));
+      out.push({ t: 'img', src: `/kick/emote/${m[1]}`, name: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) words(text.slice(last));
+    return out;
+  }
+  function renderTokens(el, tokens, h = 24, maxChars = 120) {
+    let used = 0;
+    for (const tok of tokens) {
+      if (used >= maxChars) { el.append('…'); break; }
+      if (tok.t === 'emote') { el.append(SB.emoteEl(tok.name, h)); used += 4; }
+      else if (tok.t === 'img') { const i = new Image(); i.className = 'ie'; i.alt = tok.name; i.src = tok.src; el.append(i); used += 4; }
+      else { const v = tok.v.slice(0, maxChars - used); el.append(v); used += v.length; if (v.length < tok.v.length) { el.append('…'); break; } }
+    }
+  }
+  function emoteFor(w, tokens) {
+    const own = tokens.find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img');
+    return own || w.emote || lastEmote.get(w.key) || vipEmote(w.key) || poolEmote(w.nick);
+  }
+  const lastEmote = new Map();
+  function rememberEmote(key, tokens) {
+    const e = (tokens || []).find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img');
+    if (!e) return;
+    lastEmote.delete(key); lastEmote.set(key, e);
+    if (lastEmote.size > 800) lastEmote.delete(lastEmote.keys().next().value);
+  }
+  // 3D: the picture is a cutout texture (3d-emotes.js, animated as on the page); its box height is the page's emH
+  function picture(w, e) {
+    const was = w.tex;
+    w.tex = animatedEmote(e, w.key, () => {});
+    if (was && was !== w.tex) releaseEmote(was);
+    w.sprite.material.map = w.tex.tex; w.sprite.material.needsUpdate = true;
+    if (w.reflMesh) { w.reflMesh.material.map = w.tex.tex; w.reflMesh.material.needsUpdate = true; }
+    if (w.glow) { w.glow.material.map = w.tex.tex; w.glow.material.needsUpdate = true; }
+    w.pic = e;
+  }
+  function setEmote(w, e) {
+    if (w.emote && emoteKey(w.emote) === emoteKey(e)) return;
+    w.emote = e;
+    picture(w, e);
+    w.flip = false; w.faceT = undefined;
+    const d = isDancer(w);
+    if (w.dancer !== d && !w.group && !w.script) { w.dancer = d; freeSeat(w); go(w, newTarget(w)); w.pause = 0; }
+    w.dancer = d;
+  }
+  // the page's emH: a DGG emote's box at most H0 tall and MAXW wide; a Kick/7TV picture H0 unless wider than MAXW
+  const emHOf = (w) => { if (w.jan) return JAN_H; const a = w.tex?.aspect || 1; return a > MAXW / H0 ? MAXW / a : H0; };
+  // 3D: SB.faceEmote mirrors the element; here the cutout is mirrored (emote-facing.json, as the page)
+  function face(w, dirX) {
+    const name = w.emote?.name || w.pic?.name;
+    if (!name || !dirX) return;
+    const f = SB.emoteFacing(name);
+    if (f === 'front') return;
+    w.flip = (f === 'right') !== (dirX > 0);
+  }
+
+  // ---------- walkers ----------
+  function entryPoint() {
+    const e = scene.entries?.length ? scene.entries[Math.floor(Math.random() * scene.entries.length)] : null;
+    return (e && onFloor(e.x, e.y)) ? [e.x, e.y] : randPoint();
+  }
+  const spriteMat = () => {
+    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.5, depthWrite: true });
+    const gold = { value: 0 }, cut = { value: 0 };
+    mat.userData.gold = gold; mat.userData.cut = cut;
+    // chatters carry alpha 0.99 in the picture (M41: the outline pass leaves them as they are); the Dear Leader's face
+    // turns gold (the page's sepia/saturate/hue tint)
+    // M45: clubCut = the bottom part of the cutout left out (a wader over the ending's video: the page's clip-path at the
+    // waterline, beach.js setWade; in the room the sea's own depth hides it)
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.clubGold = gold; s.uniforms.clubCut = cut;
+      // (M45: three's sprites take the size of their scale, not its sign: a mirrored chatter (negative x scale: facing the
+      // way they walk, emote-facing.json; the spin move) is mirrored here, in its picture's coordinates)
+      s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        clubV = uv.y;
+        #ifdef USE_MAP
+        if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;
+        #endif`);
+      s.fragmentShader = 'uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
+        gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
+        gl_FragColor.a = .99;\n}`);
+    };
+    return mat;
+  };
+  function makeWalker(key, src, nick, color) {
+    const [x, y] = entryPoint();
+    const viaDoor = (scene.doors || []).some((d) => Math.hypot(d.cross[0] - x, d.cross[1] - y) < 4);
+    const sprite = new THREE.Sprite(spriteMat());
+    sprite.layers.set(2); sprite.center.set(0.5, 0); sprite.visible = false;
+    E.scene3.add(sprite);
+    // (M46: the page's name box: the name in the chatter's chat/flair colour, index.html:749)
+    const tag = document.createElement('div'); tag.className = `tag ${src}`; tag.style.display = 'none';
+    const tagIn = document.createElement('span'); tagIn.textContent = nick; tagIn.style.color = color; tag.append(tagIn);
+    E.labels.append(tag);
+    const w = { key, src, nick, color, sprite, tag, x, y, tx: x, ty: y, pause: 0, last: Date.now(), born: performance.now(), emote: null, emH: H0,
+      phase: rnd(0, 6.3), path: [], at: { x, y }, to: null };
+    if (viaDoor) w.hold = 0.45;
+    go(w, newTarget(w));
+    return w;
+  }
+  function removeWalker(w) {
+    if (w.beach || w.couple || w.upAt) { try { window.Beach?.forgetWalker?.(w); } catch { /* the beach's own bookkeeping */ } }   // M44
+    if (w.hat) { w.hat.removeFromParent(); w.hat.material.dispose(); }
+    if (w.duelRing) { w.duelRing.removeFromParent(); w.duelRing = null; }
+    for (const o of [w.sprite, w.drink, w.seatDrink, w.glow, w.reflMesh, w.aura]) if (o) { o.removeFromParent(); if (o !== w.drink && o !== w.seatDrink) o.material.dispose(); }
+    w.tag.remove(); w.duelEl?.remove(); w.duelEl = null;
+    for (const f of w.floats || []) f.el.remove();
+    if (w.tex) releaseEmote(w.tex);
+    if (walkers.get(w.key) === w) walkers.delete(w.key);
+    w.removed = true;
+  }
+  const depthY = (w) => w.zy ?? w.y;
+  let walkerSeq = 0;
+  const scaleAt = (w) => (personH(depthY(w)) * K * SIZE * (w.big || 1)) / H0;
+  function retire() {
+    if (walkers.size <= MAX) return;
+    const quiet = [...walkers.values()].filter((w) => !w.jan && !w.leaving && !w.script && !tierOf(w)).sort((a, b) => a.last - b.last);
+    let going = [...walkers.values()].filter((w) => w.leaving && !w.jan).length;
+    for (const oldest of quiet) {
+      if (walkers.size - going <= MAX) return;
+      freeSeat(oldest); if (oldest.group) leaveGroup(oldest);
+      if (walkers.size - MAX > 10) { removeWalker(oldest); continue; }
+      oldest.leaving = true; oldest.pause = 0; go(oldest, entryPoint()); going++;
+    }
+  }
+  setInterval(() => { for (const w of walkers.values()) applySup(w); if (!window.Beach?.active) retire(); }, 5000);
+
+  // ---------- who outranks whom ----------
+  let vipCache = { src: null, map: new Map() };
+  const VIP_DEFAULT = [{ name: 'dancantstream', chat: 'kick', emote: 'anythingelsedanw', emoteId: 5965850 }, { name: 'MrMouton', chat: 'dgg', emote: '' }, { name: 'Destiny', chat: 'dgg', emote: '' }];
+  function vips() {
+    const list = Array.isArray(ctl.vips) ? ctl.vips : VIP_DEFAULT;
+    if (vipCache.src === list) return vipCache.map;
+    const map = new Map();
+    for (const r of list) if (r && /^[\w-]{1,30}$/.test(r.name || '')) map.set(`${r.chat === 'kick' ? 'k' : 'd'}:${r.name.toLowerCase()}`, { emote: r.emote || '', id: r.emoteId || 0 });
+    vipCache = { src: list, map };
+    return map;
+  }
+  function vipEmote(key) {
+    const v = vips().get(key);
+    if (!v?.emote) return null;
+    if (v.id) return { t: 'img', src: `/kick/emote/${v.id}`, name: v.emote };
+    if (SB.emotes.names.has(v.emote)) return { t: 'emote', name: v.emote };
+    return seven[v.emote] ? { t: 'img', src: `/7tv/img/${seven[v.emote]}`, name: v.emote } : null;
+  }
+  function tierOf(w) {
+    if (vips().has(w.key) && Date.now() - w.last < (ctl.vipMinutes || 90) * 60_000) return 2;
+    return supOf(w.key) ? 1 : 0;
+  }
+  const SUP_STORE = 'club-supporters';
+  const sups = new Map();
+  try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(SUP_STORE) || '{}'))) if (v && v.until > Date.now()) sups.set(k, v); } catch { /* none */ }
+  const saveSups = () => { try { localStorage.setItem(SUP_STORE, JSON.stringify(Object.fromEntries([...sups].filter(([, v]) => v.until > Date.now())))); } catch { /* full or off */ } };
+  function supOf(key) { const v = sups.get(key); return v && v.until > Date.now() ? v : null; }
+  const TIER_UNITS = [0, 1, 2, 4, 8];
+  function supportUnits(d, src) {
+    const tier = TIER_UNITS[d.tier] || 1;
+    if (d.kind === 'DONATION') return (Number(d.cents) || 0) / 500;
+    if (d.kind === 'KICKS') return (Number(d.kicks) || 0) / 500;
+    if (d.kind === 'MASSGIFT' || d.kind === 'GIFTSUB') return (src === 'k' ? 1 : tier) * Math.max(1, Number(d.n) || 1);
+    return src === 'k' ? 1 : tier;
+  }
+  function applySup(w) {
+    const v = supOf(w.key), big = v && ctl.supporters !== false ? Math.min(2.5, 1 + 0.1 * v.units) : 1;
+    if ((w.bigTo || 1) !== big) w.bigTo = big;
+    w.sup = !!v && ctl.supporters !== false;   // 3D: glows in their chat's colour (a halo cutout behind the emote)
+  }
+  function addSupport(src, nick, units, color, test = false) {
+    if (ctl.supporters === false || !(units > 0) || !nick || /^someone$/i.test(nick)) return null;
+    const key = `${src}:${nick.toLowerCase()}`, now = Date.now(), old = supOf(key);
+    const per = (test ? 0.2 : (ctl.supMinutes || 10)) * 60_000;
+    const v = { units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + units * per) };
+    sups.set(key, v); saveSups();
+    let w = walkers.get(key);
+    if (w?.leaving && !w.jan) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
+    if (!w) {
+      w = makeWalker(key, src, nick, color || SB.nickColor(nick)); walkers.set(key, w);
+      setEmote(w, emoteFor(w, [])); directorArrival(w); retire();
+    }
+    if (w) { w.last = now; applySup(w); w.cheerUntil = performance.now() + 3500; }
+    return w;
+  }
+
+  // ---------- jannies ----------
+  let JAN_MIN = clamp(Math.round(Number(q.get('jan') ?? 2)), 0, 6);
+  const JAN_MAX = 6;
+  let JAN_IDLE = clamp(Number(q.get('janidle')) || 600, 20, 3600) * 1000;
+  const JAN_EMOTE = 'MOPPING', JAN_IMG = '/club/assets/cpMOP.webp';
+  const MOD_LIST = ['tdnPanda', 'Lemmiwinks', 'Mitch', 'Bing', 'Titan'];
+  const seenMods = new Map();
+  let serverMods = { dgg: [], kick: [] };
+  const isDggMod = (m) => Array.isArray(m.features) && m.features.includes('moderator') && !m.features.includes('admin') && !m.features.includes('bot');
+  const activeJannies = () => [...walkers.values()].filter((w) => w.jan && !w.leaving);
+  // 3D: a float rises over the chatter's head and follows them (the page's starts there and rises)
+  function floatAt(w, text, color) {
+    const f = document.createElement('div');
+    f.className = 'float'; f.textContent = text; f.style.color = color;
+    if (window.Beach?.mode === 'beach' && events.running) f.style.fontSize = '22px';   // M44 (as the page)
+    E.labels.append(f);
+    w.floats = (w.floats || []).concat({ el: f, at: performance.now() });
+    setTimeout(() => f.remove(), 2400);
+  }
+  function addJanny(src, nick, color, auto) {
+    const key = `${src}:${nick.toLowerCase()}`;
+    const old = walkers.get(key);
+    if (old) { freeSeat(old); if (old.group) leaveGroup(old); removeWalker(old); }
+    const w = makeWalker(key, src, nick, color);
+    w.tag.classList.add('jan');
+    w.jan = true; w.auto = auto; w.lastMsg = Date.now();
+    w.until = auto ? Date.now() + rnd(15, 25) * 60_000 : 0;
+    w.emote = { t: 'jan', name: 'cpMOP' };
+    picture(w, SB.emotes.css && SB.emotes.names.has(JAN_EMOTE) ? { t: 'emote', name: JAN_EMOTE } : { t: 'img', src: JAN_IMG, name: 'cpMOP' });
+    w.emH = JAN_H;
+    w.dancer = false;
+    walkers.set(key, w);
+    go(w, janTarget(w));
+    setTimeout(() => { if (walkers.get(key) === w) { floatAt(w, '🧹 janny on duty', '#7ff7f0'); salute(w); } }, 600);
+    return w;
+  }
+  function salute(j) {
+    let n = 0;
+    for (const w of walkers.values()) {
+      if (n >= 6 || w === j || w.jan) continue;
+      if (Math.hypot(w.x - j.x, w.y - j.y) > personH(j.y) * 5) continue;
+      n++;
+      setTimeout(() => walkers.has(w.key) && floatAt(w, 'o7', '#cfe8ff'), 300 + n * 140);
+    }
+  }
+  function janTarget(w) {
+    const others = activeJannies().filter((o) => o !== w);
+    for (let i = 0; i < 40; i++) {
+      const p = randPoint();
+      if (!inClubFloor(p[0], p[1])) continue;
+      if (onDance(p[0], p[1]) || Math.hypot(p[0] - w.x, p[1] - w.y) < 120) continue;
+      if (others.some((o) => Math.hypot(o.tx - p[0], o.ty - p[1]) < personH(p[1]) * 4)) continue;
+      if (reachable(w, p)) return p;
+    }
+    for (let i = 0; i < 200; i++) { const p = randPoint(); if (inClubFloor(p[0], p[1]) && !onDance(p[0], p[1])) return p; }
+    return newTarget(w);
+  }
+  function mopStrokes(w) {
+    const L = rnd(26, 46), n = 6 + Math.floor(Math.random() * 6), sd = Math.random() < 0.5 ? 1 : -1;
+    const ax = 1, ay = 0.48 * sd, bx = -0.42 * sd, by = 0.9;
+    const pts = [];
+    let prev = [w.x, w.y];
+    for (let i = 1; i <= n; i++) {
+      const f = (i - n / 2) * 7, s = i % 2 ? L : -L;
+      const p = [w.x + ax * s / 2 + bx * f, w.y + ay * s / 2 + by * f * 0.35];
+      if (!onFloor(p[0], p[1]) || onDance(p[0], p[1]) || !segClear(prev, p)) break;
+      pts.push(p); prev = p;
+    }
+    return pts;
+  }
+  function janLeave(w) { w.leaving = true; w.pause = 0; go(w, entryPoint()); }
+  function onModMessage(src, nick, color, text, tokens) {
+    if (!nick) return;
+    counts[src]++;
+    noteEmotes(`${src}:${nick.toLowerCase()}`, tokens);
+    seenMods.set(`${src}:${nick.toLowerCase()}`, { src, nick, color });
+    if (/^mrmouton$/i.test(nick)) vipArrival(null, nick);
+    let w = walkers.get(`${src}:${nick.toLowerCase()}`);
+    if (!w || !w.jan || w.leaving) {
+      const act = activeJannies();
+      if (act.length >= JAN_MAX) { const stand = act.find((j) => j.auto); if (stand) janLeave(stand); else return; }
+      w = addJanny(src, nick, color, false);
+    }
+    w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
+    vipArrival(w, nick);
+    if (!text.startsWith('!')) queueLine(w, tokens);
+  }
+  async function pollMods() { try { serverMods = await (await fetch('/mods', { cache: 'no-store' })).json(); } catch { /* keep the last */ } }
+  function janDuty() {
+    const now = Date.now();
+    for (const j of activeJannies()) if (j.auto ? now > j.until : now - j.lastMsg > JAN_IDLE) janLeave(j);
+    let need = JAN_MIN - activeJannies().length;
+    if (need <= 0) return;
+    const here = new Set(walkers.keys());
+    const cands = [];
+    const add = (src, nick, color) => {
+      const k = `${src}:${String(nick).toLowerCase()}`;
+      if (nick && !here.has(k) && !cands.some((c) => c.k === k)) cands.push({ k, src, nick: String(nick), color });
+    };
+    for (const n of serverMods.dgg || []) add('d', n, '#DB4C1C');
+    if (cands.length < need) for (const n of serverMods.kick || []) add('k', n, '#53fc18');
+    if (cands.length < need) for (const m of seenMods.values()) add(m.src, m.nick, m.color);
+    if (cands.length < need) for (const n of MOD_LIST) add('d', n, '#DB4C1C');
+    while (need-- > 0 && cands.length) {
+      const c = cands.splice(Math.floor(Math.random() * cands.length), 1)[0];
+      addJanny(c.src, c.nick, c.color, true);
+    }
+  }
+
+  // ---------- bubbles (the page's dialog box, its five looks and its three placement modes) ----------
+  function say(w, tokens) {
+    const b = document.createElement('div');
+    b.className = `bub ${w.src}`;
+    const bn = document.createElement('div'); bn.className = 'bn'; bn.style.color = w.color; bn.textContent = w.nick;
+    b.style.setProperty('--nc', w.color);
+    const bt = document.createElement('div'); bt.className = 'bt';
+    renderTokens(bt, tokens, 24, 120);
+    b.append(bn, bt);
+    E.bubbleLayer.append(b);
+    const entry = { w, el: b, at: Date.now() };
+    w.bubAt = entry.at;
+    bubbles.push(entry);
+    placeBubble(entry);
+    const r = b.getBoundingClientRect();
+    for (const o of bubbles.slice(0, -1)) {
+      const s = o.el.getBoundingClientRect();
+      if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) dropBubble(o);
+    }
+    while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]);
+  }
+  // 3D: the head is the cutout's top projected through the camera that draws the picture (page camera or free fly)
+  const headOf = (w) => w.head || [-999, -999];
+  // (M45: the page's rule, index.html:1201: over the ending's video the bubble layer is hidden, but the couple's bubbles show)
+  const bubVis = (e, off) => { const v = off ? 'hidden' : (e.w.headOn || e.w.couple) ? 'visible' : ''; if (e.vis !== v) { e.vis = v; e.el.style.visibility = v; } };
+  function placeBubble(e) {
+    const { w, el } = e;
+    const [hx, head] = headOf(w);
+    if (e.bw === undefined) { e.bw = el.offsetWidth; e.bh = el.offsetHeight; }
+    const bw = e.bw, bh = e.bh;
+    const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen;
+    bubVis(e, off);
+    if (off) return;
+    const x = clamp(hx - bw / 2, 6, 1920 - bw - 6);
+    const y = clamp(head - bh - 8, 6, 1080 - bh - 6);
+    const tail = Math.round(clamp(hx - (x + bw / 2), -bw / 2 + 12, bw / 2 - 12));
+    if (e.tail !== tail) { e.tail = tail; el.style.setProperty('--tail', `${tail}px`); }
+    const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (e.tf !== tf) { e.tf = tf; el.style.transform = tf; }
+  }
+  function dropBubble(e) {
+    const i = bubbles.indexOf(e);
+    if (i >= 0) bubbles.splice(i, 1);
+    e.el.remove();
+    e.teth?.remove();
+  }
+  function layoutBubbles(dt) {
+    if (BUB_MODE === 'static') { for (const e of bubbles) { if (e.teth) { e.teth.remove(); e.teth = null; } e.ox = e.oy = undefined; placeBubble(e); } return; }
+    const leash = BUB_MODE === 'leash';
+    const placed = [];
+    const hitAt = (x, by, e) => placed.find((p) => x < p.r + 6 && x + e.bw > p.l - 6 && by > p.t - 4 && by - e.bh < p.b + 4);
+    for (const e of bubbles) {
+      const { w, el } = e;
+      const [hx, head] = headOf(w);
+      if (e.bw === undefined) { e.bw = el.offsetWidth; e.bh = el.offsetHeight; }
+      const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen;
+      bubVis(e, off); if (off && e.teth) { e.teth.remove(); e.teth = null; }
+      if (off) continue;
+      const fitX = (x) => clamp(x, 6, 1920 - e.bw - 6);
+      const low = clamp(head - 8, 6 + e.bh, 1074);
+      const reach = (x, by) => Math.hypot(Math.max(x - hx, 0, hx - (x + e.bw)), Math.max(by - e.bh - head, 0, head - by));
+      const stackAt = (x) => { let by = low; for (let g = 0; g < 7; g++) { const hit = hitAt(x, by, e); if (!hit) break; by = hit.t - 6; } return by; };
+      const x0 = fitX(hx - e.bw / 2);
+      const cands = [['up', x0, stackAt(x0)]];
+      const xr = fitX(leash ? hx + 20 : hx + e.bw / 2 + 12), xl = fitX(leash ? hx - e.bw - 20 : hx - 1.5 * e.bw - 12);
+      cands.push(['R', xr, stackAt(xr)], ['L', xl, stackAt(xl)]);
+      const ok = cands.filter(([, x, by]) => by - e.bh >= 6 && !hitAt(x, by, e) && (!leash || reach(x, by) <= LEASH));
+      let pick = ok.find((c) => c[0] === e.kind) || ok[0];
+      if (!pick) pick = ['over', x0, low];
+      e.kind = pick[0];
+      const [, tx0, tby] = pick;
+      placed.push({ l: tx0, r: tx0 + e.bw, t: tby - e.bh, b: tby });
+      const dx = tx0 - x0, dy = tby - low;
+      if (e.ox === undefined) { e.ox = dx; e.oy = dy; e.vx = 0; e.vy = 0; }
+      else { [e.ox, e.vx] = damp(e.ox, e.vx, dx, 0.32, dt); [e.oy, e.vy] = damp(e.oy, e.vy, dy, 0.32, dt); }
+      const x = fitX(x0 + e.ox), by = clamp(low + e.oy, 6 + e.bh, 1074), y = by - e.bh;
+      const tail = Math.round(clamp(hx - (x + e.bw / 2), -e.bw / 2 + 12, e.bw / 2 - 12));
+      if (e.tail !== tail) { e.tail = tail; el.style.setProperty('--tail', `${tail}px`); }
+      const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      if (e.tf !== tf) { e.tf = tf; el.style.transform = tf; }
+      const tipX = x + e.bw / 2 + tail, tipY = by + 8;
+      if (leash && (Math.abs(hx - tipX) > 4 || head - tipY > 40)) {
+        if (!e.teth) { e.teth = document.createElement('div'); e.teth.className = 'teth'; E.bubbleLayer.prepend(e.teth); }
+        const len = Math.hypot(hx - tipX, head - tipY), ang = Math.atan2(head - tipY, hx - tipX);
+        e.teth.style.width = `${len.toFixed(0)}px`;
+        e.teth.style.transform = `translate(${tipX.toFixed(1)}px, ${tipY.toFixed(1)}px) rotate(${ang.toFixed(3)}rad)`;
+      } else if (e.teth) { e.teth.remove(); e.teth = null; }
+    }
+  }
+
+  // ---------- director camera (the page's, ported from the DinkDonk lobby) ----------
+  // 3D: `cam` is the page camera's crop in stage px (centre x, y and zoom z); 3d-test.js draws through it
+  const cam = { x: 960, y: 540, z: 1, vx: 0, vy: 0, vz: 0, moving: false };
+  let WIDE_Z = clamp(Number(q.get('widezoom')) || 1.25, 1, 1.6);
+  const director = { on: q.get('director') !== '0', every: clamp(Number(q.get('director')) || 60, 30, 1800),
+    zoom: clamp(Number(q.get('zoom')) || 2.5, 1.2, 3), follow: null, spot: null, wantNext: false,
+    next: performance.now() + rnd(45, 75) * 1000, turnAt: 0 };
+  const PEEK_P = 0.35, PEEK_LEN = 7000;
+  const FOLLOW_MAX = clamp(Number(q.get('followmax')) || 22, 8, 150) * 1000;
+  function damp(c, v, target, time, dt) {
+    const o = 2 / time, x = o * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const ch = c - target, tmp = (v + o * ch) * dt;
+    return [target + (ch + tmp) * e, (v - o * tmp) * e];
+  }
+  function startFollow(w, z) {
+    if (!w || walkers.get(w.key) !== w) return;
+    director.spot = null;
+    director.follow = { w, since: performance.now(), lx: null, ly: null, ax: 0, ay: 0, tx: null, ty: null, endAt: 0, z };
+    director.wantNext = false; director.turnAt = 0;
+  }
+  function endFollow() {
+    if (!director.follow) return;
+    director.follow = null;
+    director.next = performance.now() + director.every * 1000 * rnd(0.85, 1.2);
+  }
+  function directorArrival(w) {
+    if (window.Beach?.active) return;
+    if (director.follow || director.spot || events.running?.ownsCamera) return;
+    if (director.wantNext || (director.on && performance.now() >= director.next)) startFollow(w);
+  }
+  function followSomeone(nick) {
+    const key = nick?.toLowerCase();
+    const list = [...walkers.values()].filter((w) => !w.leaving && !(w.hold > 0) && (!key || w.nick.toLowerCase() === key));
+    if (list.length) startFollow(list[Math.floor(Math.random() * list.length)]);
+    return list.length > 0;
+  }
+  function peekSpots() {
+    const out = [];
+    const S = (name, x, y, z, wgt) => out.push({ name, x, y, z: clamp((z * director.zoom) / 1.85, 1.3, 3), w: wgt });
+    const d = scene.dancefloor?.corners;
+    if (d) S('dance', d.reduce((a, p) => a + p[0], 0) / 4, d.reduce((a, p) => a + p[1], 0) / 4 - 30, 1.9, 1 + [...walkers.values()].filter((w) => onDance(w.x, w.y)).length);
+    const sp = (k) => (scene.spots || []).filter((s) => s.kind === k);
+    const avg = (l) => [l.reduce((a, s) => a + s.x, 0) / l.length, l.reduce((a, s) => a + s.y, 0) / l.length];
+    if (sp('dj').length) { const [x, y] = avg(sp('dj')); S('dj', x + 60, y - 80, 2.4, 2); }
+    if (sp('bar').length) { const [x, y] = avg(sp('bar')); S('bar', x, y - 45, 2.4, 2); }
+    if (sp('jukebox').length) { const [x, y] = avg(sp('jukebox')); S('jukebox', x, y - 40, 2.5, 1); }
+    const g = groups.filter((x) => x.members.some((m) => m.arrived)).sort((a, b) => b.members.length - a.members.length)[0];
+    if (g) { const [x, y] = groupCenter(g); S('talk', x, y - 40, 2.5, 1 + g.members.length * 1.5); }
+    const c = scene.screen?.corners;
+    if (c) S('screen', c.reduce((a, p) => a + p[0], 0) / 4, c.reduce((a, p) => a + p[1], 0) / 4 + 40, 2.1, screen()?.busy?.() ? 6 : 0.5);
+    return out;
+  }
+  function peek(name) {
+    const list = peekSpots(), sp = name ? list.find((x) => x.name === name) : null;
+    let pick = sp;
+    if (!pick) { let r = Math.random() * list.reduce((a, x) => a + x.w, 0); pick = list.find((x) => (r -= x.w) <= 0) || list[0]; }
+    if (!pick) return false;
+    director.follow = null; director.turnAt = 0;
+    director.spot = { ...pick, until: performance.now() + PEEK_LEN };
+    return true;
+  }
+  const DANCE_ZOOM = { on: q.get('dancezoom') !== '0', need: 5, wait: 3000, max: 30000, cool: 10000, since: 0, coolUntil: 0, spot: null };
+  const dancersNow = () => { let n = 0; for (const w of walkers.values()) if (isDancer(w) && !w.leaving && w.placed && !(w.hold > 0)) n++; return n; };
+  function stepDanceZoom(now) {
+    const Z = DANCE_ZOOM;
+    if (Z.spot && director.spot !== Z.spot) { Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool; }
+    const blocked = !Z.on || !director.on || !!window.Beach?.active || !!events.running || !!director.follow || director.wantNext;
+    const n = blocked && !Z.spot ? 0 : dancersNow();
+    if (Z.spot) {
+      if (blocked || n < Z.need || now >= Z.spot.until) {
+        director.spot = null; Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool;
+        director.next = Math.max(director.next, now + director.every * 1000 * rnd(0.4, 0.7));
+      }
+      return;
+    }
+    if (blocked || n < Z.need || now < Z.coolUntil) { Z.since = 0; return; }
+    if (!Z.since) { Z.since = now; return; }
+    if (now - Z.since < Z.wait) return;
+    const d = peekSpots().find((x) => x.name === 'dance');
+    if (!d) return;
+    director.turnAt = 0;
+    Z.spot = director.spot = { ...d, until: now + Z.max, dance: true };
+  }
+  function stepDirector(now) {
+    stepDanceZoom(now);
+    if (DANCE_ZOOM.spot) return;
+    const beach = window.Beach?.active ? window.Beach : null;   // M44: at the beach the beach picks the turns (club/3d-beach.js)
+    if (beach && beach.mode !== 'beach') return;
+    if (director.spot && now > director.spot.until) { director.spot = null; director.next = now + director.every * 1000 * rnd(0.4, 0.7); }
+    if (beach && !director.on) director.turnAt = 0;
+    if (beach && director.wantNext) return;
+    if (!director.on || director.follow || director.spot || events.running?.ownsCamera || now < director.next) return;
+    if (!director.turnAt) {
+      director.turnAt = now;
+      if (Math.random() < PEEK_P && (beach ? beach.autoCamera('peek') : peek())) return;
+      if (beach) beach.autoCamera('next');
+    }
+    if (now - director.turnAt > 45_000) { if (beach) beach.autoCamera('random'); else followSomeone(); }
+  }
+  function stepCamera(dt) {
+    const now = performance.now();
+    const bc = window.Beach?.camAt?.(now);   // M44: the beach (look-02): the scroll down and back, and the beach view
+    if (bc) { Object.assign(cam, { x: bc.x, y: bc.y, z: bc.z, vx: 0, vy: 0, vz: 0 }); cam.moving = true; return; }
+    const f = director.follow;
+    let tx0 = 960, ty0 = 540, tz = WIDE_Z;
+    if (f) {
+      const w = f.w, gone = walkers.get(w.key) !== w;
+      if (!f.endAt && (gone || w.leaving || now - f.since > (f.max || FOLLOW_MAX))) f.endAt = now + (gone ? 0 : 1600);
+      if (f.endAt && now >= f.endAt) endFollow();
+      else if (!gone) {
+        const x = w.x, y = w.y - emHOf(w) * scaleAt(w) * 0.6;
+        if (f.lx != null && dt > 0) { f.ax = f.ax * 0.9 + ((x - f.lx) / dt) * 0.1; f.ay = f.ay * 0.9 + ((y - f.ly) / dt) * 0.1; }
+        f.lx = x; f.ly = y;
+        f.tx = x + clamp(f.ax * 0.35, -60, 60); f.ty = y + clamp(f.ay * 0.35, -40, 40);
+      }
+      if (director.follow && f.tx != null) { tx0 = f.tx; ty0 = f.ty; tz = f.z || director.zoom; }
+    } else if (director.spot) { ({ x: tx0, y: ty0, z: tz } = director.spot); }
+    else if (events.camera) { ({ x: tx0, y: ty0, z: tz } = events.camera); }
+    const hw = 960, hh = 540;
+    const fit = (c, half, size) => clamp(c, half, size - half);
+    tx0 = fit(tx0, hw / tz, 1920); ty0 = fit(ty0, hh / tz, 1080);
+    [cam.z, cam.vz] = damp(cam.z, cam.vz, tz, 1.5, dt);
+    [cam.x, cam.vx] = damp(cam.x, cam.vx, tx0, f ? 0.75 : 1.4, dt);
+    [cam.y, cam.vy] = damp(cam.y, cam.vy, ty0, f ? 0.75 : 1.4, dt);
+    cam.x = fit(cam.x, hw / cam.z, 1920); cam.y = fit(cam.y, hh / cam.z, 1080);
+    if (![cam.x, cam.y, cam.z].every(Number.isFinite)) { Object.assign(cam, { x: 960, y: 540, z: 1, vx: 0, vy: 0, vz: 0 }); endFollow(); }
+    cam.moving = Math.abs(cam.vz) > 0.002 || Math.abs(cam.z - tz) > 0.002 || Math.abs(cam.vx) > 0.5 || Math.abs(cam.vy) > 0.5;
+  }
+  // keys as the page (F follow the next arrival, R someone now, W / Esc wide, D director on/off, T stop the event); 3D:
+  // only with the page camera (W and D move the free-fly camera)
+  addEventListener('keydown', (e) => {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat || !E.pageMode()) return;
+    const k = e.key.toLowerCase();
+    if (['w', 'escape', 'f', 'r', 'd', 't'].includes(k)) events.interrupt('keyboard ' + k);
+    const beachKey = { f: 'next', r: 'random', w: 'wide', escape: 'wide' }[k];
+    if (beachKey && window.Beach?.active && window.Beach.onCmd({ cmd: beachKey })) return;
+    if (k === 'f') director.wantNext = true;
+    else if (k === 'r') followSomeone();
+    else if (k === 'w' || k === 'escape') { director.wantNext = false; director.spot = null; endFollow(); }
+    else if (k === 'd') director.on = !director.on;
+  });
+
+  // ---------- conversations: talk groups ----------
+  const RING = [[-1, 0.15], [1, -0.15], [-0.25, -0.6], [0.3, 0.6]];
+  const SOLO_DELAY = 1.2, LINE_WAIT = 8000;
+  const groups = [];
+  let hangSpots = [];
+  function buildHangSpots() {
+    const kinds = new Set(['bar', 'jukebox', 'window', 'street', 'screen', 'sofa', 'dj']);
+    const okAt = (c, r) => onFloor(...c) && !onDance(...c) && RING.filter(([ou, ov]) => onFloor(c[0] + ou * r, c[1] + ov * r) && !onDance(c[0] + ou * r, c[1] + ov * r)).length >= 2;
+    hangSpots = [];
+    for (const s of (scene.spots || []).filter((x) => kinds.has(x.kind))) {
+      const r = personH(s.y) * 0.95;
+      let c = null;
+      for (let k = 0; k <= 4 && !c; k++) for (let a = 0; a < 6.3 && !c; a += 0.4) {
+        const p = [s.x + Math.cos(a) * r * 0.6 * k, s.y + Math.sin(a) * r * 0.35 * k];
+        if (okAt(p, r)) c = p;
+      }
+      if (c) hangSpots.push({ name: s.name, kind: s.kind, c, r });
+    }
+  }
+  function queueLine(w, tokens) {
+    if (!tokens?.length) return;
+    (w.lines ||= []).push({ tokens, at: Date.now() });
+    if (w.lines.length > 4) say(w, w.lines.shift().tokens);
+  }
+  function soloSpeech(w, dt) {
+    if (!w.lines?.length || w.hold > 0) { w.soloT = 0; return; }
+    const old = Date.now() - w.lines[0].at > LINE_WAIT;
+    if (w.group && !old) { w.soloT = 0; return; }
+    if (w.bubAt && Date.now() - w.bubAt < 1500 && !old) return;
+    w.soloT = (w.soloT || 0) + dt;
+    if (w.soloT < (old ? 0 : SOLO_DELAY)) return;
+    w.soloT = 0;
+    say(w, w.lines.shift().tokens);
+  }
+  const groupCenter = (g) => (g.jan && walkers.get(g.jan.key) === g.jan ? [g.jan.x, g.jan.y] : g.c);
+  function slotOf(g, i) { const [cx, cy] = groupCenter(g); return [cx + RING[i][0] * g.r, cy + RING[i][1] * g.r]; }
+  function slotOk(g, i) { const [x, y] = slotOf(g, i); return onFloor(x, y) && !onDance(x, y); }
+  function joinGroup(w, g) {
+    const used = new Set(g.members.map((m) => m.ring));
+    const ring = [0, 1, 2, 3].find((i) => !used.has(i) && slotOk(g, i) && reachable(w, slotOf(g, i)));
+    if (ring === undefined) return false;
+    freeSeat(w);
+    w.ring = ring; w.group = g; w.arrived = false; w.joinedAt = performance.now(); w.leaveNow = false; w.hangT = 0; w.stayT = rnd(9, 16); w.pause = 0;
+    g.members.push(w);
+    go(w, slotOf(g, ring));
+    return true;
+  }
+  function leaveGroup(w) {
+    const g = w.group;
+    if (g) g.members = g.members.filter((m) => m !== w);
+    w.group = null; w.arrived = false;
+    if (walkers.get(w.key) === w && !w.leaving) { w.pause = 0; go(w, newTarget(w)); }
+  }
+  function hangOut(w) {
+    if (w.jan || w.leaving || w.group || w.script || isDancer(w) || !hangSpots.length) return false;
+    if (Math.random() > (w.lines?.length ? 0.75 : 0.2)) return false;
+    const open = groups.filter((x) => !x.jan && x.members.length < 4).sort((a, b) => Math.hypot(a.c[0] - w.x, a.c[1] - w.y) - Math.hypot(b.c[0] - w.x, b.c[1] - w.y));
+    for (const g of open) if (joinGroup(w, g)) return true;
+    const freeSpots = hangSpots.filter((s) => !groups.some((x) => x.spot === s));
+    if (!freeSpots.length) return false;
+    const s = freeSpots[Math.floor(Math.random() * freeSpots.length)];
+    const g = { spot: s, c: s.c, r: s.r, members: [], next: 1.2, last: null, jan: null };
+    if (!joinGroup(w, g)) return false;
+    groups.push(g);
+    return true;
+  }
+  function stepGroups(dt) {
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const g = groups[i];
+      g.members = g.members.filter((m) => m.group === g && walkers.get(m.key) === m);
+      if (!g.members.length) { groups.splice(i, 1); continue; }
+      const here = g.members.filter((m) => m.arrived);
+      for (const m of g.members) if (!m.arrived && performance.now() - (m.joinedAt || 0) > 40_000) leaveGroup(m);
+      if (!g.jan && g.members.length === 1 && here.length === 1 && here[0].lines?.length && here[0].hangT > 6) {
+        const j = activeJannies().find((x) => !groups.some((o) => o.jan === x));
+        if (j) {
+          const m = here[0], ring = [0, 1, 3, 2].find((k) => { const [x, y] = [j.x + RING[k][0] * g.r, j.y + RING[k][1] * g.r]; return onFloor(x, y) && !onDance(x, y); });
+          if (ring !== undefined) { g.jan = j; g.spot = null; m.ring = ring; m.arrived = false; m.hangT = 0; m.joinedAt = performance.now(); j.pause = Math.max(j.pause, 1); j.path = []; j.tx = j.x; j.ty = j.y; go(m, slotOf(g, ring)); }
+        }
+      }
+      if (g.jan && (walkers.get(g.jan.key) !== g.jan || g.jan.leaving)) for (const m of g.members) m.leaveNow = true;
+      g.next -= dt;
+      const audience = g.jan ? 1 : 2;
+      if (g.next <= 0 && here.length >= audience && !here.some((m) => m.bubAt && Date.now() - m.bubAt < 2500)) {
+        const ready = here.filter((m) => m.lines?.length);
+        const sp = ready.find((m) => m !== g.last) || ready[0];
+        if (sp) { say(sp, sp.lines.shift().tokens); sp.hangT = Math.min(sp.hangT, sp.stayT - 4); g.last = sp; g.next = rnd(2.2, 3.4); }
+        else g.next = 1;
+      }
+      for (const m of g.members) {
+        if (!m.arrived) continue;
+        m.hangT += dt;
+        const [cx] = groupCenter(g);
+        if (Math.abs(cx - m.x) > 2 && m.emote?.name && m.faceT !== Math.round(cx)) { m.faceT = Math.round(cx); face(m, cx - m.x); }
+        if (m.leaveNow) { leaveGroup(m); continue; }
+        const othersTalking = here.some((o) => o !== m && o.lines?.length);
+        const done = !m.lines?.length && m.hangT > m.stayT && (!othersTalking || m.hangT > 30);
+        const lonely = here.length === 1 && g.members.length === 1 && !g.jan && m.hangT > (m.lines?.length ? 9 : 10);
+        if (done || lonely || m.hangT > 45) leaveGroup(m);
+      }
+    }
+    for (const j of activeJannies()) j.held = groups.some((x) => x.jan === j && x.members.length > 0);
+  }
+
+  // ---------- timed events (PEPE vs YEE, Quickdraw, Reeducate, the dance party, limbo, the DJ sheep's welcome, the Dear Leader) ----------
+  const EVENT_NAMES = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo on the dance floor' };
+  // M44: at the beach the shows play on the sand (club/3d-beach.js's Beach.show, as the page's beach.js)
+  const beachShows = () => window.Beach?.mode === 'beach' ? window.Beach.show : null;
+  const beachNames = { party: 'Bonfire dance party', vice: 'Lifeguard welcome', limbo: 'Limbo on the sand' };
+  const showName = (kind) => (beachShows() && beachNames[kind]) || EVENT_NAMES[kind];
+  const events = { enabled: true, running: null, camera: null, nextSmall: performance.now() + rnd(180, 360) * 1000, nextBig: performance.now() + rnd(720, 1200) * 1000, last: '', status: 'idle', queue: null };
+  const isYee = (w) => /yee/i.test(w.emote?.name || '') && !/yeehaw/i.test(w.emote?.name || '');
+  const isPepe = (w) => /^pepe$|^pepe(?!ga)|pepe$/i.test(w.emote?.name || '') && !/yee/i.test(w.emote?.name || '');
+  const isFree = (w) => !w.jan && !w.leaving && !w.script && !(w.hold > 0) && walkers.get(w.key) === w;
+  const showCandidates = () => beachShows()?.candidates() || [...walkers.values()].filter(isFree);
+  const distanceTo = (w, p) => Math.hypot(w.x - p[0], w.y - p[1]);
+  function crowdReady(s, t) {
+    return !s.audience || t - s.start > 6500 || s.audience.filter((w) => w.atMark).length >= Math.ceil(s.audience.length / 2);
+  }
+  // 3D: the event's pictures (dust cloud, banners, spotlight, the sheep's bubble) sit in a layer over the 3D picture
+  // that moves and zooms with the page camera, in stage px as on the page (they can't be hidden by the room)
+  const evLayer = E.evLayer;
+  function evEl(cls, html, x, y, z = 95000) {
+    const d = document.createElement('div');
+    d.className = `ev ${cls}`; d.innerHTML = html;
+    d.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    d.style.zIndex = String(z);
+    evLayer.append(d);
+    return d;
+  }
+  function openPoint(x, y) {
+    for (let r = 0; r < 300; r += 12) for (let a = 0; a < 6.3; a += 0.5) {
+      const p = [x + Math.cos(a) * r, y + Math.sin(a) * r * 0.5];
+      if (onFloor(...p) && !onDance(...p) && onFloor(p[0] - 50, p[1]) && onFloor(p[0] + 50, p[1]) && !onDance(p[0] - 50, p[1]) && !onDance(p[0] + 50, p[1])) return p;
+    }
+    return randPoint();
+  }
+  function cast(w, mark) {
+    freeSeat(w); if (w.group) leaveGroup(w);
+    w.script = true; w.atMark = false; w.pause = 0;
+    go(w, mark);
+  }
+  function release(w) {
+    if (!w) return;
+    w.script = false; w.atMark = false; w.pose = null; w.hidden = false;
+    if (w.costume) { const c = w.costume; w.costume = null; w.emote = null; setEmote(w, c); }
+    if (walkers.get(w.key) === w) { w.pause = rnd(1, 3); }
+  }
+  function showCast(w, mark) {
+    const beach = beachShows();
+    if (!beach) { cast(w, mark); return; }
+    beach.hold(w);
+    beach.move(w, beach.point(mark), 1.65);
+  }
+  function showRelease(w) {
+    if (w) { delete w.showFacing; delete w.duel; }
+    if (w?.beach?.show) { w.hidden = false; w.pose = null; unwear(w); window.Beach.show.release(w); }
+    else release(w);
+  }
+  // M44: leave the foreground open for the performer; nearby spectators in a shallow horseshoe (the page's gatherBeach)
+  function gatherBeach(center, count = 8) {
+    const beach = beachShows(), held = [], candidates = beach.candidates();
+    const offsets = [[-152, -21], [152, -21], [-92, -74], [92, -74], [-212, 22], [212, 22], [-30, -101], [32, -101]];
+    for (const [dx, dy] of offsets.slice(0, count)) {
+      const mark = beach.point([center[0] + dx, center[1] + dy]);
+      candidates.sort((a, b) => distanceTo(a, mark) - distanceTo(b, mark));
+      const w = candidates.shift();
+      if (!w) break;
+      showCast(w, mark); held.push(w);
+    }
+    return held;
+  }
+  function beachCaption(p, big, small) {
+    const el = evEl('thanks', '', p[0], p[1]);
+    el.textContent = big;
+    const detail = document.createElement('small'); detail.textContent = small; el.append(detail);
+    return el;
+  }
+  function wear(w, name) { if (!SB.emotes.names.has(name) || w.emote?.name === name) return; w.costume = w.emote; setEmote(w, { t: 'emote', name }); }
+  function unwear(w) { if (w.costume) { const c = w.costume; w.costume = null; w.emote = null; setEmote(w, c); } }
+  function fillRole(test, costume, taken, near) {
+    const here = showCandidates().filter((w) => !taken.includes(w));
+    let w = here.filter(test).sort((a, b) => Math.hypot(a.x - near[0], a.y - near[1]) - Math.hypot(b.x - near[0], b.y - near[1]))[0];
+    if (w) return w;
+    w = here.sort((a, b) => Math.hypot(a.x - near[0], a.y - near[1]) - Math.hypot(b.x - near[0], b.y - near[1]))[0];
+    if (!w) {
+      if (beachShows()) return null;
+      const act = (SB.activeChatters?.() || []).map((c) => c.nick || c).find((n) => n && !walkers.has(`d:${String(n).toLowerCase()}`));
+      if (!act) return null;
+      w = makeWalker(`d:${String(act).toLowerCase()}`, 'd', String(act), SB.nickColor(String(act)));
+      walkers.set(w.key, w); w.last = Date.now() - 600_000;
+      setEmote(w, poolEmote(w.nick));
+    }
+    wear(w, costume);
+    return w;
+  }
+  const SHOWS = {
+    fight: {
+      automatic: true, small: true,
+      cast(manual) {
+        const near = beachShows()?.center('sand') || openPoint(1050, 640);
+        const all = showCandidates();
+        if (!manual) {
+          const y = all.filter(isYee), p = all.filter(isPepe);
+          if (!y.length || !p.length) return null;
+          return { near, a: y[Math.floor(Math.random() * y.length)], b: p[Math.floor(Math.random() * p.length)] };
+        }
+        const a = fillRole(isYee, 'YEE', [], near); if (!a) return null;
+        const b = fillRole(isPepe, 'PEPE', [a], near); if (!b) { if (beachShows()) unwear(a); else release(a); return null; }
+        return { near, a, b };
+      },
+      start(c) {
+        const off = personH(c.near[1]) * 0.85;
+        if (beachShows()) { c.a.duel = 'YEE'; c.b.duel = 'PEPE'; }   // M45 (the page's dataset.duel)
+        showCast(c.a, [c.near[0] - off, c.near[1]]); showCast(c.b, [c.near[0] + off, c.near[1]]);
+        screenNote({ big: tx('fight1', 'PEPE VS YEE'), small: tx('fight2', "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER"), ms: 20_000 });
+        return { c, t0: 0, parts: [] };
+      },
+      step(s, t) {
+        const { a, b, near } = s.c;
+        events.camera = { x: near[0], y: near[1] - 40, z: clamp(director.zoom * 1.15, 1.4, 3) };
+        if (!a.atMark || !b.atMark || !crowdReady(s, t)) return t - s.start < 45_000 ? 'wait' : 'end';
+        if (!s.t0) { s.t0 = t; face(a, 1); face(b, -1); }
+        const e = t - s.t0, ARGUE = 1800, CLOUD = 5800;
+        if (e < ARGUE) { if (!s.k || e > s.k * 450) { s.k = (s.k || 0) + 1; floatAt(s.k % 2 ? a : b, ['😠', '#@!%', '😤', '💢'][s.k % 4], '#ff8a7a'); } return 'play'; }
+        if (e < ARGUE + CLOUD) {
+          if (!s.cloud) {
+            s.cloud = evEl('scuffle', '<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>', near[0], near[1] - personH(near[1]) * 0.45, Math.round(near[1]) + 5);
+            a.hidden = b.hidden = true;
+            for (const w of walkers.values()) if (w !== a && w !== b && !w.jan && Math.hypot(w.x - near[0], w.y - near[1]) < personH(near[1]) * 5 && Math.random() < 0.6) { face(w, near[0] - w.x); if (Math.random() < 0.5) floatAt(w, Math.random() < 0.5 ? '👏' : '😮', '#ffe9a8'); }
+          }
+          const tc = (e - ARGUE) / 1000;
+          s.cloud.style.transform = `translate(${(near[0] + Math.sin(tc * 5.1) * 9 + Math.sin(tc * 13.7) * 3).toFixed(1)}px, ${(near[1] - personH(near[1]) * 0.45 + Math.cos(tc * 4.3) * 4).toFixed(1)}px) translate(-50%, -50%)`;
+          if (!s.bit || t - s.bit > 130) {
+            s.bit = t;
+            const d = evEl('fightbit', ['👊', '🦶', '⭐', '💥', '💢', '✨', '#!@'][Math.floor(Math.random() * 7)], near[0], near[1] - 40, Math.round(near[1]) + 6);
+            d.animate([{ transform: d.style.transform, opacity: 1 }, { transform: `translate(${near[0] + rnd(-90, 90)}px, ${near[1] - rnd(60, 150)}px) translate(-50%, -50%) rotate(${rnd(-200, 200)}deg)`, opacity: 0 }], { duration: 650, easing: 'ease-out' });
+            setTimeout(() => d.remove(), 640);
+          }
+          return 'play';
+        }
+        if (!s.result) {
+          s.cloud?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
+          a.hidden = b.hidden = false;
+          const yeeWins = Math.random() < 0.5, win = yeeWins ? a : b; s.lose = yeeWins ? b : a;
+          s.result = evEl(`fightwin ${yeeWins ? 'yee' : 'pepe'}`, yeeWins ? 'YEE WINS!' : 'PEPE WINS!', near[0], near[1] - personH(near[1]) * 2.1, 99999);
+          s.result.animate([{ opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1.1, offset: 0.08 }, { opacity: 1, scale: 1, offset: 0.85 }, { opacity: 0, scale: 1 }], { duration: 5500, fill: 'forwards' });
+          floatAt(win, '💪', '#ffe27a'); win.cheerUntil = t + 2000;
+          s.lose.pose = () => ({ tilt: 90, bob: -4 });
+          screenNote({ big: yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small: yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT'), ms: 9000, cls: 'live' });
+        }
+        const tr = e - ARGUE - CLOUD;
+        if (tr < 2800 && (!s.ks || tr - s.ks > 700)) { s.ks = tr || 1; floatAt(s.lose, '💫', '#ffe27a'); }
+        if (tr >= 3000 && s.lose.pose) { s.lose.pose = null; floatAt(s.lose, '😳', '#ffb3c8'); }
+        return tr > 5500 ? 'end' : 'play';
+      },
+      end(s) { s.cloud?.remove(); s.result?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
+    },
+    quickdraw: {
+      automatic: true, small: true,
+      cast(manual) {
+        const near = beachShows()?.center('sand') || openPoint(1250, 700);
+        const all = showCandidates();
+        const isP = (w) => /pardner/i.test(w.emote?.name || ''), isY = (w) => /yeehaw/i.test(w.emote?.name || '');
+        if (!manual) {
+          const p = all.filter(isP), y = all.filter(isY);
+          if (!p.length || !y.length) return null;
+          return { near, a: p[0], b: y[0] };
+        }
+        const a = fillRole(isP, 'PARDNER', [], near); if (!a) return null;
+        const b = fillRole(isY, 'YEEHAW', [a], near); if (!b) { if (beachShows()) unwear(a); else release(a); return null; }
+        return { near, a, b };
+      },
+      start(c) {
+        const off = personH(c.near[1]) * 1.6;
+        if (beachShows()) { c.a.duel = 'PARDNER'; c.b.duel = 'YEEHAW'; }   // M45 (the page's dataset.duel)
+        showCast(c.a, [c.near[0] - off, c.near[1]]); showCast(c.b, [c.near[0] + off, c.near[1]]);
+        return { c };
+      },
+      step(s, t) {
+        const { a, b, near } = s.c;
+        const push = s.t0 ? clamp((t - s.t0) / 4000, 0, 1) : 0;
+        events.camera = { x: near[0], y: near[1] - 40, z: clamp(1.3 + 1.0 * push * (director.zoom / 1.85), 1.3, 3) };
+        if (!a.atMark || !b.atMark || !crowdReady(s, t)) return t - s.start < 45_000 ? 'wait' : 'end';
+        if (!s.t0) { s.t0 = t; face(a, 1); face(b, -1); s.noon = evEl('banner noon', 'HIGH NOON', near[0], near[1] - personH(near[1]) * 2.2, 99999); }
+        const e = t - s.t0;
+        if (e > 1500 && !s.weed) { s.weed = evEl('weed', '🌾', near[0] - 260, near[1] + 10, Math.round(near[1]) + 8); s.weed.animate([{ transform: `translate(${near[0] - 260}px, ${near[1] + 10}px) rotate(0deg)` }, { transform: `translate(${near[0] + 260}px, ${near[1] + 10}px) rotate(720deg)` }], { duration: 3200, fill: 'forwards' }); }
+        if (e > 5200 && !s.draw) { s.noon.remove(); s.draw = evEl('banner draw', 'DRAW!', near[0], near[1] - personH(near[1]) * 2.2, 99999); }
+        if (e > 5200 + (s.delay ||= rnd(500, 1400)) && !s.bang) {
+          s.draw.remove();
+          const aWins = Math.random() < 0.5; s.win = aWins ? a : b; s.lose = aWins ? b : a;
+          s.bang = evEl('banner bang', 'BANG!', s.win.x, s.win.y - personH(s.win.y) * 1.5, 99999);
+          floatAt(s.win, '🔫', '#ffe27a');
+        }
+        if (s.bang) {
+          const d = (e - 5200 - s.delay) / 1000;
+          s.lose.pose = () => ({ tilt: Math.min(90, d * 260), bob: -Math.min(6, d * 10), sx: Math.cos(d * 14) });
+          if (d > 3.5) return 'end';
+        }
+        return 'play';
+      },
+      end(s) { s.noon?.remove(); s.draw?.remove(); s.bang?.remove(); s.weed?.remove(); if (s.lose) s.lose.pose = null; showRelease(s.c.a); showRelease(s.c.b); },
+    },
+    reeducate: {
+      automatic: false, small: true,
+      cast(manual) {
+        const all = showCandidates();
+        const y = all.filter(isYee);
+        if (y.length) return { w: y[Math.floor(Math.random() * y.length)] };
+        if (!manual) return null;
+        const w = fillRole(isYee, 'YEE', [], beachShows()?.center('sand') || [960, 640]);
+        return w ? { w } : null;
+      },
+      start(c) {
+        if (beachShows()) beachShows().hold(c.w);
+        else { c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.5, 3)); }
+        return { c };
+      },
+      step(s, t) {
+        const w = s.c.w, e = t - s.start;
+        if (beachShows()) events.camera = { x: w.x, y: w.y - 66, z: clamp(director.zoom * 1.35, 1.5, 3) };
+        else if (director.follow?.w !== w && e < 9000) startFollow(w, clamp(director.zoom * 1.35, 1.5, 3));
+        if (e > 2500 && !s.pop) {
+          s.pop = evEl('scuffle pop', '<i></i><i></i><i></i><i></i><i></i>', w.x, w.y - personH(w.y) * 0.45, Math.round(w.y) + 5);
+          s.pop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' });
+          const pep = SB.emotes.names.has('PEPE') ? 'PEPE' : null;
+          if (pep) { w.costume = null; w.emote = null; setEmote(w, { t: 'emote', name: pep }); }
+          s.ban = evEl('fightwin pepe', 'PEPE WINS', w.x, w.y - personH(w.y) * 2.1, 99999);
+          s.ban.animate([{ opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1.1, offset: 0.1 }, { opacity: 1, scale: 1, offset: 0.85 }, { opacity: 0 }], { duration: 5000, fill: 'forwards' });
+          w.cheerUntil = t + 2500;
+        }
+        return e > 9500 ? 'end' : 'play';
+      },
+      end(s) { s.pop?.remove(); s.ban?.remove(); showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
+    },
+    party: {
+      automatic: true, small: false,
+      cast() {
+        const beach = beachShows();
+        if (!beach) return { dancers: [...walkers.values()].filter((w) => isFree(w) && Math.random() < 0.45).slice(0, 18) };
+        const center = beach.center('party'), candidates = beach.candidates();
+        if (!candidates.length) return null;
+        const n = Math.min(12, candidates.length), dancers = [], marks = [];
+        for (let i = 0; i < n; i++) {
+          const angle = 2 * Math.PI * i / n;
+          const mark = beach.point(i === 0 ? [center[0] + 128, center[1]] :   // (Sol M37) the east mark clears the boombox
+            [center[0] + 175 * Math.cos(angle), center[1] + 79 * Math.sin(angle)]);
+          candidates.sort((a, b) => distanceTo(a, mark) - distanceTo(b, mark));
+          marks.push(mark); dancers.push(candidates.shift());
+        }
+        return { center, dancers, marks };
+      },
+      start(c) {
+        if (c.center) {
+          beachShows().beginParty(c.marks);   // (Sol M37) the boombox dancers make room
+          c.dancers.forEach((w, i) => {
+            w.partyDance = true;
+            w.move = ['bounce', 'sway', 'spin', 'jump', 'shuffle'][i % 5];
+            showCast(w, c.marks[i]);
+          });
+          const caption = beachCaption([c.center[0], c.center[1] - 158], tx('party1', 'DANCE PARTY'), tx('beachParty2', 'THE BONFIRE BEAT'));
+          window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'party' } }));
+          // (10 Dec 2026) no sound unless the panel's "Party music" is on
+          return { c, caption, music: ctl.partyMusic === true ? window.BeachShowArt?.partyMusic(BPM) : null };
+        }
+        floorFlash = performance.now() + 20_000;
+        screenNote({ big: tx('party1', 'DANCE PARTY'), small: tx('party2', 'THE SHEEP DROPS THE BEAT'), ms: 20_000, cls: 'live' });
+        for (const w of c.dancers) { const p = dancePoint(); if (p) { w.partyDance = true; cast(w, p); } }
+        window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'party' } }));
+        return { c };
+      },
+      step(s, t) {
+        if (s.c.center) {
+          const [x, y] = s.c.center;
+          events.camera = { x, y: y - 64, z: clamp(director.zoom * 0.72, 1.4, 2.15) };
+          s.music?.step(t);
+          if (t - s.start > 7500) s.caption.remove();
+          return t - s.start > 22_000 ? 'end' : 'play';
+        }
+        const d = scene.dancefloor?.corners;
+        if (d) events.camera = { x: d.reduce((a, p) => a + p[0], 0) / 4, y: d.reduce((a, p) => a + p[1], 0) / 4 - 40, z: clamp(1 + 0.6 * Math.min(1, (t - s.start) / 4000) * (director.zoom / 1.85), 1, 2.2) };
+        for (const w of s.c.dancers) if (w.atMark && !w.move) w.move = ['bounce', 'sway', 'spin', 'jump', 'shuffle'][Math.floor(Math.random() * 5)];
+        if (!s.lc || t - s.lc > 3000) { s.lc = t; cheer('__party'); }
+        return t - s.start > 22_000 ? 'end' : 'play';
+      },
+      end(s) {
+        s.caption?.remove(); s.music?.stop();
+        for (const w of s.c.dancers) { w.partyDance = false; showRelease(w); }
+        if (s.c.center) window.Beach.show.endParty();   // (Sol M37) the boombox dancers come back
+      },
+    },
+    limbo: {
+      automatic: true, small: true,
+      cast(manual) {
+        const L = art.limbo;
+        const beach = beachShows();
+        if (beach) {   // M44: on the sand (the pack's limbo set, club/beach-shows.js)
+          if (!L || !art.motion?.some((a) => a.group === 'event.limbo')) return null;
+          const under = beach.center('limbo');
+          const translate = (p) => beach.point([under[0] + p[0] - L.under[0], under[1] + p[1] - L.under[1]]);
+          const from = translate(L.from), to = translate(L.to);
+          const w = beach.candidates().sort((a, b) => distanceTo(a, from) - distanceTo(b, from))[0];
+          return w ? { w, marks: { under, from, to } } : null;
+        }
+        if (!L || !life()?.hasLimbo?.()) return null;
+        let ws = [...walkers.values()].filter((w) => isFree(w) && (onDance(w.x, w.y) || isDancer(w)));
+        if (!ws.length && manual) ws = [...walkers.values()].filter(isFree);
+        if (!ws.length) return null;
+        ws.sort((a, b) => Math.hypot(a.x - L.from[0], a.y - L.from[1]) - Math.hypot(b.x - L.from[0], b.y - L.from[1]));
+        return { w: ws[0] };
+      },
+      start(c) {
+        if (c.marks) {
+          window.Beach.show.beginLimbo(c.w, c.marks);
+          showCast(c.w, c.marks.from);
+          const p = c.marks.under;
+          const pieces = window.BeachShowArt ? window.BeachShowArt.limbo(art, p, E.evLayer) : [];
+          const caption = beachCaption([p[0], p[1] - 132], tx('limbo1', 'LIMBO!'), tx('limbo2', 'HOW LOW CAN YOU GO?'));
+          return { c, phase: 0, pieces, caption };
+        }
+        const L = art.limbo; life()?.setLimbo?.(true);
+        limboOn = true; limboWho = c.w;
+        c.w.partyDance = true; cast(c.w, L.from);
+        for (const o of walkers.values()) {
+          if (o === c.w) continue;
+          const pts = [[o.x, o.y], ...(o.path || []), [o.tx, o.ty]];
+          let cross = poleDist([o.x, o.y]) < 14 || poleDist([o.tx, o.ty]) < 14;
+          for (let i = 0; i < pts.length - 1 && !cross; i++) cross = crossesPole(pts[i], pts[i + 1]);
+          if (!cross) continue;
+          if (poleDist([o.x, o.y]) < 14) { [o.tx, o.ty] = offPole([o.x, o.y], [o.x, o.y]); o.path = []; o.pause = 0; continue; }
+          go(o, [o.tx, o.ty]);
+        }
+        screenNote({ big: tx('limbo1', 'LIMBO!'), small: tx('limbo2', 'HOW LOW CAN YOU GO?'), ms: 14_000, cls: 'live' });
+        return { c, phase: 0 };
+      },
+      step(s, t) {
+        const w = s.c.w, L = s.c.marks || art.limbo, e = t - s.start;
+        events.camera = { x: L.under[0], y: L.under[1] - 40, z: clamp(director.zoom * 1.25, 1.6, 3) };
+        if (walkers.get(w.key) !== w) return 'end';
+        if (s.c.marks && s.phase === 0 && e > 45_000) return 'end';
+        if (s.phase === 0 && (w.atMark || (!s.c.marks && e > 9000)) && (!s.c.marks || window.Beach.show.limboReady())) {
+          s.phase = 1; s.tp = t;
+          for (const o of walkers.values()) if (o !== w && !o.jan && Math.hypot(o.x - w.x, o.y - w.y) < personH(w.y) * 6) face(o, w.x - o.x);
+        } else if (s.phase === 1 && t - s.tp > 1800) {
+          s.phase = 2; s.tp = t; w.atMark = false; w.pause = 0; w.slow = 0.16;
+          if (s.c.marks) window.Beach.show.move(w, L.under, w.slow); else go(w, L.under);
+          s.dir = Math.sign(L.under[0] - w.x) || 1;
+          w.pose = (tt) => { const k = Math.min(1, (tt - s.tp) / 900); return { tilt: -s.dir * 48 * k, bob: -4 * k + Math.sin(tt / 170) * 0.8 }; };
+        } else if (s.phase === 2 && (w.atMark || t - s.tp > 9000)) {
+          s.phase = 3; s.tp = t; w.atMark = true; w.pause = 9999;
+        } else if (s.phase === 3 && t - s.tp > 1600) {
+          s.phase = 4; s.tp = t; w.atMark = false; w.pause = 0; w.slow = 0.22;
+          if (s.c.marks) window.Beach.show.move(w, L.to, w.slow); else go(w, L.to);
+        } else if (s.phase === 4 && (w.atMark || t - s.tp > 9000)) {
+          s.phase = 5; s.t3 = t; w.pose = null; w.slow = 0; w.cheerUntil = t + 2500; floatAt(w, '🎉', '#ffe9a8');
+          if (s.c.marks) {
+            s.caption.remove();
+            s.caption = beachCaption([L.under[0], L.under[1] - 132], `${String(w.nick).toUpperCase().slice(0, 16)} MADE IT!`, tx('beachLimboChamp2', 'LIMBO CHAMPION OF THE BEACH'));
+          }
+          screenNote({ big: `${String(w.nick).toUpperCase().slice(0, 16)} MADE IT!`, small: tx('limboChamp2', 'LIMBO CHAMPION OF THE CLUB'), ms: 9000, cls: 'live' });
+          cheer('__limbo');
+        }
+        return s.phase === 5 && t - s.t3 > 4500 ? 'end' : 'play';
+      },
+      end(s) {
+        if (s.c.marks) window.Beach.show.endLimbo();
+        s.caption?.remove(); s.pieces?.forEach((p) => p.remove());
+        if (!s.c.marks) life()?.setLimbo?.(false);
+        limboOn = false; limboWho = null;
+        const w = s.c.w; w.pose = null; w.slow = 0; w.partyDance = false; showRelease(w);
+      },
+    },
+    vice: {
+      automatic: false, small: true,
+      cast() {
+        if (beachShows()) return { tower: beachShows().tower() };   // M44: the lifeguard on the tower welcomes the beach
+        return art.sheep ? { a: art.sheep } : null;
+      },
+      start(c) {
+        const a = c.a, t = performance.now();
+        const feet = c.tower || [a.x + a.w / 2, a.y + a.h * 0.95];
+        const head = c.tower ? [feet[0], feet[1] - (document.querySelector('.beach-lifeguard > :first-child')?.offsetHeight || 56)] : [a.x + a.w / 2, a.y + a.h * 0.12];
+        if (!c.tower) life()?.want?.('sheep', 'hype', 8500);
+        floorFlash = t + 3000;
+        const light = evEl('vicelight', '<b></b>', feet[0], feet[1], Math.round(feet[1]) + 2);
+        light.style.transform = `translate(${feet[0].toFixed(1)}px, ${feet[1].toFixed(1)}px) translate(-50%, -88%)`;
+        const sayEl = evEl('sheepsay', '', head[0], head[1] - 34, 99999);
+        const sharedWelcome = tx('sheepWelcome', 'WELCOME TO THE CLUB!');
+        sayEl.textContent = c.tower ? tx('beachWelcome', sharedWelcome === 'WELCOME TO THE CLUB!' ? 'WELCOME TO THE BEACH!' : sharedWelcome) : sharedWelcome;
+        sayEl.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.08, offset: 0.06 }, { opacity: 1, scale: 1, offset: 0.12 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 8000, fill: 'forwards' });
+        let n = 0;
+        for (const o of walkers.values()) {
+          if (o.jan || Math.hypot(o.x - feet[0], o.y - feet[1]) > personH(feet[1]) * 8) continue;
+          face(o, feet[0] - o.x); o.cheerUntil = t + rnd(2500, 4000);
+          if (n++ < 8) {
+            const symbol = (c.tower ? ['☀', '🌊', '🙌'] : ['♪', '🎧', '🙌'])[n % 3];
+            setTimeout(() => events.running?.s.c === c && walkers.get(o.key) === o && floatAt(o, symbol, '#ffd27a'), 600 + n * 180);
+          }
+        }
+        window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'welcome' } }));
+        return { c, head, light, say: sayEl };
+      },
+      step(s, t) {
+        events.camera = { x: s.head[0], y: s.head[1] + 40, z: clamp(director.zoom * 1.1, 1.4, 3) };
+        return t - s.start > 8500 ? 'end' : 'play';
+      },
+      end(s) { s.light?.remove(); s.say?.remove(); },
+    },
+    leader: {
+      automatic: false, small: false,
+      cast(manual, who) {
+        if (who && !who.performerTitle) {
+          if (!beachShows()) return { w: who, title: who.title };
+          const w = walkers.get(who.key);
+          if (!w) return null;
+          return { w, title: who.title };
+        }
+        if (!manual) return null;
+        const title = 'DEAR LEADER', name = 'Dear Leader';
+        const w = makeWalker(`p:${name.toLowerCase()}:${(SHOWS.leader.n = (SHOWS.leader.n || 0) + 1)}`, 'd', name, '#ffd27a');
+        const dr = (scene.doors || [])[1]; if (dr) { [w.x, w.y] = dr.cross; w.tx = w.x; w.ty = w.y; w.path = []; w.hold = 0.45; }
+        walkers.set(w.key, w); w.last = Date.now() - 600_000; w.performer = true;
+        gildLeader(w, true);
+        return { w, title };
+      },
+      start(c) {
+        const w = c.w, door = (scene.doors || [])[1] || (scene.doors || [])[0];
+        gildLeader(w, true);
+        const beach = beachShows();
+        if (beach) {   // M44: down the park ladder onto the sand
+          const route = beach.entry(), [first, ...via] = route;
+          const at = beach.center('leader');
+          beach.hold(w);
+          w.hold = 0; w.x = first[0]; w.y = first[1];
+          beach.move(w, at, 1.4, via);
+          const caption = beachCaption(first, c.title, tx('leaderArrive2', 'HAS ARRIVED · ALL RISE'));
+          return { c, at, caption, beach: true };
+        }
+        const at = door ? [door.cross[0], door.cross[1] + personH(door.cross[1]) * 1.2] : [w.x, w.y];
+        if (onFloor(...at)) cast(w, at); else { w.script = true; w.pause = 9999; }
+        screenNote({ big: c.title, small: c.title === 'DEAR LEADER' ? tx('leaderArrive2', 'HAS ARRIVED · ALL RISE') : tx('viceArrive2', 'HAS ARRIVED · ALL HAIL'), ms: 16_000, cls: 'live' });
+        return { c, at };
+      },
+      step(s, t) {
+        const w = s.c.w, e = t - s.start;
+        gildLeader(w, true);
+        events.camera = { x: w.x, y: w.y - 50, z: clamp(director.zoom * 1.1, 1.4, 3) };
+        if (s.caption) s.caption.style.transform = `translate(${w.x}px, ${w.y - 140}px) translate(-50%, -50%)`;
+        if (!s.light) s.light = evEl('vicelight', '<b></b>', w.x, w.y, Math.round(w.y) - 1);
+        s.light.style.transform = `translate(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px) translate(-50%, -88%)`;
+        if (!s.hailed && (w.atMark || (!s.beach && e > 6000))) {
+          s.hailed = t;
+          let n = 0;
+          for (const o of walkers.values()) {
+            if (o === w || o.jan || Math.hypot(o.x - w.x, o.y - w.y) > personH(w.y) * 7) continue;
+            face(o, w.x - o.x);
+            if (n++ < 10) setTimeout(() => events.running?.s === s && walkers.get(o.key) === o && floatAt(o, Math.random() < 0.6 ? 'o7' : '👑', '#ffd27a'), 200 + n * 160);
+          }
+          floatAt(w, '👑', '#ffd27a');
+        }
+        return (s.beach ? ((s.hailed && t - s.hailed > 4800) || e > 45_000) : e > 12_000) ? 'end' : 'play';
+      },
+      end(s) {
+        s.light?.remove(); s.caption?.remove();
+        const w = s.c.w;
+        if (s.beach && w.performer) removeWalker(w);
+        else if (w.performer) { w.leaving = true; w.script = false; w.pause = 0; go(w, entryPoint()); }
+        else { gildLeader(w, false); showRelease(w); }
+      },
+    },
+  };
+  // the Dear Leader is the golden WEOW: 3D: the cutout's face turns gold, with a gold halo and the aura behind it
+  function gildLeader(w, on) {
+    if (!w || w.removed) return;
+    if (on) {
+      if (!('leaderWas' in w)) w.leaderWas = w.emote;
+      if (w.emote?.t !== 'emote' || w.emote.name !== 'WEOW') setEmote(w, { t: 'emote', name: 'WEOW' });
+      w.gold = true;
+      return;
+    }
+    w.gold = false;
+    if (!('leaderWas' in w)) return;
+    const back = lastEmote.get(w.key) || w.leaderWas;
+    delete w.leaderWas;
+    if (back) setEmote(w, back);
+  }
+  const vipSeen = new Map();
+  function vipArrival(w, nick) {
+    const n = nick.toLowerCase(), kind = n === 'mrmouton' ? 'vice' : n === 'destiny' ? 'leader' : null;
+    if (!kind || Date.now() - (vipSeen.get(n) || 0) < 30 * 60_000) return;
+    vipSeen.set(n, Date.now());
+    if (kind === 'leader') w.title = 'DEAR LEADER';
+    events.request(kind, kind === 'leader' ? w : undefined);
+  }
+  events.request = (kind, who) => { if (SHOWS[kind]) { events.queue = { kind, who, at: performance.now() }; events.status = `${showName(kind)}: waiting`; } };
+  addEventListener('visibilitychange', () => { if (!document.hidden && events.queue) events.queue.at = performance.now(); });
+  events.interrupt = (why) => { if (events.running) endShow(`interrupted (${why})`); };
+  function endShow(why) {
+    const r = events.running;
+    if (!r) return;
+    try { r.show.end(r.s); } catch (e) { console.warn('event end', e); }
+    for (const w of r.s.audience || []) showRelease(w);
+    events.running = null; events.camera = null; events.last = r.kind;
+    events.status = `${r.name || EVENT_NAMES[r.kind]}: ${why}`;
+    (events.log ||= []).push(`${new Date().toTimeString().slice(0, 8)} ${events.status} (${((performance.now() - r.s.start) / 1000).toFixed(0)} s)`); if (events.log.length > 12) events.log.shift();
+    director.next = Math.max(director.next, performance.now() + 20_000);
+  }
+  function startShow(kind, manual, who) {
+    const show = SHOWS[kind];
+    const c = show.cast(manual, who);
+    if (!c) return false;
+    director.follow = null; director.spot = null;
+    if (beachShows()) director.turnAt = 0;   // pick a fresh automatic turn after this show
+    const s = show.start(c);
+    if (beachShows()) {   // M44: an audience gathers on the sand
+      const center = c.near || c.marks?.under || (kind === 'leader' ? s.at : null);
+      if (center) { s.audience = gatherBeach(center); s.audienceCenter = center; }
+    }
+    s.start = performance.now();
+    events.running = { kind, show, s, ownsCamera: true, name: showName(kind) };
+    events.status = `${events.running.name}: playing`;
+    return true;
+  }
+  function stepEvents(t) {
+    if (window.Beach?.active && !beachShows()) { events.interrupt('scene change'); return; }   // M44
+    const r = events.running;
+    if (r) {
+      if (r.s.audience) {   // M44: the beach audience turns to the show
+        const [cx] = r.s.audienceCenter;
+        for (const w of r.s.audience) if (w.atMark && w.showFacing !== r.s) { face(w, cx - w.x); w.showFacing = r.s; }
+      }
+      let st;
+      try { st = r.show.step(r.s, t); } catch (e) { console.warn('event', e); report('event:' + r.kind, e); endShow(`failed (${String(e.message || e).slice(0, 80)})`); return; }
+      if (st === 'end') endShow('finished');
+      return;
+    }
+    const qd = events.queue;
+    if (qd) {
+      if (startShow(qd.kind, true, qd.who)) events.queue = null;
+      else if (t - qd.at > 90_000) { events.queue = null; events.status = `${showName(qd.kind)}: unavailable`; }
+      return;
+    }
+    if (!events.enabled || director.follow || director.spot) return;
+    if (t > events.nextBig) { events.nextBig = t + rnd(720, 1200) * 1000; if (startShow('party', false)) return; }
+    if (t > events.nextSmall) {
+      const kinds = Object.keys(SHOWS).filter((k) => SHOWS[k].automatic && SHOWS[k].small && k !== events.last).sort(() => Math.random() - 0.5);
+      for (const k of kinds) if (startShow(k, false)) { events.nextSmall = t + rnd(180, 360) * 1000; return; }
+      events.nextSmall = t + 3000;
+    }
+  }
+
+  // ---------- crowd moments: emote combos and support ----------
+  const emoteHits = new Map(), cheered = new Map();
+  function noteEmotes(key, tokens) {
+    const now = Date.now();
+    for (const n of new Set((tokens || []).filter((t) => t.t === 'emote' || t.t === 'img').map((t) => t.name))) {
+      let m = emoteHits.get(n);
+      if (!m) emoteHits.set(n, (m = new Map()));
+      m.set(key, now);
+      for (const [k, at] of m) if (now - at > 10_000) m.delete(k);
+      if (m.size >= 4 && now - (cheered.get(n) || 0) > 30_000) { cheered.set(n, now); cheer(n); }
+    }
+    if (emoteHits.size > 400) for (const [n, m] of emoteHits) if (![...m.values()].some((at) => now - at < 10_000)) emoteHits.delete(n);
+    if (cheered.size > 200) for (const [n, at] of cheered) if (now - at > 30_000) cheered.delete(n);
+  }
+  let floorFlash = 0;
+  function cheer(name) {
+    const t = performance.now();
+    for (const w of walkers.values()) if (!w.jan && (w.emote?.name === name || onDance(w.x, w.y) || Math.random() < 0.3)) w.cheerUntil = t + rnd(2400, 3400);
+    floorFlash = t + 2500;
+    window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'combo', name } }));
+  }
+  // pixel confetti: 2x2 art pixels, the club's neon colours, falling and fluttering (over the picture, as the page)
+  const confetti = [];
+  let confCv = null, confG = null;
+  function celebrate(kind, nick, n = 1, src = 'd') {
+    if ((kind === 'GIFTSUB' || kind === 'MASSGIFT') && ctl.vipBottle !== false) life()?.vip?.();
+    if (!confCv) {
+      confCv = document.createElement('canvas'); confCv.width = 960; confCv.height = 540;
+      Object.assign(confCv.style, { position: 'absolute', left: '0', top: '0', width: '1920px', height: '1080px', pointerEvents: 'none', imageRendering: 'pixelated' });
+      E.evLayer.parentNode.insertBefore(confCv, E.evLayer);   // over the names, under the event art (club page z 90000 / 95000) confG = confCv.getContext('2d');
+    }
+    const COLS = ['#ff3fc8', '#33e1ff', '#b45cff', '#ffe36b', '#3dff8a', '#ffffff'];
+    const count = Math.min(420, 140 + n * 40);
+    for (let i = 0; i < count; i++) confetti.push({ x: rnd(0, 960), y: rnd(-160, -4), vx: rnd(-12, 12), vy: rnd(45, 90), ph: rnd(0, 6.3), c: COLS[i % COLS.length], wide: Math.random() < 0.5 });
+    const t = performance.now();
+    for (const w of walkers.values()) if (!w.jan && Math.random() < 0.6) w.cheerUntil = t + rnd(2600, 3800);
+    floorFlash = t + 3500;
+    const what = kind === 'GIFTSUB' || kind === 'MASSGIFT' ? (n > 1 ? `GIFTED ${n} SUBS` : 'GIFTED A SUB') : kind === 'DONATION' ? 'DONATED' : kind === 'KICKS' ? 'SENT KICKS' : 'SUBSCRIBED';
+    const where = src === 'k' ? 'KICK' : 'DGG';
+    const small = kind === 'KICKS' ? what : what === 'SUBSCRIBED' ? `SUBSCRIBED ${src === 'k' ? 'ON' : 'TO'} ${where}` : `${what} ON ${where}`;
+    screenNote({ big: `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`, small, ms: 12_000, cls: 'live' });
+    if (window.Beach?.active) {   // M44: the club's screen is off camera at the beach: the thank-you shows over the sand
+      const z = cam.z || 1, el = evEl('thanks', '', cam.x, cam.y - 300 / z, 99999);
+      el.textContent = `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`;
+      const sm = document.createElement('small'); sm.textContent = small; el.append(sm);
+      el.style.transform += ` scale(${(1 / z).toFixed(3)})`;
+      el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 8000, fill: 'forwards' }).onfinish = () => el.remove();
+    }
+    window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'support', nick } }));
+  }
+  function stepConfetti(dt, t) {
+    if (!confG || (!confetti.length && !confCv.dirty)) return;
+    confG.clearRect(0, 0, 960, 540);
+    confCv.dirty = confetti.length > 0;
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const p = confetti[i];
+      p.x += (p.vx + Math.sin(t / 300 + p.ph) * 14) * dt; p.y += p.vy * dt;
+      if (p.y > 545) { confetti.splice(i, 1); continue; }
+      confG.fillStyle = p.c;
+      const flip = Math.sin(t / 120 + p.ph) > 0;
+      confG.fillRect(Math.round(p.x), Math.round(p.y), flip ? 3 : 2, flip ? 2 : 3);
+    }
+  }
+  SB.on('support', (d) => { celebrate(d.kind, d.nick, d.kind === 'MASSGIFT' ? d.n || 1 : 1, 'd'); addSupport('d', d.nick, supportUnits(d, 'd')); });
+  SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote); } });
+
+  // ---------- chat (both crowds) ----------
+  const EVERYONE = q.get('everyone') === '1';
+  function onChat(src, nick, color, text, tokens, panelAdd = false) {
+    if (!nick) return;
+    counts[src]++;
+    const key = `${src}:${nick.toLowerCase()}`;
+    noteEmotes(key, tokens);
+    rememberEmote(key, tokens);
+    let w = walkers.get(key);
+    if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!')) queueLine(w, tokens); return; }
+    if (w?.jan) { removeWalker(w); w = null; }
+    if (w?.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
+    if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
+    if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); applySup(w); }
+    vipArrival(w, nick);
+    w.last = Date.now();
+    if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
+    if (text.startsWith('!')) return;
+    queueLine(w, tokens);
+    if (!w.group && !w.script && !w.seat && !w.goSeat && !w.leaving && w.pause <= 0 && Math.random() < 0.5) hangOut(w);
+  }
+
+  // ---------- control panel: settings and one-off commands ----------
+  const PAGE_ID = `${window.obsstudio ? 'obs' : 'page'}-3d-${Math.random().toString(36).slice(2, 8)}`;
+  let clockSkew = 0;
+  function ack(text, bad) {
+    if (q.get('state') === '0') return;
+    fetch('/ctl/ack', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: PAGE_ID, path: location.pathname, text, bad: !!bad }), keepalive: true }).catch(() => {});
+  }
+  const HIDDEN_NOTE = ' (but this page is in the background: minimized, covered or another tab in front, so nothing moves until it is in front)';
+  let settingsRev = 0, FPS = [0, 30, 60].includes(Number(q.get('fps'))) && q.get('fps') !== null ? Number(q.get('fps')) : 30;
+  function applySettings(v, serverTime, rev) {
+    if (Number.isFinite(serverTime)) clockSkew = serverTime - Date.now();
+    if (!v) return;
+    if (Number.isFinite(rev)) { if (rev < settingsRev) return; settingsRev = rev; }
+    Object.assign(ctl, v);
+    if (!q.has('jan') && Number.isInteger(v.jannies)) JAN_MIN = clamp(v.jannies, 0, 6);
+    if (!q.has('director')) { if (typeof v.director === 'boolean') { const was = director.on; director.on = v.director; if (director.on && !was) director.next = Math.min(director.next, performance.now() + 20_000); }
+      if (Number.isFinite(v.directorEvery)) director.every = clamp(v.directorEvery, 30, 1800); }
+    if (!q.has('zoom') && Number.isFinite(v.directorZoom)) director.zoom = clamp(v.directorZoom, 1.2, 3);
+    if (typeof v.timedEvents === 'boolean') events.enabled = v.timedEvents;
+    if (!q.has('bubstyle') && Number.isInteger(v.bubstyle)) setBubStyle(v.bubstyle);
+    if (!q.has('bubmode') && BUB_MODES.includes(v.bubmode)) BUB_MODE = v.bubmode;
+    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]); }
+    if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 1.6);
+    if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
+    if (!q.has('max') && Number.isInteger(v.maxChatters)) { const was = MAX; MAX = clamp(v.maxChatters, 20, 250); if (MAX < was) retire(); }
+    if (!q.has('fps') && [0, 30, 60].includes(v.fps)) FPS = v.fps;
+    if (!q.has('names')) { if (NAME_MODES.includes(v.names)) NAMES = v.names; else if (typeof v.showNames === 'boolean') NAMES = v.showNames ? 'always' : 'auto'; }
+    if (!q.has('size') && Number.isInteger(v.emoteSize)) SIZE = clamp(v.emoteSize, 50, 200) / 100;
+    // the room's life switches (3d-life.js): showers, the mirror ball's dots, the vendor
+    if (v.showers !== undefined) life()?.setShowers?.(v.showers);
+    life()?.settings?.(ctl);
+    window.ClubLook?.update(v, serverTime);
+    E.onSettings?.(ctl);
+  }
+  function onCtl(m) {
+    if (m.type === 'settings') {
+      applySettings(m.values, m.serverTime, m.rev);
+      if (onCtl.fresh) { onCtl.fresh = false; ack(`connected: live link to the panel open (3D page)${document.hidden ? HIDDEN_NOTE : ''}`); }
+      else ack(`settings applied${document.hidden ? HIDDEN_NOTE : ''}`);
+      return;
+    }
+    if (m.type === 'scene') { if (Number.isFinite(m.serverTime)) clockSkew = m.serverTime - Date.now(); reconcileScene(m.scene || m.value || m, m.serverTime); return; }
+    if (m.type !== 'cmd') return;
+    if (Number.isFinite(m.sceneRev)) sceneRev = Math.max(sceneRev, m.sceneRev);   // (M46: as the page, index.html:2325: a later catch-up with the same revision does nothing)
+    const late = Math.round((Date.now() + clockSkew - (m.at || 0)) / 1000);
+    if (late > 60) { ack(`ignored "${m.cmd}" #${m.seq ?? ''}: it arrived ${late} s late`, true); return; }
+    try { ack(`${runCmd(m)} #${m.seq ?? ''}${document.hidden ? HIDDEN_NOTE : ''}`, document.hidden); }
+    catch (e) { ack(`"${m.cmd}" failed: ${e.message || e}`, true); throw e; }
+  }
+  // M44: where the panel last sent the stream (the club page's reconcileScene): a page that missed the command, reloaded
+  // or reconnected catches up; a scene older than 3 h is the club, an ending older than 2 min is the beach
+  let sceneRev = -1;
+  function reconcileScene(s, serverTime) {
+    const B = window.Beach;
+    if (!s || !B?.onCmd || !(s.rev > sceneRev)) return;
+    if (!B.ready) { setTimeout(() => reconcileScene(s, serverTime), 1000); return; }
+    sceneRev = s.rev;
+    const age = (Number.isFinite(serverTime) ? serverTime : Date.now() + clockSkew) - (s.at || 0);
+    const want = age > 3 * 3600_000 || !['club', 'beach', 'ending'].includes(s.want) ? 'club' : s.want;
+    const have = ['ending', 'ended'].includes(B.mode) ? 'ending' : ['beach', 'toBeach'].includes(B.mode) ? 'beach' : 'club';
+    const cmd = want === 'ending' && age > 120_000 ? (have === 'ending' ? 'ending' : 'beach') : want;
+    if (cmd === have) return;
+    B.onCmd({ type: 'cmd', cmd, at: s.at, seq: 'scene' });
+    ack(`caught up with the panel: ${cmd} (the panel sent "${s.want}" ${Math.round(age / 1000)} s ago, before this page was connected)`);
+  }
+  function runCmd(m) {
+    {
+      const B = window.Beach, nb = B?.logCount ?? B?.log?.length;
+      if (B?.onCmd?.(m)) { const said = (B.logCount ?? B.log.length) !== nb ? B.log[B.log.length - 1].slice(9) : B.mode; return said.startsWith(`${m.cmd}:`) ? said : `${m.cmd}: ${said}`; }
+    }
+    const t = performance.now();
+    if (['beach', 'club', 'ending'].includes(m.cmd)) return `${m.cmd}: the beach isn't loaded on this page (beach=0)`;
+    const W = life()?.weather;
+    if (m.cmd === 'shower' && W) { W.until = t + rnd(60, 90) * 1000; W.next = W.until + rnd(8, 20) * 60_000; }
+    else if (m.cmd === 'dry' && W) { W.until = 0; W.next = t + rnd(8, 20) * 60_000; }
+    else if (m.cmd === 'reload') setTimeout(() => location.reload(), rnd(0, 3000));
+    else if (['next', 'random', 'wide', 'follow', 'peek'].includes(m.cmd)) {
+      events.interrupt('panel ' + m.cmd);
+      if (m.cmd === 'next') director.wantNext = true;
+      else if (m.cmd === 'random') followSomeone();
+      else if (m.cmd === 'follow') m.found = followSomeone(m.nick);
+      else if (m.cmd === 'wide') { director.wantNext = false; director.spot = null; endFollow(); }
+      else if (m.cmd === 'peek') peek(m.spot);
+    } else if (m.cmd === 'runEvent' && SHOWS[m.event]) { events.interrupt('panel run'); events.request(m.event); }
+    else if (m.cmd === 'test') runTest(m.what, m.src === 'k' ? 'k' : 'd');
+    else if (m.cmd === 'say') panelSay(m);
+    else if (m.cmd === 'reset') emptyClub();
+    if (m.cmd === 'runEvent') return SHOWS[m.event] ? `got "${showName(m.event)}", starting it (it waits up to 90 s for chatters it can cast)` : `unknown show ${m.event}`;
+    if (m.cmd === 'follow') return m.found ? `following ${m.nick}` : `${m.nick} is not in the club${director.follow ? ` (still following ${director.follow.w.nick})` : ''}`;
+    if (m.cmd === 'reload') return 'reloading';
+    return `${m.cmd}: done`;
+  }
+  function panelSay(m) {
+    const src = m.src === 'k' ? 'k' : 'd', text = String(m.text || '');
+    const tokens = src === 'k' ? kickTokens(text) : SB.tokenize(text);
+    onChat(src, m.nick, src === 'k' ? '#53fc18' : SB.nickColor(m.nick), text, tokens, true);
+    const w = walkers.get(`${src}:${m.nick.toLowerCase()}`);
+    if (w && m.emote) {
+      const kk = /^\[emote:(\d{1,12}):([^\]\s]{1,40})\]$/.exec(m.emote);
+      const img = kk ? { t: 'img', src: `/kick/emote/${kk[1]}`, name: kk[2] } : seven[m.emote] && !SB.emotes.names.has(m.emote) ? { t: 'img', src: `/7tv/img/${seven[m.emote]}`, name: m.emote } : SB.emotes.names.has(m.emote) ? { t: 'emote', name: m.emote } : null;
+      if (img) setEmote(w, img);
+    }
+  }
+  function emptyClub() {
+    events.interrupt('panel reset');
+    director.follow = null; director.spot = null;
+    for (const e of [...bubbles]) dropBubble(e);
+    for (const w of [...walkers.values()]) { freeSeat(w); removeWalker(w); }
+    groups.length = 0;
+    queue.length = 0;
+  }
+  function runTest(what, src) {
+    const who = src === 'k' ? 'Kick' : 'DGG';
+    if (what === 'sub') { celebrate('SUBSCRIPTION', `Test${who}Sub`, 1, src); addSupport(src, `Test${who}Sub`, 1, null, true); }
+    else if (what === 'gift') { celebrate('GIFTSUB', `Test${who}Gifter`, 1, src); addSupport(src, `Test${who}Gifter`, 1, null, true); }
+    else if (what === 'massgift') { celebrate(src === 'k' ? 'GIFTSUB' : 'MASSGIFT', `Test${who}Gifter`, 10, src); addSupport(src, `Test${who}Gifter`, 10, null, true); }
+    else if (what === 'donation') { celebrate('DONATION', `Test${who}Donor`, 1, src); addSupport(src, `Test${who}Donor`, 2, null, true); }
+    else if (what === 'combo') { const n = pool.includes('PEPE') ? 'PEPE' : pool[0] || 'PEPE'; cheered.set(n, Date.now()); cheer(n); }
+    else if (what === 'janny') {
+      const nick = `Test${who}Mod`, text = 'o7 testing the mop';
+      onModMessage(src, nick, src === 'k' ? '#53fc18' : '#DB4C1C', text, kickTokens(text));
+      seenMods.delete(`${src}:${nick.toLowerCase()}`);
+    }
+    else if (what === 'vice') { events.interrupt('panel test'); events.request('vice'); }
+    else if (what === 'leader') { events.interrupt('panel test'); events.request('leader', { performerTitle: 'DEAR LEADER' }); }
+    // (poll / pollend: the screen module redraws itself, 3d-screen.js)
+  }
+  let clubName = '';
+  async function pollCtl() {
+    try {
+      const r = await (await fetch('/ctl/settings', { cache: 'no-store' })).json(); applySettings(r.values, r.serverTime, r.rev);
+      reconcileScene(r.scene, r.serverTime);   // M44
+      clubName = r.name || '';
+    } catch { /* keep the last */ }
+  }
+
+  // ---------- the door queue (F3; 3D: the marks spaced one emote apart, M42) ----------
+  const queue = [];
+  function maybeQueue(w) {
+    const Q = art.queue;
+    if (!Q?.spots?.length || ctl.doorQueue === false || q.get('queue') === '0' || w.jan || w.script || w.performer || w.leaving || window.Beach?.active) return;   // (at the beach they come onto the sand)
+    const e = (scene.entries || []).find((x) => /sidewalk/i.test(x.name) && Math.hypot(x.x - w.x, x.y - w.y) < 6);
+    if (!e || queue.length >= Q.spots.length) return;
+    queue.push(w); w.queued = true; w.script = true; w.atMark = false; w.pause = 0;
+    go(w, Q.spots[queue.length - 1]);
+  }
+  function stepQueue(t) {
+    for (let i = queue.length - 1; i >= 0; i--) if (walkers.get(queue[i].key) !== queue[i] || !queue[i].queued) queue.splice(i, 1);
+    if (!queue.length) return;
+    const head = queue[0];
+    if (ctl.doorQueue === false || q.get('queue') === '0') { while (queue.length) { const w = queue.shift(); w.queued = false; release(w); w.pause = 0; } return; }
+    if (!head.atMark) return;
+    if (!stepQueue.next || stepQueue.next < t - 20_000) stepQueue.next = t + rnd(1500, 4000);
+    if (t < stepQueue.next) return;
+    stepQueue.next = t + rnd(2500, 6000);
+    life()?.wave?.();
+    queue.shift(); head.queued = false; head.script = false; head.atMark = false; head.pause = 0;
+    go(head, newTarget(head));
+    queue.forEach((w, i) => { w.atMark = false; w.pause = 0; go(w, art.queue.spots[i]); });
+  }
+
+  // ---------- the 3D drawing of a chatter (the page's place(): size, bounce, dance moves, poses) ----------
+  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camFwd = new THREE.Vector3(), feet = new THREE.Vector3(), v3 = new THREE.Vector3();
+  const flatFwd = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+  const HOLD_P = clamp(Number(q.get('holding') ?? 0.5), 0, 1);
+  const WEAR_GLOW = q.get('wear') === 'glow';   // the page's optional ?wear=glow: every chatter glows in their chat's colour
+  // M45: the page's optional ?wear=hat: a party hat in the chat's colour (the page's .hat: 22 x 26, white stripes, in the
+  // emote's scaled box with its bottom 6 px below the feet, moved 30% left and turned 14 degrees; ?wear=ring: 3d-test.js)
+  const WEAR_HAT = q.get('wear') === 'hat', hatMats = {};
+  function hatMat(src) {
+    if (hatMats[src]) return hatMats[src];
+    const col = src === 'k' ? '#3dff5a' : '#3d8bff', c = document.createElement('canvas'); c.width = 52; c.height = 60;
+    const g = c.getContext('2d'); g.translate(4, 2); g.scale(2, 2);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowOffsetY = 2; g.shadowBlur = 2;
+    g.beginPath(); g.moveTo(11, 0); g.lineTo(22, 26); g.lineTo(0, 26); g.closePath(); g.fillStyle = col; g.fill(); g.restore();
+    g.save(); g.beginPath(); g.moveTo(11, 0); g.lineTo(22, 26); g.lineTo(0, 26); g.closePath(); g.clip();
+    const lg = g.createLinearGradient(0, 0, 24, 24);   // the page's 135deg stripes
+    for (const [a, b] of [[0.30, 0.38], [0.58, 0.66]]) { lg.addColorStop(a, 'rgba(255,255,255,0)'); lg.addColorStop(a, 'rgba(255,255,255,.55)'); lg.addColorStop(b, 'rgba(255,255,255,.55)'); lg.addColorStop(b, 'rgba(255,255,255,0)'); }
+    g.fillStyle = lg; g.fillRect(0, 0, 22, 26);
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(11, 1, 4, 0, 7); g.fill(); g.restore();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    return (hatMats[src] = tex);
+  }
+  const hatMaterial = (src) => {   // one per wearer (a sprite's turn is its material's)
+    const m = new THREE.SpriteMaterial({ map: hatMat(src), transparent: true, alphaTest: 0.3, depthWrite: true, toneMapped: false });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
+    m.customProgramCacheKey = () => 'club-hat';
+    return m;
+  };
+  const drinkMats = [];
+  function drinkMat(i) {
+    const D = art.drinks;
+    if (!D?.tex) return null;
+    i %= D.cols * D.rows;
+    if (!drinkMats[i]) {
+      const t = D.tex.clone(); t.repeat.set(1 / D.cols, 1 / D.rows);
+      t.offset.set((i % D.cols) / D.cols, 1 - (Math.floor(i / D.cols) + 1) / D.rows); t.needsUpdate = true;
+      const m = new THREE.SpriteMaterial({ map: t, transparent: true, alphaTest: 0.5, depthWrite: true, toneMapped: false });
+      m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
+      drinkMats[i] = m;
+    }
+    return drinkMats[i];
+  }
+  const fy = (w, h, dt) => {   // the floor height under the chatter, eased (a thin rail or truss top in the height map is one pixel)
+    if (h == null) return w.fy ?? 0.008;
+    if (w.fy == null || Math.abs(h - w.fy) > 4) return h;
+    return w.fy + clamp(h - w.fy, -3 * dt, 3 * dt);
+  };
+  function feetOf(w, out) {
+    const dy = depthY(w);
+    E.posAt(w.x, dy, w.fy ?? 0.008, out);
+    if (dy !== w.y) out.addScaledVector(E.stageUp, (dy - w.y) * E.k);
+    return out;
+  }
+  const reflOn = () => (q.has('chrefl') ? q.get('chrefl') !== '0' : ctl.reflections !== false) && q.get('refl') !== '0';
+  const reflGeo = new THREE.PlaneGeometry(1, 1);
+  function reflMaterial(w) {
+    // F1: the chatter's mirror image on the wet floor, under the feet, fading out (0.8 at the feet, 0.45 halfway, 0); it
+    // keeps the picture's alpha marker (the floor's grade)
+    const m = new THREE.MeshBasicMaterial({ map: w.tex.tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    m.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ` float rv = vMapUv.y; gl_FragColor.a *= rv < .5 ? mix(.8, .45, rv * 2.) : mix(.45, 0., rv * 2. - 1.);\n}`);
+    };
+    return m;
+  }
+  function glowMaterial(w) {   // supporters / the golden WEOW: a halo in their colour behind the emote (the page's drop-shadow glow)
+    const m = new THREE.SpriteMaterial({ map: w.tex.tex, transparent: true, depthWrite: false, toneMapped: false,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+      blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;');   // (M45: mirrored with the emote)
+      s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor = vec4(diffuse * diffuseColor.a * opacity, diffuseColor.a);\n}');
+    };
+    return m;
+  }
+  // M46: the duel ring's picture, drawn as the page's ::before box (40 x 8 content, 2 px border in the role's colour,
+  // border-radius 50%, box-shadow 0 1px 2px #321732), at 2x
+  const duelMats = new Map();
+  function duelRingMat(role) {
+    const col = /^(PEPE|YEEHAW)$/.test(role) ? '#8df5db' : '#ffd58a';
+    if (duelMats.has(col)) return duelMats.get(col);
+    const S = 2, mk = () => { const c = document.createElement('canvas'); c.width = 48 * S; c.height = 18 * S; const g = c.getContext('2d'); g.scale(S, S); return [c, g]; };
+    const [c, g] = mk();
+    g.filter = 'blur(2px)'; g.fillStyle = '#321732'; g.beginPath(); g.ellipse(24, 10, 22, 6, 0, 0, 7); g.fill(); g.filter = 'none';
+    g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.ellipse(24, 9, 22, 6, 0, 0, 7); g.fill();   // (an outer shadow: not inside the box)
+    g.globalCompositeOperation = 'source-over';
+    const [r, rg] = mk();
+    rg.fillStyle = col; rg.beginPath(); rg.ellipse(24, 9, 22, 6, 0, 0, 7); rg.fill();
+    rg.globalCompositeOperation = 'destination-out'; rg.beginPath(); rg.ellipse(24, 9, 20, 4, 0, 0, 7); rg.fill();
+    g.drawImage(r, 0, 0, 48, 18);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, alphaTest: 0.3 });
+    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };   // (the page art's colours: the chatters' marker)
+    duelMats.set(col, m);
+    return m;
+  }
+  let auraTex = null;
+  function auraTexture() {
+    if (auraTex) return auraTex;
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,214,90,.5)'); gr.addColorStop(0.5, 'rgba(255,190,50,.34)'); gr.addColorStop(1, 'rgba(255,170,30,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    for (const [x, y] of [[14, 30], [96, 22], [104, 78], [22, 92]]) { g.fillStyle = 'rgba(255,251,224,.95)'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+    auraTex = new THREE.CanvasTexture(c); auraTex.colorSpace = THREE.SRGBColorSpace;
+    return auraTex;
+  }
+  function pose(w, t, dt, camera) {
+    if (w.bigTo && w.big !== w.bigTo) {
+      const d = Math.min(0.1, (t - (w.bigAt || t)) / 1000), b = w.big || 1;
+      w.big = Math.abs(w.bigTo - b) < 0.004 ? w.bigTo : b + (w.bigTo - b) * Math.min(1, d * 2.2);
+    }
+    w.bigAt = t;
+    // M44: over the stream ending's video a beach chatter stands where its spot table puts them (w.over: screen x, y,
+    // scale against the landing view, visible), as the page's putAt
+    const over = w.over && window.Beach?.screenPoint ? w.over : null;
+    const s = scaleAt(w) * (over ? over[2] : 1);
+    const moving = w.pause <= 0;
+    const beat = (t / 60000) * BPM * Math.PI * 2;
+    let bob = 0, tilt = 0, dx = 0, sx = 1;
+    const b = beat / (Math.PI * 2);
+    if (w.cheerUntil > t) { bob = Math.abs(Math.sin(t / 130 + w.phase)) * 11 * s; tilt = Math.sin(t / 260 + w.phase) * 5; }
+    else if (w.seat) { bob = Math.abs(Math.sin(t / 900 + w.phase)) * 0.8 * s; }
+    else if (w.mopping && moving) { tilt = Math.sin(t / 190 + w.phase) * 9; bob = Math.abs(Math.sin(t / 190 + w.phase)) * 1.2 * s; }
+    else if (moving) bob = Math.abs(Math.sin(t / 160 + w.phase)) * 3 * s;
+    else if (w.jan && !w.leaving && !w.held) { tilt = Math.sin(t / 230 + w.phase) * 7; bob = Math.abs(Math.sin(t / 230 + w.phase)) * 1.5 * s; }
+    else if (onDance(w.x, w.y) || (w.partyDance && w.beach?.show && w.atMark) ||
+      (w.beach?.spot?.kind === 'dance' && w.beach.there && w.atMark && isDancer(w) && !w.couple)) {   // (M45: the page's branch, index.html:790-791: the bonfire party and the boombox dancers)
+      const ph = w.phase * 0.2;
+      switch (w.move) {
+        case 'sway': bob = Math.abs(Math.sin(beat / 2 + ph)) * 2.5 * s; tilt = Math.sin(beat / 4 + ph) * 13; dx = Math.sin(beat / 4 + ph) * 4 * s; break;
+        case 'spin': bob = Math.abs(Math.sin(beat / 2 + ph)) * 3 * s; sx = Math.cos(Math.PI * frac(b / 4)) >= 0 ? 1 : -1; sx *= Math.max(0.15, Math.abs(Math.cos(Math.PI * 2 * frac(b / 4)))); break;
+        case 'jump': bob = Math.sin(Math.PI * frac(b / 2 + ph)) ** 2 * 15 * s; break;
+        case 'shuffle': bob = Math.abs(Math.sin(beat + ph)) * 3 * s; dx = Math.sin(beat / 2 + ph) * 7 * s; tilt = Math.sin(beat + ph) * 4; break;
+        default: bob = Math.abs(Math.sin(beat / 2 + ph)) * 7 * s; tilt = Math.sin(beat / 2 + w.phase) * 6;
+      }
+    }
+    if (w.pose) { const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = 0; }
+    w.seq ??= walkerSeq++;
+    const named = NAMES === 'always' || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w));
+    // 3D: where the chatter stands, and the cutout
+    w.fy = fy(w, E.heightAt(w.x, depthY(w)), dt);
+    feetOf(w, feet);
+    if (over) window.Beach.screenPoint(over[0], over[1], -0.9 - over[1] / 1080 * 0.05, feet);
+    w.feet = (w.feet || new THREE.Vector3()).copy(feet);
+    const k = E.k, emH = emHOf(w), a = w.tex?.aspect || 1, hPx = emH * s, wPx = hPx * a;
+    w.emH = emH;
+    const show = !(w.hold > 0) && !w.hidden && !w.tex?.pending && !w.tex?.failed && (!over || !!over[3]);
+    w.placed = true;
+    const sp = w.sprite;
+    sp.visible = show;
+    sp.position.copy(feet).addScaledVector(camRight, dx * k).addScaledVector(camUp, bob * k);
+    sp.scale.set(wPx * k * sx * (w.flip ? -1 : 1), hPx * k, 1);
+    sp.material.rotation = -tilt * Math.PI / 180;
+    sp.material.userData.gold.value = w.gold ? 1 : 0;
+    sp.material.userData.cut.value = over && (w.wade || 0) > 0 ? w.wade : 0;
+    // glow (supporters in their chat's colour; the golden WEOW gold)
+    const glowOn = show && (w.sup || w.gold || WEAR_GLOW);
+    if (glowOn && !w.glow) { w.glow = new THREE.Sprite(glowMaterial(w)); w.glow.layers.set(2); w.glow.center.set(0.5, 0.06); E.scene3.add(w.glow); }
+    if (w.glow) {
+      w.glow.visible = glowOn;
+      if (glowOn) {
+        w.glow.material.color.set(w.gold ? '#fec947' : w.src === 'k' ? '#3dff5a' : '#3d8bff');
+        w.glow.material.opacity = w.gold ? 0.7 + 0.3 * Math.sin(t / 380) : w.sup ? 0.75 : 0.45;
+        w.glow.position.copy(sp.position).addScaledVector(camFwd, 0.05);
+        w.glow.scale.set(sp.scale.x * 1.16, sp.scale.y * 1.12, 1); w.glow.material.rotation = sp.material.rotation;
+      }
+    }
+    if (w.gold && show && !w.aura) { w.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false })); w.aura.layers.set(2); w.aura.center.set(0.5, 0.5); E.scene3.add(w.aura); }
+    if (w.aura) {
+      w.aura.visible = !!w.gold && show;
+      if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); }
+    }
+    if (WEAR_HAT && show && !w.hat) { w.hat = new THREE.Sprite(hatMaterial(w.src)); w.hat.layers.set(2); w.hat.center.set(0.5, 0.5); E.scene3.add(w.hat); }
+    if (w.hat) {
+      w.hat.visible = WEAR_HAT && show;
+      if (w.hat.visible) {
+        const ang = (-tilt - 14) * Math.PI / 180, hx = 4.4 * s * sx, hy = 7 * s;   // the hat's middle in the body's frame (stage px, y up)
+        w.hat.position.copy(sp.position).addScaledVector(camRight, (hx * Math.cos(-tilt * Math.PI / 180) - hy * Math.sin(-tilt * Math.PI / 180)) * k)
+          .addScaledVector(camUp, (hx * Math.sin(-tilt * Math.PI / 180) + hy * Math.cos(-tilt * Math.PI / 180)) * k).addScaledVector(camFwd, -0.03);
+        w.hat.scale.set(26 * s * k, 30 * s * k, 1); w.hat.material.rotation = ang;
+      }
+    }
+    // the held drink (the page's .held: 26x38 at the emote's right edge, 14% up; on the other side when mirrored)
+    if (w.holds === undefined) w.holds = !w.jan && Math.random() < HOLD_P ? Math.floor(Math.random() * 64) : -1;
+    const wantDrink = !!art.drinks?.tex && w.holds >= 0 && !w.jan && !w.seat && !w.script && ctl.drinks !== false && show;
+    if (wantDrink && !w.drink) { w.drink = new THREE.Sprite(drinkMat(w.holds)); w.drink.layers.set(2); w.drink.center.set(0.5, 0); E.scene3.add(w.drink); }
+    if (w.drink) {
+      w.drink.visible = wantDrink;
+      if (wantDrink) {
+        const side = (w.flip ? -1 : 1) * (sx < 0 ? -1 : 1);
+        w.drink.scale.set(26 * s * k, 38 * s * k, 1);
+        w.drink.position.copy(sp.position).addScaledVector(camRight, side * (wPx * Math.abs(sx) / 2 + 3 * s) * k).addScaledVector(camUp, emH * s * 0.14 * k).addScaledVector(camFwd, -0.02);
+      }
+    }
+    // F1: the reflection on the wet floor (not seated)
+    const seated = !!(w.seat && w.seat.kind === 'seat' && w.pause > 0);
+    const wantRefl = reflOn() && show && !seated && (E.reflHere?.(w.x, w.y) ?? true);
+    if (wantRefl && !w.reflMesh) { w.reflMesh = new THREE.Mesh(reflGeo, reflMaterial(w)); w.reflMesh.layers.set(2); w.reflMesh.matrixAutoUpdate = false; w.reflMesh.renderOrder = -1; E.scene3.add(w.reflMesh); }
+    if (w.reflMesh) {
+      w.reflMesh.visible = wantRefl;
+      if (wantRefl) {
+        const len = 0.85 * hPx * k / E.sinElev, wid = wPx * k * sx * (w.flip ? -1 : 1);
+        const m = w.reflMesh.matrix;
+        // local x along the camera's right (mirrored like the emote), local y from the feet toward the viewer on the floor
+        m.makeBasis(v3.copy(E.stageRightFlat).multiplyScalar(wid), flatFwd.copy(E.towardViewer).multiplyScalar(len), UPV);
+        const p = v3.copy(feet).addScaledVector(E.stageRightFlat, dx * k).addScaledVector(E.towardViewer, len / 2 + bob * k / E.sinElev * 0.5);
+        p.y = (w.fy ?? 0.008) + 0.012;
+        m.setPosition(p);
+        w.reflMesh.matrixWorldNeedsUpdate = true;
+      }
+    }
+    // M46: a beach duel's ring (the page's .w[data-duel]::before): in the room's depth, flat on the sand at the feet, so the
+    // cutout covers its back half as the page's emote covers it (M45 drew it over the cutout in the names' layer)
+    const duelOn = !!w.duel && show && !over;
+    if (duelOn && !w.duelRing) { w.duelRing = new THREE.Mesh(reflGeo, duelRingMat(w.duel)); w.duelRing.layers.set(2); w.duelRing.matrixAutoUpdate = false; w.duelRing.renderOrder = 5; E.scene3.add(w.duelRing); }
+    if (w.duelRing) {
+      if (!w.duel) { w.duelRing.removeFromParent(); w.duelRing = null; }
+      else {
+        w.duelRing.visible = duelOn;
+        if (w.duelRing.material !== duelRingMat(w.duel)) w.duelRing.material = duelRingMat(w.duel);
+        if (duelOn) {
+          // the page's ring box: 44 x 12 px from (-22, -5) at the feet, + its shadow: a 48 x 18 px quad, centre 1 px down
+          const m = w.duelRing.matrix, dz = k / E.sinElev;
+          m.makeBasis(v3.copy(E.stageRightFlat).multiplyScalar(48 * k), flatFwd.copy(E.towardViewer).multiplyScalar(-18 * dz), UPV);
+          const p = v3.copy(feet).addScaledVector(E.towardViewer, 1 * dz); p.y = (w.fy ?? 0.008) + 0.012;
+          m.setPosition(p); w.duelRing.matrixWorldNeedsUpdate = true;
+        }
+      }
+    }
+    // seated drinks (F2): the bar's on the counter's front edge beside them, a booth's or a table's on the table
+    seatedDrink(w, t, k);
+    // names and the overlay points
+    if (named !== w.named) { w.named = named; }
+    w.shown = show;
+    w.s = s;
+    w.hPx = hPx;   // (the overlay's anchors are projected after the frame, overlay())
+  }
+  function seatedDrink(w, t, k) {
+    const D = art.drinks, on = ctl.drinks !== false;
+    const p = D?.tex && on && w.seat && w.seat.kind === 'seat' && w.pause > 0 && t - (w.satAt || 0) >= (w.drinkWait ?? 4000) ? D.spots.get(w.seat.name) : null;
+    if (!p) { if (w.seatDrink) w.seatDrink.visible = false; return; }
+    if (!w.seatDrink) { w.seatDrink = new THREE.Sprite(drinkMat(w.drinkIdx || 0)); w.seatDrink.layers.set(2); w.seatDrink.center.set(0.5, 0); E.scene3.add(w.seatDrink); }
+    const dw = D.w || 22, dh = D.h || 32, sd = w.seatDrink;
+    sd.visible = true; sd.scale.set(dw * k, dh * k, 1);
+    if (/^Bar stool/.test(w.seat.name)) {   // at the bar: just in front of its chatter, on the counter's edge beside them
+      sd.position.copy(w.feet).addScaledVector(E.stageRight, (p.x + 16 - w.x) * k).addScaledVector(E.stageUp, (w.y - (p.y + 12)) * k).addScaledVector(E.viewDir, -0.08);
+    } else {   // booths and tables: standing on the table (its depth line z)
+      const z = p.z ?? p.y, h = E.heightAt(p.x, z);
+      E.posAt(p.x, z, h ?? 0.008, sd.position);
+      sd.position.addScaledVector(E.stageUp, (z - p.y) * k);
+    }
+  }
+
+  // ---------- the frame ----------
+  function step(t, dt, camera) {
+    E.basis(camera, camRight, camUp, camFwd);
+    if (now2() - (step.retry || 0) > 2000) {   // emotes that waited for the emote list
+      step.retry = now2();
+      for (const w of walkers.values()) if (w.tex?.pending && SB.emotes.imageUrls?.size) {
+        if (w.jan) picture(w, SB.emotes.css && SB.emotes.names.has(JAN_EMOTE) ? { t: 'emote', name: JAN_EMOTE } : { t: 'img', src: JAN_IMG, name: 'cpMOP' });
+        else if (w.emote?.t === 'emote' && !SB.emotes.imageUrls.has(w.emote.name)) { w.emote = null; setEmote(w, poolEmote(w.nick)); }
+        else if (w.emote) picture(w, w.emote);
+      }
+      // M45: a picture that failed to load at all: the chatter wears their pool emote (no empty cutout with a ring)
+      for (const w of walkers.values()) if (w.tex?.failed && !w.jan && w.pic?.t === 'img' && !w.costume) { w.emote = null; setEmote(w, poolEmote(w.nick)); }
+    }
+    for (const w of [...walkers.values()]) {
+      if (w.removed) continue;
+      if (!w.qChecked) { w.qChecked = true; maybeQueue(w); }
+      if (w.hold > 0) { w.hold -= dt; continue; }
+      soloSpeech(w, dt);
+      if (w.held && w.pause < 0.5) w.pause = 0.5;
+      if (w.pause > 0) {
+        w.pause -= dt;
+        if (w.pause <= 0 && w.seat) freeSeat(w);
+        if (w.pause <= 0 && !(w.jan || w.leaving) && hangOut(w)) { /* off to talk */ }
+        else if (w.pause <= 0) go(w, w.jan ? janTarget(w) : newTarget(w));
+      } else {
+        const v = personH(w.y) * 0.55 * dt * (w.script ? 1.8 : 1) * (w.slow || 1) * (w.mopping ? 0.42 : 1);
+        if (w.path?.length) {
+          const [px, py] = w.path[0], pdx = px - w.x, pdy = py - w.y, pd = Math.hypot(pdx, pdy);
+          if (pd <= v) { w.x = px; w.y = py; w.path.shift(); }
+          else { w.x += (pdx / pd) * v; w.y += (pdy / pd) * v; if (Math.abs(pdx) > 0.5) face(w, pdx); }
+          continue;
+        }
+        const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
+        if (d <= v && w.leaving) { freeSeat(w); if (w.group) leaveGroup(w); removeWalker(w); continue; }
+        if (d <= v && w.goSeat && w.goSeat.taken === w && w.tx === w.goSeat.x && w.ty === w.goSeat.y && !w.script) {
+          const sp = w.goSeat; w.goSeat = null; w.seat = sp;
+          w.zy = sp.y; w.x = sp.anchor[0]; w.y = sp.anchor[1]; w.tx = w.x; w.ty = w.y;
+          w.pause = sp.kind === 'seat' ? rnd(25, 70) : rnd(15, 40);
+          w.satAt = t; w.drinkIdx = Math.floor(Math.random() * 64); w.drinkWait = rnd(3, 9) * 1000;
+          if (w.seatDrink) { w.seatDrink.removeFromParent(); w.seatDrink = null; }
+          continue;
+        }
+        if (d <= v && w.goSeat) { if (w.goSeat.taken === w) w.goSeat.taken = null; w.goSeat = null; }
+        if (d <= v && w.script) { w.x = w.tx; w.y = w.ty; w.atMark = true; w.pause = 9999; continue; }
+        if (d <= v && w.group) { w.x = w.tx; w.y = w.ty; w.arrived = true; w.pause = 9999; continue; }
+        if (d <= v && w.jan && w.mopping) { w.mopping = false; w.x = w.tx; w.y = w.ty; w.pause = rnd(1, 3.5); continue; }
+        if (d <= v && w.jan && !w.leaving && !w.held && !w.script && !w.group) {
+          const st = mopStrokes(w);
+          if (st.length > 2) { w.mopping = true; const end = st.pop(); w.path = st; [w.tx, w.ty] = end; continue; }
+        }
+        if (d <= v && onDance(w.tx, w.ty)) w.move = ['bounce', 'sway', 'spin', 'jump', 'shuffle', 'bounce'][Math.floor(Math.random() * 6)];
+        if (d <= v) { w.x = w.tx; w.y = w.ty; w.pause = w.jan ? rnd(3, 6) : onDance(w.x, w.y) ? rnd(8, 25) : rnd(3, 12); }
+        else { w.x += (dx / d) * v; w.y += (dy / d) * v; if (Math.abs(dx) > 0.5) face(w, dx); }
+      }
+    }
+    for (const w of walkers.values()) {
+      pose(w, t, dt, camera);
+      // (for the room's life, 3d-life.js: where each chatter is and where they are going)
+      w.at.x = w.x; w.at.y = depthY(w);
+      const walking = w.pause <= 0 && !(w.hold > 0) && (w.path?.length || Math.hypot(w.tx - w.x, w.ty - w.y) > 0.5);
+      w.to = walking ? { x: w.path?.length ? w.path[w.path.length - 1][0] : w.tx, y: w.path?.length ? w.path[w.path.length - 1][1] : w.ty } : null;
+    }
+    stepGroups(dt);
+    stepQueue(t);
+    stepConfetti(dt, t);
+    stepEvents(t);
+    stepDirector(t);
+    try { window.Beach?.step?.(t, dt); } catch (e) { console.warn('beach', e); }   // M44
+    stepCamera(dt);
+    const now = Date.now();
+    for (const e of [...bubbles]) if (now - e.at > BUBBLE_MS || !walkers.has(e.w.key)) dropBubble(e);
+  }
+  const now2 = () => performance.now();
+  // after the picture: names, bubbles, floats, the events' layer (the page camera's own transform)
+  function overlay(camera, dt, pageMode) {
+    E.basis(camera, camRight, camUp, camFwd);
+    const t = performance.now();
+    // M45: the names zoom with the room (the page's name boxes are in its zoomed people layer; its bubbles are not)
+    const zN = pageMode ? E.zoomOf() : 1, zT = `translate(-50%, 0) scale(${zN.toFixed(3)})`;
+    for (const w of walkers.values()) {
+      if (!w.feet) continue;
+      const p = E.project(w.feet);
+      const on = p && w.shown;
+      w.onScreen = !!on;
+      const showTag = on && w.named && NAMES !== 'never';
+      w.tag.style.display = showTag ? '' : 'none';
+      if (showTag) {
+        // M46: the page's box sits 7 px under the feet, 15 px when the admission ring is on (armband.js
+        // .has-admission-band .nm); the box's top is 8 px into the .tag (its mask margin)
+        const T = w.banded ? 15 : 7;
+        w.tag.style.left = `${p[0].toFixed(1)}px`; w.tag.style.top = `${(p[1] + T * zN - 8).toFixed(1)}px`;
+        if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
+        if (!!w.gold !== !!w.tagGold) { w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold); }   // (the page's .w.gold .nm)
+        // M46: hidden behind the room's walk-behind pieces as on the page (the truss, the posts, the bar): the room's depth
+        const m = pageMode && !w.over && E.nameMask ? E.nameMask(w, T) : '';
+        if (m !== (w.tagMask || '')) { w.tagMask = m; w.tag.style.clipPath = m; }
+      }
+      // M45: the duel's marks (the page's .w[data-duel]: a ring at the feet and the role under the name, beach duels)
+      if (w.duel && on) {
+        if (!w.duelEl) { w.duelEl = document.createElement('div'); w.duelEl.innerHTML = '<b></b>'; E.labels.append(w.duelEl); }   // (M46: the ring is in the 3D picture, pose())
+        const cls = `duel${/^(PEPE|YEEHAW)$/.test(w.duel) ? ' pd' : ''}${w.named && NAMES !== 'never' ? '' : ' noname'}`;
+        if (w.duelEl.className !== cls) w.duelEl.className = cls;
+        if (w.duelEl.lastChild.textContent !== w.duel) w.duelEl.lastChild.textContent = w.duel;
+        w.duelEl.style.display = '';
+        w.duelEl.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${zN.toFixed(3)})`;
+      } else if (w.duelEl) { if (w.duel) w.duelEl.style.display = 'none'; else { w.duelEl.remove(); w.duelEl = null; } }
+      const head = E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 10) * E.k));
+      w.head = head ? [head[0], head[1]] : null;
+      if (w.floats?.length) {
+        w.floats = w.floats.filter((f) => f.el.isConnected);
+        const top = E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 30) * E.k));
+        for (const f of w.floats) {
+          const u = Math.min(1, (t - f.at) / 2200);
+          if (!top) { f.el.style.display = 'none'; continue; }
+          f.el.style.display = '';
+          f.el.style.left = `${top[0].toFixed(1)}px`; f.el.style.top = `${(top[1] - 46 * u).toFixed(1)}px`; f.el.style.opacity = String(1 - u * u);
+        }
+      }
+    }
+    layoutBubbles(dt);
+    evLayer.style.display = pageMode ? '' : 'none';
+    if (pageMode) {
+      const z = E.zoomOf(), k = `translate(${(960 - cam.x * z).toFixed(2)}px, ${(540 - cam.y * z).toFixed(2)}px) scale(${z.toFixed(4)})`;
+      if (k !== evLayer.dataset.k) { evLayer.dataset.k = k; evLayer.style.transform = k; }
+    }
+  }
+
+  // ---------- start: the walk grid, the hang-out spots, the server link ----------
+  buildNav(); buildHangSpots();
+  function kickListen(chat) {
+    const es = new EventSource('/kick/events');
+    es.onopen = () => { onCtl.fresh = true; };
+    es.onerror = () => { if (es.readyState !== EventSource.CLOSED) ack('live link to the panel dropped, reconnecting', true); };
+    es.addEventListener('ctl', (ev) => { try { const m = JSON.parse(ev.data); onCtl(m); E.onCtl?.(m); } catch (e) { console.warn('ctl', e); } });
+    es.addEventListener('support', (ev) => { if (!chat) return; try { const d = JSON.parse(ev.data); celebrate(d.kind, d.nick, d.n || 1, 'k'); addSupport('k', d.nick, supportUnits(d, 'k')); } catch (e) { console.warn('support', e); } });
+    es.onmessage = (ev) => {
+      if (!chat) return;
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (!m?.nick || !m.text) return;
+      const color = /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : SB.nickColor(m.nick);
+      const mod = Array.isArray(m.badges) && m.badges.includes('moderator');
+      (mod ? onModMessage : onChat)('k', m.nick, color, m.text, kickTokens(m.text));
+    };
+  }
+  async function start() {
+    if (q.get('dgg') !== '0') SB.on('msg', (m) => (isDggMod(m) ? onModMessage : onChat)('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens));
+    kickListen(q.get('kick') !== '0');
+    await pollCtl(); setInterval(pollCtl, 120_000);
+    const loadSeven = async () => { try { const s7 = await (await fetch('/7tv/set.json')).json(); if (s7 && typeof s7 === 'object' && Object.keys(s7).length) { seven = s7; return true; } } catch { /* again later */ } return false; };
+    if (!await loadSeven()) { const t7 = setInterval(async () => { if (await loadSeven()) clearInterval(t7); }, 120_000); }
+    for (let i = 0; i < 100 && !SB.emotes.names.size; i++) await new Promise((r) => setTimeout(r, 100));
+    pool = POOL_WANT.filter((n) => SB.emotes.names.has(n));
+    if (pool.length < 4) pool = [...SB.emotes.names].slice(0, 40);
+    await pollMods(); setInterval(pollMods, 60_000);
+    setTimeout(janDuty, 4000); setInterval(janDuty, 5000);
+    findBoxyEmotes();
+  }
+  // "Now" on the panel: the page reports what it shows every 2 s (?state=0 off)
+  function startState(getStats) {
+    if (q.get('state') === '0') return;
+    let closed = false;
+    const send = () => {
+      if (closed) return;
+      let st; try { st = getStats(); } catch { return; }
+      const body = { id: PAGE_ID, obs: !!window.obsstudio, path: location.pathname, chatters: { dgg: [...walkers.values()].filter((w) => w.src === 'd' && !w.jan).length, kick: [...walkers.values()].filter((w) => w.src === 'k' && !w.jan).length },
+        jannies: activeJannies().length, camera: st.cam, event: events.running ? events.running.name || EVENT_NAMES[events.running.kind] : '', evstatus: events.status, hidden: document.hidden,
+        scene: window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing the stream ending', ended: 'stream ending over' }[window.Beach.mode] || window.Beach.mode : 'in the club (3D page)', look: window.ClubLook?.current?.() ?? '', rain: (st.rain || 0) > 0.05, poll: E.screen?.()?.livePoll?.()?.question || '', mascots: st.mascots || '', fps: st.fps };
+      fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+    };
+    setInterval(send, 2000);
+    addEventListener('visibilitychange', send);
+    addEventListener('pagehide', (e) => { if (e.persisted) return; closed = true; fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: PAGE_ID, closed: true }), keepalive: true }).catch(() => {}); });
+  }
+  const camText = () => `${cam.z.toFixed(2)}${director.follow ? ' follow ' + director.follow.w.nick : director.spot ? ' spot ' + director.spot.name : events.camera ? ' show' : ''}${director.on ? '' : ' (director off)'}`;
+  function stats() {
+    const all = [...walkers.values()];
+    return { walkers: walkers.size, dancers: all.filter(isDancer).length, onFloor: all.filter((w) => onDance(w.x, w.y)).length,
+      wrongSide: all.filter((w) => w.pause > 0 && onDance(w.x, w.y) !== isDancer(w)).length, dgg: counts.d, kick: counts.k, bubbles: bubbles.length,
+      jannies: activeJannies().map((j) => `${j.src}:${j.nick}${j.auto ? ' (stand-in)' : ''}`), seated: all.filter((w) => w.seat).length,
+      groups: groups.map((g) => `${g.spot?.name || 'janny ' + g.jan?.nick}:${g.members.filter((m) => m.arrived).length}/${g.members.length}`).join(' | '),
+      queuedLines: all.reduce((n, w) => n + (w.lines?.length || 0), 0), routed: all.filter((w) => w.path?.length).length, leaving: all.filter((w) => w.leaving).length,
+      moves: all.filter((w) => onDance(w.x, w.y) && w.pause > 0).map((w) => w.move).join(','), nav: nav ? `${nav.cols}x${nav.rows}` : '', doorQueue: queue.length,
+      sup: all.filter((w) => w.sup).length, event: events.status, eventLog: (events.log || []).join(' | '), cam: camText(),
+      danceZoom: DANCE_ZOOM.spot ? `on, ${Math.round((DANCE_ZOOM.spot.until - performance.now()) / 1000)} s left` : DANCE_ZOOM.since ? 'arming' : 'off',
+      names: NAMES, bubmode: BUB_MODE, bubstyle: BUB_STYLE, max: MAX, size: SIZE, fpsCap: FPS };
+  }
+  // M44: what club/3d-beach.js drives (the club page's window.__club for club/beach.js)
+  const beatAt = (t) => (t / 60000) * BPM;
+  const clubApi = { walkers, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
+    events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
+    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack };
+  window.__club = clubApi;
+  return {
+    clubApi,
+    walkers, cam, director, events, ctl, queue, groups, stats, step, overlay, start, startState, onDance, inPoly, personH, scaleAt,
+    get floorFlash() { return floorFlash; }, get FPS() { return FPS; }, get clubName() { return clubName; },
+    activeJannies, floatAt, celebrate, cheer, peek, followSomeone, run: (k) => events.request(k), hangSpots: () => hangSpots.map((h) => h.name),
+    wide: () => { director.spot = null; endFollow(); }, dancersNow,
+    debug: { findPath, segClear, clearPx, onFloor, nav: () => nav, newTarget },
+  };
+}

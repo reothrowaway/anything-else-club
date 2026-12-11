@@ -292,5 +292,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   // M42 hd: for the overlay pass after the room's final pass: the room's depth (native size) and the camera's range
   function setDepth(depthTex, native, outScale) { depthU.sceneDepth.value = depthTex; depthU.native.value.copy(native); depthU.outScale.value = outScale; }
   function overlayCam(cam) { depthU.camNear.value = cam.near; depthU.camFar.value = cam.far; depthU.camPersp.value = cam.isPerspectiveCamera ? 1 : 0; }
-  return { quad, overlay, setDepth, overlayCam, draw, screenNote, onCtl, ctl, get canvas() { return cv; } };
+  // M43: the screen's lines for the page's events (tx) and whether it shows a poll or a note now (the director's peek)
+  const busy = () => !!(livePoll() || (note && Date.now() < note.until));
+  return { quad, overlay, setDepth, overlayCam, draw, screenNote, onCtl, ctl, tx, busy, livePoll, get canvas() { return cv; } };   // (M46: livePoll for the panel's "Now" report)
 }

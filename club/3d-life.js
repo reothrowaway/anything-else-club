@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 
 const PACK = '/club/art/pack-m/', LIFE = '/club/art/club-life-a/';
+const q = new URLSearchParams(location.search);
 const BPM = 118;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -86,15 +87,20 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     // hard vertical seam at x 1185 was the right edge of the spot.2.3 beam's rectangle
     if (additive) Object.assign(mat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor,
       blendDst: THREE.OneFactor, blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    // M45: see-through art blends by its own alpha and leaves the picture's alpha (the room's marker under it) alone. The
+    // alpha 0.99 below had made every pixel over the 0.01 cut nearly opaque: the drain steam and the truss haze showed as
+    // hard multicoloured speckle (review of pass A)
+    else if (soft) Object.assign(mat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor, blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     // like the chatters: alpha 0.99 in the picture, so the outline and stepped shading leave the finished art alone
     mat.onBeforeCompile = (s) => {
-      s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}');
+      if (!soft) s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}');
       if (cut > 0) {
         s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
         s.fragmentShader = 'varying float clubV;\n' + s.fragmentShader.replace('void main() {', `void main() { if (clubV < ${cut.toFixed(4)}) discard;`);
       }
     };
-    if (cut > 0) mat.customProgramCacheKey = () => `club-card-cut-${cut}`;
+    mat.customProgramCacheKey = () => `club-card-${cut}-${soft ? 's' : ''}`;
     const sp = new THREE.Sprite(mat);
     sp.layers.set(layer);
     sp.renderOrder = additive ? 2 : 0;
@@ -143,6 +149,12 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     mascots[who] = m;
   }
   const want = (m, st, t, ms) => { if (m.states.has(st)) { m.want = st; m.until = t + ms; } };
+  // M43: the page's mascot rules (club/index.html stepMascots): big moments (combos, subs, the party, the welcome) make the
+  // sheep hype and the cat cheer; the cat serves people seated on bar stools (shake, pour, the drink reaches one of them);
+  // the vendor holds out a cup to someone walking past (panel `vendor`); the bouncer waves only for the door queue
+  let momentUntil = 0, mirrorOn = true, vendorOn = true;
+  addEventListener('club-moment', () => { momentUntil = performance.now() + 6000; });
+  const hooks = {};
   const clockOf = (c, t) => (c.a.clock === 'music' ? musicTick(t) : tick12(t));
   const walkerList = () => [...walkers.values()];
   const settled = (w) => !w.to && w.pause > 0;
@@ -151,18 +163,30 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   function stepMascots(t) {
     for (const [who, m] of Object.entries(mascots)) {
       const base = m.states.has('groove') ? 'groove' : 'idle';
-      if (t > m.until) {
+      if (t < momentUntil) want(m, who === 'cat' ? 'cheer' : 'hype', t, 4000);
+      else if (t > m.until) {
         if (who === 'sheep') { if (t > m.next) { m.next = t + rnd(20, 40) * 1000; want(m, 'scratch', t, rnd(4, 8) * 1000); } else m.want = base; }
-        else if (who === 'cat') {
-          // someone standing at the bar (the stools' row): shake, then pour; a wipe of the counter now and then
-          const atBar = walkerList().some((w) => !w.jan && settled(w) && w.at.y > 380 && w.at.y < 470 && w.at.x > 1060 && w.at.x < 1300);
-          if (m.serve && m.cur === 'shake') { m.serve = false; want(m, 'pour', t, 3000); }
-          else if (m.serve) m.want = 'shake';
-          else if (atBar && t > m.next) { m.next = t + rnd(12, 25) * 1000; m.serve = true; want(m, 'shake', t, 3500); }
-          else if (t > m.next + 8000 && Math.random() < 0.002) want(m, 'wipe', t, 6000);
+        else if (who === 'vendor') {   // someone walks past the cart: a little white cup held out
+          const sp = vendorSpot, ph0 = hooks.personH || (() => 60);
+          const near = sp && vendorOn && t > m.next && walkerList().find((w) => !w.seat && !w.jan && w.pause <= 0 && Math.hypot(w.x - sp[0], (w.y - sp[1]) * 1.8) < ph0(sp[1]) * 2.4);
+          if (near) { m.next = t + rnd(14, 30) * 1000; want(m, 'serve', t, 3500); if (Math.random() < 0.6) setTimeout(() => walkers.get(near.key) === near && hooks.floatAt?.(near, '☕', '#ffe9a8'), 1400); }
           else m.want = base;
-        } else if (who === 'bouncer' || who === 'vendor') {
-          if (t > m.next && Math.random() < 0.004) { m.next = t + rnd(14, 30) * 1000; want(m, who === 'bouncer' ? 'wave' : 'serve', t, 3000); }
+        }
+        else if (who === 'bouncer') m.want = base;
+        else if (who === 'cat') {
+          const atBar = walkerList().some((w) => w.seat && /stool/i.test(w.seat.name || '') && w.pause > 0);
+          if (m.drink && m.cur === 'pour') {   // the drink reaches someone on a bar stool
+            m.drink = false;
+            const ws = walkerList().filter((w) => w.seat && /stool/i.test(w.seat.name || ''));
+            const w = ws[Math.floor(Math.random() * ws.length)];
+            if (w) setTimeout(() => { if (walkers.get(w.key) !== w) return; hooks.floatAt?.(w, ['🍹', '🍸', '🥂', '🍺'][Math.floor(Math.random() * 4)], '#ffe9a8'); w.drinkWait = 0; }, 2200);
+          }
+          if ((m.serve || m.drink) && t - (m.serveAt || 0) > 20_000) { m.serve = m.drink = false; }
+          if (m.serve && m.cur === 'shake') { m.serve = false; m.drink = true; want(m, 'pour', t, 3000); }
+          else if (m.serve) m.want = 'shake';
+          else if (m.drink) m.want = 'pour';
+          else if (atBar && t > m.next && m.states.has('shake') && m.states.has('pour')) { m.next = t + rnd(12, 25) * 1000; m.serve = true; m.serveAt = t; want(m, 'shake', t, 3500); }
+          else if (t > m.next + 8000 && Math.random() < 0.002) want(m, 'wipe', t, 6000);
           else m.want = base;
         }
       }
@@ -208,14 +232,21 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     traffic.push({ v, lane, parts, t0: t, held: 0, holding: false, done: false });
   }
   const ROAD = -0.36;
-  function stepTraffic(t) {
+  function stepTraffic(t, dt) {
     for (const lane of lanes.values()) {
       if (!laneNext.has(lane.id)) laneNext.set(lane.id, t + rnd(2, 10) * 1000);
-      if (t > laneNext.get(lane.id)) { spawnVehicle(lane, t); laneNext.set(lane.id, t + rnd(7, 22) * 1000); }
+      if (t > laneNext.get(lane.id) && !window.Beach?.crossing) { spawnVehicle(lane, t); laneNext.set(lane.id, t + rnd(7, 22) * 1000); }
     }
+    // M45: chatters crossing to the beach (the page's look-02, index.html stepTraffic): cars wait before the crosswalk
+    const xing = window.Beach?.crossing;
     for (const tr of traffic) {
       const L = tr.lane, dur = (L.duration_frames || 120) / (L.fps || 12) * 1000 / (tr.v.body?.speed || 1), hold = tr.v.dropoff && L.taxi_hold;
       let u = (t - tr.t0 - tr.held) / dur;
+      if (xing && !tr.holding) {
+        const [q0, q1] = L.path, dir = Math.sign(q1[0] - q0[0]) || 1, cx = q0[0] + (q1[0] - q0[0]) * u, cy = q0[1] + (q1[1] - q0[1]) * u;
+        const gap = dir > 0 ? xing.x0 - cx : cx - xing.x1;
+        if (gap > 0 && gap < 260 && cy > xing.y0 && cy < xing.y1) { tr.held += dt * 1000; u = (t - tr.t0 - tr.held) / dur; tr.waiting = true; } else tr.waiting = false;
+      } else tr.waiting = false;
       if (hold && !tr.holdDone && u >= hold.at) { if (!tr.holding) { tr.holding = true; tr.hs = t; } u = hold.at; if (t - tr.hs > (hold.frames / 12) * 1000) { tr.holdDone = true; tr.holding = false; tr.held += t - tr.hs; } }
       if (u > 1) { tr.done = true; continue; }
       const [p0, p1] = L.path, x = p0[0] + (p1[0] - p0[0]) * u, y = p0[1] + (p1[1] - p0[1]) * u;
@@ -368,6 +399,8 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     mascot('bouncer', 946, 920, -0.15, 1 - 38 / 49),   // (M42: without the reflection under the feet, see card())
     mascot('vendor', 448, 1018, -0.15, 1 - 55 / 82),
   ]);
+  const vIdle = byId.get(manifest.assets.find((a) => a.group === 'mascot.vendor' && a.state === 'idle')?.id);
+  const vendorSpot = vIdle ? [vIdle.x + vIdle.w / 2, vIdle.y + vIdle.h] : null;
   // music-clock and ambient loops on the room's own props (pulled a little toward the viewer, over the model's prop)
   const loops = [];
   for (const [id, ax, ay, back, plane] of [
@@ -431,6 +464,76 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const dominoes = await propPiece('loop.booth-dominoes-hand', undefined, undefined, -0.25);
   const press = await propPiece('loop.bar-lime-press', undefined, undefined, -0.25);
   for (const c of [record, sparkler, dominoes]) if (c) c.level = 0;
+  // M43: the limbo set (the page's event.limbo loops: the near stand, the set and the crossbar) stands on the dance floor
+  // while the limbo event plays; the drain steam rises off the road and the haze hangs under the truss (the page's two
+  // see-through overlays, here soft cards standing in the room at the drain and over the middle of the dance floor, so
+  // nearer chatters are in front of them and the room behind is hazed)
+  const limboSet = [];
+  for (const id of ['loop.limbo-set', 'loop.limbo-crossbar', 'loop.limbo-near-stand']) {
+    const a = byId.get(id); if (!a) continue;
+    const c = await packPiece(id, a.x + a.w / 2, a.y + a.h - 2, -0.1);
+    if (c) { c.level = 0; limboSet.push(c); }
+  }
+  let limboOn = false;
+  const steam = q.get('steam') === '0' ? null : await packPiece('loop.road-drain-steam', 1217, 905, 0, { plane: ROAD, soft: true });
+  const haze = q.get('haze') === '0' ? null : await packPiece('loop.truss-floor-haze', 650, 650, 0, { soft: true });
+  // M45: as the page draws them into its room picture (index.html stepArt, under the chatters and the walk-behind pieces):
+  // over the room, under every chatter, shadow, reflection and sprite, with no depth test, so the cards no longer cut
+  // through the truss, the DJ booth and the road (the dark cyan bar at the truss foot was that cut)
+  for (const c of [steam, haze]) if (c) { c.sp.renderOrder = -2; c.sp.material.depthTest = false; }
+  // M46: the page draws a walk-behind piece over the room picture (so over the steam and the haze) only while someone stands
+  // behind it (index.html markHoldouts: a chatter's box behind the piece and overlapping it); then the lamp post's base is
+  // over the steam, the truss over the haze. Here each card carries a mask: the shown pieces' own pixels over its
+  // rectangle, redrawn when the set of shown pieces changes (checked twice a second)
+  const HOLD_SKIP = /bar-stair-[0-9]|Bar stair|west-return|West return|mascot-vendor/i;
+  async function holdMask(c) {
+    if (!c) return null;
+    const a = c.a, pieces = [];
+    for (const h of manifest.assets) {
+      if ((h.role || h.kind) !== 'walker-holdout' || HOLD_SKIP.test(`${h.id} ${h.name || ''}`)) continue;
+      if (h.x >= a.x + a.w || h.x + h.w <= a.x || h.y >= a.y + a.h || h.y + h.h <= a.y) continue;
+      const img = await loadImage(PACK + h.file);
+      if (img) pieces.push({ h, img, z: Math.round(h.base_y ?? h.y + h.h), need: false });
+    }
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(a.w / 2); cv.height = Math.ceil(a.h / 2);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    const mat = c.sp.material, prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      prev(sh, r);
+      sh.uniforms.clubHold = { value: tex };
+      sh.vertexShader = 'varying vec2 clubHoldUv;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubHoldUv = uv;');
+      sh.fragmentShader = 'uniform sampler2D clubHold; varying vec2 clubHoldUv;\n' + sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a *= 1. - texture2D(clubHold, clubHoldUv).a;\n}');
+    };
+    const key0 = mat.customProgramCacheKey();
+    mat.customProgramCacheKey = () => `${key0}-hold-${a.id}`;
+    mat.needsUpdate = true;
+    let drawn = '';
+    const st = function step() {
+      const boxes = [];
+      for (const w of walkerList()) {
+        if (!w.feet || w.hidden || w.over) continue;
+        const sc = w.s || 1, hw = (88 * sc) / 2 + 40, dy = w.at?.y ?? w.y;
+        boxes.push([w.x - hw, w.y - (w.emH || 60) * sc - 20, w.x + hw, w.y + 26, Math.round(dy)]);
+      }
+      let key = '';
+      for (const p of pieces) {
+        const h = p.h;
+        p.need = boxes.some((b) => b[4] < p.z && b[0] < h.x + h.w && b[2] > h.x && b[1] < h.y + h.h && b[3] > h.y);
+        key += p.need ? '1' : '0';
+      }
+      if (key === drawn) return;
+      drawn = key;
+      const g = cv.getContext('2d');
+      g.clearRect(0, 0, cv.width, cv.height);
+      for (const p of pieces) if (p.need) g.drawImage(p.img, (p.h.x - a.x) / 2, (p.h.y - a.y) / 2, p.h.w / 2, p.h.h / 2);
+      tex.needsUpdate = true;
+    };
+    st.shown = () => pieces.filter((p) => p.need).map((p) => p.h.id);   // (debug: the pieces over the card now)
+    st.id = a.id;
+    return st;
+  }
+  const holdSteps = q.get('holdmask') === '0' ? [] : (await Promise.all([holdMask(steam), holdMask(haze)])).filter(Boolean);
+  let holdAt = 0;
   // weather (stepWeather): a light shower now and then (45-90 s, fading in and out), then dry for 8-20 min; `?rain=1` keeps
   // it raining; the panel's `showers` setting off = no new showers
   const weather = { rain: 0, next: performance.now() + rnd(4, 12) * 60_000, until: 0, showers: true };
@@ -459,6 +562,10 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     ease(record, atJuke, 0.2);
     ease(sparkler, t < vipUntil, 0.15);   // F5: a gifted sub brings the VIP bottle's sparkler for 25 s
     ease(dominoes, settledNear(1761, 569, 95), 0.2);   // someone settled at booth 1769: a hand plays dominoes
+    for (const c of limboSet) ease(c, limboOn, 0.12);
+    if (t - holdAt > 500) { holdAt = t; for (const f of holdSteps) f(); }   // M46
+    if (steam) { steam.frame(Math.floor(k) % (steam.a.frames || 1)); steam.show(true, 0.85); }
+    if (haze) { haze.frame(Math.floor(k) % (haze.a.frames || 1)); haze.show(true, 0.55 + 0.25 * Math.sin(t / 7000)); }
     if (press) {   // the lime press plays once when the cat pours
       const f = Math.floor(((t - pressAt.t) / 1000) * (press.a.fps || 12)), n = press.a.frames || 1;
       if (f >= 0 && f < n) { press.frame(f); press.show(true); } else press.show(false);
@@ -469,11 +576,11 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   function step(t) {
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
     stepMascots(t);
-    stepTraffic(t);
+    stepTraffic(t, dt);
     for (const c of loops) {
       const a = c.a, n = a.frames || 1;
       c.frame(Math.floor(a.clock === 'music' ? musicTick(t) : tick12(t)) % n);
-      if (a.group === 'mirrorball') c.show(true, 0.7 + 0.3 * kickEnv(beatAt(t)));
+      if (a.group === 'mirrorball') c.show(mirrorOn, 0.7 + 0.3 * kickEnv(beatAt(t)));
       else c.show(true);
     }
     if (life.frog) stepFrog(life.frog, t);
@@ -488,6 +595,12 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const vip = () => { vipUntil = performance.now() + 25_000; };
   const setShowers = (on) => { weather.showers = on !== false; };
   const wave = () => { const m = mascots.bouncer; if (m) want(m, 'wave', performance.now(), 2600); };
-  const states = () => ({ skater: life.skater?.st, raccoon: life.raccoon?.st, ibis: life.ibis?.st, cat: mascots.cat?.cur, sheep: mascots.sheep?.cur, bouncer: mascots.bouncer?.cur, vendor: mascots.vendor?.cur });
-  return { step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, count: () => all.filter((c) => c.sp.visible).length, sprites: all };
+  const states = () => ({ carsWaiting: traffic.filter((x) => x.waiting).length, cars: traffic.length, skater: life.skater?.st, raccoon: life.raccoon?.st, ibis: life.ibis?.st, cat: mascots.cat?.cur, sheep: mascots.sheep?.cur, bouncer: mascots.bouncer?.cur, vendor: mascots.vendor?.cur });
+  // M43: the panel's switches (mirror ball, vendor), the limbo set, a mascot state asked for by an event, the page's hooks
+  const settings = (v) => { mirrorOn = v.mirrorBall !== false; vendorOn = v.vendor !== false; };
+  const setLimbo = (on) => { limboOn = !!on; };
+  const hasLimbo = () => limboSet.length > 0;
+  const wantState = (who, st, ms) => { const m = mascots[who]; if (m) want(m, st, performance.now(), ms); };
+  return { holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks,
+    count: () => all.filter((c) => c.sp.visible).length, sprites: all };
 }

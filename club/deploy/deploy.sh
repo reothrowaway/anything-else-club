@@ -71,6 +71,14 @@ if [ "$INSTANCE" = test3dclub ]; then
   M3D="$(grep -E "q\.get\('model'\) \|\|" "$CLUB/3d-test.js" | grep -oE "/club/art/club3d-[a-z0-9]+/" | head -n 1)"
   [ -n "$M3D" ] && [ -d "$MM$M3D" ] || { echo "3d-test.js: default model folder not found ($M3D)" >&2; exit 1; }
   cp -r "$MM$M3D" "$OUT/club/art/"
+  # every other art folder the 3D page loads (the beach model beach3d-a since M44, 11 Dec 2026); club3d-a is only the
+  # ?model= rollback and stays local
+  for d in $(grep -ohE "/club/art/[a-z0-9-]+/" "$CLUB"/3d-*.js "$CLUB/3d-test.html" | sort -u); do
+    [ -d "$OUT$d" ] && continue
+    [ "$d" = /club/art/club3d-a/ ] && continue
+    [ -d "$MM$d" ] || { echo "the 3D page loads $d, which is not on this PC" >&2; exit 1; }
+    cp -r "$MM$d" "$OUT/club/art/"
+  done
   # every 3D module the page imports must be in the bundle
   for m in $(grep -ohE "['\"](\./|/club/)3d-[a-z0-9-]+\.js['\"]" "$OUT"/club/3d-*.js "$OUT/club/3d-test.html" | grep -oE '3d-[a-z0-9-]+\.js' | sort -u); do
     [ -f "$OUT/club/$m" ] || { echo "the 3D page imports $m, which is not in the bundle" >&2; exit 1; }

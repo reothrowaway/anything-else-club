@@ -1,15 +1,19 @@
 // 3D test of the club (owner, 10 Dec 2026): the room drawn live with three.js from a glTF of the club scene; chatters
 // from real DGG and Kick chat walk the club's own walk area (scene.json) as emote cutouts standing in the 3D room.
-// Proof of concept: no shows, jannies, panel or director. See 3d-test.html for the address options and keys.
+// M43 (11 Dec 2026, "reach full parity"): the club page's crowd, director, shows, crowd moments and panel run here too
+// (club/3d-crowd.js). See 3d-test.html for the address options and keys.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { emoteTexture as animatedEmote, release as releaseEmote, tickEmotes, emoteStats } from './3d-emotes.js';
+import { tickEmotes, emoteStats } from './3d-emotes.js';
+import { makeCrowd } from './3d-crowd.js';
 import { makeScreen } from './3d-screen.js';
 import { makeLife } from './3d-life.js';
+import { makeBeach } from './3d-beach.js';
+import { makeMirror } from './3d-mirror.js';
 
 const q = new URLSearchParams(location.search);
 const W = 1920, H = 1080;
@@ -27,6 +31,8 @@ const canvas = document.getElementById('gl');
 const labels = document.getElementById('labels');
 const msg = document.getElementById('msg');
 const help = document.getElementById('help');
+const label = document.getElementById('label'), bubbles = document.getElementById('bubbles'), evLayer = document.getElementById('ev');
+if (q.get('label') === '0') label.remove();
 const fit = () => { const k = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `translate(${(innerWidth - W * k) / 2}px, ${(innerHeight - H * k) / 2}px) scale(${k})`; };
 addEventListener('resize', fit); fit();
 
@@ -49,10 +55,24 @@ const loader = new GLTFLoader();
 const draco = new DRACOLoader(); draco.setDecoderPath('/club/vendor/three/addons/libs/draco/');
 loader.setDRACOLoader(draco);
 loader.setMeshoptDecoder(MeshoptDecoder);
+const rnd = (a, b) => a + Math.random() * (b - a);
 const getJson = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
 let room = null, meshes = [], center = new THREE.Vector3(), pmrem = null, envRT = null;
 let useBakedLight = false;
+// ---------- M44: the beach below the club (club/art/beach3d-a, the beach-h scene in the club model's world) ----------
+// One tall orthographic picture: the club (stage y 0-1079), the park and the beach (1080-2687). The beach model is drawn
+// with the beach pack's own picture projected onto it from the page camera (club/3d-beach.js composes that picture as the
+// club page does: the night and sunset plates, their loops and lights, the rain), so at the page camera it is the pack
+// pixel for pixel and in free fly the same colours lie on the 3D shapes; faces the page camera never sees keep the
+// model's own colours. ?beach=0 leaves the beach out, ?beachmodel= picks another model.
+const BEACH_MODEL = q.get('beachmodel') || '/club/art/beach3d-a/beach.glb';
+// M45: the seam at stage y 1080 (the club page: the club's picture above, the park plate below). With the page camera the
+// club model is clipped at that line and the beach model below it, so neither shows on the other's side: the club's
+// near lane and curb no longer reach into the park in navy and grey; `seam=0` turns it off. (free fly: both whole)
+const SEAM = { plane: new THREE.Plane(), c: 0, on: { value: 0 }, enabled: q.get('seam') !== '0', night: { value: null }, k: { value: 0 } };
+const BW = { mesh: null, plateTex: null, seen: null, sunU: { value: null }, sunK: { value: 0 }, viewRect: { value: new THREE.Vector4(0, 0, 0, 0) },
+  plateU: { value: null }, ready: false, anchors: null };
 
 function applyCamera(c, gltfCam) {
   // camera.json (Astra M36): position + rotation in glTF axes, vertical fov or ortho size, Blender lens shift
@@ -117,10 +137,10 @@ function captureReflections() {
   const cube = new THREE.CubeCamera(0.05, 2000, rt);
   cube.position.copy(center).add(new THREE.Vector3(0, 1.4, 0));
   scene.add(cube);
-  const vis = []; for (const w of walkers.values()) { vis.push(w.sprite.visible); w.sprite.visible = false; }
+  const ws = crowd ? [...crowd.walkers.values()] : [], vis = []; for (const w of ws) { vis.push(w.sprite.visible); w.sprite.visible = false; }
   scene.environment = null;
   cube.update(renderer, scene);
-  let i = 0; for (const w of walkers.values()) w.sprite.visible = vis[i++];
+  let i = 0; for (const w of ws) w.sprite.visible = vis[i++];
   pmrem ||= new THREE.PMREMGenerator(renderer);
   envRT?.dispose();
   envRT = pmrem.fromCubemap(rt.texture);
@@ -332,7 +352,7 @@ function updateMirror(plane, camera) {
   for (const input of mirrorInputs) input.map.value = input.plane.reflector.getRenderTarget().texture;
 }
 
-function updateMovingMirrors(now) {
+function updateMovingMirrors(now, cam) {
   if (!mirrors.size || now - lastMirrorTime < 55) return;
   cam.updateMatrixWorld();
   const planes = [...mirrors.values()];
@@ -714,10 +734,10 @@ function prepareLook() {
       tiles.set(base, tileMat);
       tileMat.customProgramCacheKey = () => 'club-dance-tile-' + base.uuid;
       tileMat.onBeforeCompile = (shader) => {
-        shader.uniforms.clubBeat = beatU; shader.uniforms.clubBoost = tileBoostU;
+        shader.uniforms.clubBeat = beatU; shader.uniforms.clubBoost = tileBoostU; shader.uniforms.clubFlash = flashU;
         shader.vertexShader = 'attribute float clubTone; attribute vec2 clubRC; varying float tileTone; varying vec2 tileRC;\n' + shader.vertexShader.replace(
           '#include <project_vertex>', '#include <project_vertex>\n tileTone = clubTone; tileRC = clubRC;');
-        shader.fragmentShader = 'varying float tileTone; varying vec2 tileRC; uniform float clubBeat; uniform float clubBoost[48];\n' +
+        shader.fragmentShader = 'varying float tileTone; varying vec2 tileRC; uniform float clubBeat; uniform float clubBoost[48]; uniform float clubFlash;\n' +
           'float tileHash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
           // deeper teal and hot magenta (target tiles about 58,155,169 and 175,68,161), each tile a little different
           float tileLum = dot(outgoingLight, vec3(.2126, .7152, .0722));
@@ -743,7 +763,10 @@ function prepareLook() {
           else if (mode < 2.5) on = abs(mod(floor(b * 2.), 8.) - c) < .5 ? 1. : (abs(mod(floor(b * 2.) + 4., 8.) - c) < .5 ? .5 : .1);
           else on = tileHash(floor(b) * 97. + r * 13. + c) > .6 ? kick : .1;
           // M42: dancers light the tile under them (the club page's tileBoost: +0.45 a dancer)
-          tileC *= min(1.70, .78 + .55 * on + .60 * clubBoost[int(r * 8. + c + .5)]);` : ''}
+          // M43: the floor flashes on big moments (combos, subs, the party, the welcome: the page's floorFlash), checkered on
+          // the half beat
+          float fl = clubFlash * .5 * exp(-fract(b * 2.) * 4.) * (mod(r + c + floor(b * 2.), 2.) > .5 ? 1. : .3);
+          tileC *= min(1.70, .78 + .55 * on + .60 * clubBoost[int(r * 8. + c + .5)] + 1.1 * fl);` : ''}
           outgoingLight = tileC;
           #include <opaque_fragment>`);
       };
@@ -868,10 +891,14 @@ function setupHalo() {
   const mat = new THREE.ShaderMaterial({
     uniforms: { picture: {value:haloTarget.texture}, bloom: { value: bloomA ? bloomA.texture : null },
       depth: { value: haloTarget.depthTexture || null }, camNear: { value: .1 }, camFar: { value: 400 }, camPersp: { value: 0 },
-      native: { value: new THREE.Vector2(size.x, size.y) }, pxScale: { value: 2 / PX }, outScale: { value: HD ? PX : 1 } }, depthTest:false, depthWrite:false,
+      native: { value: new THREE.Vector2(size.x, size.y) }, pxScale: { value: 2 / PX }, outScale: { value: HD ? PX : 1 },
+      // M44: the club at sunset (the beach pack's club-sunset picture, as the club page crossfades it during the trip) and
+      // the view's stage rectangle (page camera only; 0 in free fly)
+      sunTex: BW.sunU, sunK: BW.sunK, viewRect: BW.viewRect, nightTex: SEAM.night, seamK: SEAM.k }, depthTest:false, depthWrite:false,
     vertexShader: `varying vec2 vst; void main() { vst = uv; gl_Position = vec4(position.xy,0.,1.); }`,
     fragmentShader:`varying vec2 vst; uniform sampler2D picture; uniform sampler2D bloom; uniform sampler2D depth;
       uniform float camNear, camFar, camPersp, pxScale, outScale; uniform vec2 native;
+      uniform sampler2D sunTex; uniform float sunK; uniform vec4 viewRect; uniform sampler2D nightTex; uniform float seamK;
       // M42: at the full-size canvas every output pixel reads the middle of its native pixel (2x2 blocks, as before)
       vec2 st;
       vec3 bright(vec2 d) {
@@ -893,6 +920,9 @@ function setupHalo() {
                    + bright(vec2(-2.8,2.8))+bright(vec2(2.8,2.8)));
         vec4 base = texture2D(picture,st);
         vec3 c = base.rgb;
+        // M44: the beach (alpha marker 0.97) is the beach pack's own picture, projected from the page camera onto the
+        // beach model: it keeps its colours exactly (no outline, glow, grade or stepping; written as display colour)
+        float plate = step(.965, base.a) * step(base.a, .975);
         ${OUTLINE ? `
         // M41: the art's dark outlines. One native pixel (2 stage px at px=2; scaled at px=1) on the near side of every
         // depth step (silhouettes) and on creases (the depth's second difference: zero on any flat face under the
@@ -904,7 +934,7 @@ function setupHalo() {
         float crease = (abs(dl + dr - 2. * d0) + abs(du + dd - 2. * d0)) / (1. + .02 * d0);
         float edge = max(sil, .75 * smoothstep(.05, .16, crease));
         float cm = max(c.r, max(c.g, c.b));
-        edge *= (1. - smoothstep(.55, .95, cm)) * (1. - step(.985, base.a) * step(base.a, .995));
+        edge *= (1. - smoothstep(.55, .95, cm)) * (1. - step(.985, base.a) * step(base.a, .995)) * (1. - plate);
         c = mix(c, c * vec3(.22, .16, .30) + vec3(.004, .001, .010), edge * .85);` : ''}
         c += glow*.06;
         ${BLOOM ? 'c += texture2D(bloom, st).rgb * .20;' : ''}
@@ -933,6 +963,23 @@ function setupHalo() {
         c = mix(pow(g, vec3(2.2)), c, max(step(.985, base.a) * step(base.a, .995), step(.955, base.a) * step(base.a, .965)));` : ''}
         gl_FragColor = vec4(max(c, vec3(0.)),1.);
         #include <colorspace_fragment>
+        if (plate > .5) gl_FragColor.rgb = base.rgb;
+        // M44: the club turns to the banner sunset during the trip (the club page's club-sunset crossfade, under the
+        // chatters: alpha marker 0.99 keeps them)
+        // M45: the club's last 48 rows over the seam ease into the page's own club picture (pack-m lit.png; at sunset the
+        // club-sunset picture, below), so the 3D club meets the park plate's painting without a step (trips and the beach only)
+        if (seamK > .5 && viewRect.z > 0.) {
+          vec2 sq = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
+          float chat0 = step(.985, base.a) * step(base.a, .995), band = smoothstep(1032., 1080., sq.y);
+          if (sq.y < 1080. && band > 0. && plate < .5 && chat0 < .5)
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(nightTex, vec2(sq.x / 1920., 1. - sq.y / 1080.)).rgb, band);
+        }
+        if (sunK > .001 && viewRect.z > 0.) {
+          vec2 sp = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
+          float chat = step(.985, base.a) * step(base.a, .995);
+          if (sp.y < 1080. && sp.y >= 0. && plate < .5 && chat < .5)
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(sunTex, vec2(sp.x / 1920., 1. - sp.y / 1080.)).rgb, sunK);
+        }
       }`
   });
   haloQuad = fullQuad(mat);
@@ -944,18 +991,21 @@ function renderBloom() {
   renderer.setRenderTarget(bloomA); renderer.render(bloomBlurY, haloCamera);
 }
 
-// ---------- the club's walk area, in page pixels (scene.json), mapped onto the 3D floor ----------
-let walk = [], avoid = [], person = null, spots = [], entries = [];
+// ---------- the club's floor under a stage pixel ----------
+// M43: the crowd (club/3d-crowd.js, the club page's own code) lives in stage pixels; these map a stage pixel to the room.
+// `stageCam` is the page camera as it stands at zoom 1 (the director moves the drawing camera's crop, not this one).
+let stageCam = null;
+const SC = () => stageCam || pageCam;
+let walk = [], avoid = [];
 const inPoly = (x, y, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
-const walkPoly = (x, y) => walk.findIndex((p) => inPoly(x, y, p));
-const free = (x, y) => walkPoly(x, y) >= 0 && !avoid.some((p) => inPoly(x, y, p));
+const free = (x, y) => walk.some((p) => inPoly(x, y, p)) && !avoid.some((p) => inPoly(x, y, p));
 const ray = new THREE.Raycaster();
 const floorCache = new Map();
 // the 3D floor point under a page pixel: the first up-facing surface the page camera's ray hits there
 function floorAt(x, y) {
   const k = `${Math.round(x / 4)},${Math.round(y / 4)}`;
   if (floorCache.has(k)) return floorCache.get(k);
-  ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), pageCam);
+  ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), SC());
   let out = null;
   for (const h of ray.intersectObjects(meshes, false)) {
     const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
@@ -964,352 +1014,303 @@ function floorAt(x, y) {
   floorCache.set(k, out);
   return out;
 }
-// how tall a chatter is there: the club page's person height (scene.json, by page y) turned into metres at that point
-const tmpV = new THREE.Vector3();
-function heightAt(p, y) {
-  const hPx = person ? person.hTop + ((y - person.yTop) * (person.hBottom - person.hTop)) / (person.yBottom - person.yTop) : 60;
-  const a = tmpV.copy(p).project(pageCam).y, b = tmpV.copy(p).add(new THREE.Vector3(0, 1, 0)).project(pageCam).y;
-  const pxPerM = Math.abs(b - a) * H / 2;
-  return pxPerM > 1 ? Math.max(0.3, Math.min(4, hPx / pxPerM)) : 1.5;
+// M43: the same "first up-facing surface" for every stage pixel at once: the room drawn once from the page camera into a
+// float target at 960x540, writing the world height of up-facing faces only (walls and risers are left out, so the floor
+// behind them wins, as in floorAt). A chatter's feet are then the page camera's ray through their stage pixel at that
+// height: exactly where the club page draws them, at the room's depth, with no ray cast per step.
+// M44: the height map covers the whole tall stage (the club, y 0-1079, and the park and the beach below it, y 1080-2687:
+// one orthographic picture, club/art/beach3d-a/camera.json), 960x1344, the beach model included; one float per pixel
+// M45: below the club (stage y >= 1080) the chatters' map leaves out up-facing faces higher than 0.8 m (the lifeguard
+// tower's roof and deck, umbrella canopies, the monument, palm crowns): a chatter walking behind one stands on the sand
+// behind it, hidden by it, as on the page (before, the roof was the "floor" there and a chatter stood on it). The bonfire
+// stumps (0.43 m) stay. The full map (HM.all) is kept for the beach's page pieces (3d-mirror.js: the lifeguard on the deck).
+const HM = { w: W / 2, h: 1344, data: null, all: null, cap: Number(q.get('hmcap')) || 0.8 };
+function buildHeightMap(cap = null) {
+  const rt = new THREE.WebGLRenderTarget(HM.w, HM.h, { type: THREE.FloatType, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { viewDir: { value: SC().getWorldDirection(new THREE.Vector3()) } },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform vec3 viewDir; varying vec3 vW;
+      void main() { vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(n, viewDir) > 0.) n = -n; if (n.y < .6) discard;
+        ${cap != null ? `if ((${HM.h}. - gl_FragCoord.y) * 2. >= 1080. && vW.y > ${Number(cap).toFixed(3)}) discard;` : ''}
+        gl_FragColor = vec4(vW.y, 0., 0., 1.); }` });
+  const bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  const tall = SC().clone(); tall.near = -90; tall.setViewOffset(W, H, 0, 0, W, HM.h * 2); tall.updateProjectionMatrix();   // (the sea's near edge: see frame)
+  scene.overrideMaterial = mat; scene.background = null;
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, tall);
+  const data = new Float32Array(HM.w * HM.h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, HM.w, HM.h, data);
+  renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.setClearColor(cc, ca);
+  rt.dispose(); mat.dispose();
+  const h = new Float32Array(HM.w * HM.h);
+  let n = 0; for (let i = 0; i < h.length; i++) { if (data[i * 4 + 3] > 0.5) { h[i] = data[i * 4]; n++; } else h[i] = NaN; }
+  HM.data = n > 1000 ? h : null;   // (no float targets: the ray casts of floorAt instead)
+  HM.filled = n;
 }
-function randomSpot(poly) {
-  for (let t = 0; t < 40; t++) {
-    let x, y;
-    if (Math.random() < 0.3 && spots.length) { const s = spots[(Math.random() * spots.length) | 0]; x = s.x + (Math.random() - 0.5) * 30; y = s.y + (Math.random() - 0.5) * 16; }
-    else { const p = walk[poly ?? ((Math.random() * walk.length) | 0)]; const xs = p.map((v) => v[0]), ys = p.map((v) => v[1]); x = Math.min(...xs) + Math.random() * (Math.max(...xs) - Math.min(...xs)); y = Math.min(...ys) + Math.random() * (Math.max(...ys) - Math.min(...ys)); }
-    if (!free(x, y) || (poly != null && walkPoly(x, y) !== poly) || atDoor(x, y)) continue;
-    const p3 = floorAt(x, y);
-    if (p3) return { x, y, p: p3 };
-  }
-  return null;
+function hAtAll(x, y) {   // M45: the first up-facing surface, props included (the beach's page pieces)
+  if (!HM.all) return hAt(x, y);
+  const ix = Math.max(0, Math.min(HM.w - 1, Math.floor(x / 2))), iy = Math.max(0, Math.min(HM.h - 1, Math.floor(y / 2)));
+  const v = HM.all[(HM.h - 1 - iy) * HM.w + ix];
+  return v === v ? v : null;
 }
-// a straight walk stays inside one walk area and out of the furniture (checked along the line in page pixels)
-const clearLine = (a, b) => { for (let i = 1; i < 12; i++) { const t = i / 12; if (!free(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false; } return true; };
-
-// ---------- emote pictures as cutout textures ----------
-// M41: animated, looping as on the real club page (club/3d-emotes.js); M40's first-frame textures are gone
-const POOL = ['PEPE', 'YEE', 'AYAYA', 'FeelsGoodMan', 'OMEGALUL', 'PepeLaugh', 'Klappa', 'WEOW', 'Wowee', 'AngelThump', 'GIMI', 'monkaS'];
-const resized = (entry) => { for (const w of walkers.values()) if (w.tex === entry) sizeSprite(w); };
-const emoteTexture = (e, who) => animatedEmote(e, who, resized);
-
-// ---------- chatters ----------
-const walkers = new Map();
-const kickTokens = (text) => {
-  const out = []; let last = 0;
-  for (const m of text.matchAll(/\[emote:(\d{1,12}):([^\]\s]{1,40})\]/g)) {
-    if (m.index > last) out.push(...SB.tokenize(text.slice(last, m.index)));
-    out.push({ t: 'img', src: `/kick/emote/${m[1]}`, name: m[2] }); last = m.index + m[0].length;
-  }
-  if (last < text.length) out.push(...SB.tokenize(text.slice(last)));
-  return out;
-};
-const pickEmote = (tokens) => tokens.find((t) => t.t === 'emote' || t.t === 'img');
-function poolEmote(nick) { const names = POOL.filter((n) => SB.emotes.imageUrls?.has(n)); return { t: 'emote', name: names.length ? names[SB.hashHue(nick) % names.length] : 'PEPE' }; }
-// M39: an emote is never taller than the club's person height there (scene.json person, 55-68 stage px), and a
-// wide one is never wider than 1.25 of it (the real club's penguins are about 52-55 px)
-function sizeSprite(w) {
-  const a = w.tex.aspect || 1, h = a > 1.25 ? w.h * 1.25 / a : w.h;
-  w.sprite.scale.set(h * a, h, 1);
+function hAt(x, y) {
+  if (!HM.data) { const p = floorAt(x, y); return p ? p.y : null; }
+  const ix = Math.max(0, Math.min(HM.w - 1, Math.floor(x / 2))), iy = Math.max(0, Math.min(HM.h - 1, Math.floor(y / 2)));
+  const v = HM.data[(HM.h - 1 - iy) * HM.w + ix];
+  return v === v ? v : null;
 }
-function setEmote(w, e) {
-  w.want = e;
-  const was = w.tex;
-  w.tex = emoteTexture(e, w.key);
-  if (was && was !== w.tex) releaseEmote(was);
-  w.sprite.material.map = w.tex.tex; w.sprite.material.needsUpdate = true;
-  sizeSprite(w);
-}
-function makeWalker(key, src, nick) {
-  const start = randomSpot();
-  if (!start) return null;
-  const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.5, depthWrite: true });
-  // M41: chatters carry alpha 0.99 in the picture, so the outline pass leaves them as they are
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
-  const sprite = new THREE.Sprite(mat);
-  sprite.layers.set(2);
-  sprite.center.set(0.5, 0);   // stands on its feet
-  sprite.position.copy(start.p);
-  scene.add(sprite);
-  const tag = document.createElement('div'); tag.className = `tag ${src}`; tag.textContent = nick; labels.append(tag);
-  const w = { key, src, nick, sprite, tag, bub: null, bubUntil: 0, at: start, to: null, pause: Math.random() * 3, h: heightAt(start.p, start.y), last: Date.now(), phase: Math.random() * 6 };
-  return w;
-}
-function retire() {
-  if (walkers.size <= MAX) return;
-  const quiet = [...walkers.values()].filter((w) => !w.jan).sort((a, b) => a.last - b.last)[0];
-  if (quiet) removeWalker(quiet);
-}
-function removeWalker(w) {
-  w.sprite.removeFromParent(); w.sprite.material.dispose(); w.tag.remove(); w.bub?.remove(); w.drink?.removeFromParent();
-  releaseEmote(w.tex);
-  walkers.delete(w.key);
-}
-function say(w, tokens) {
-  w.bub?.remove();
-  const b = document.createElement('div'); b.className = 'bub';
-  let used = 0;
-  for (const t of tokens) {
-    if (used > 110) { b.append('…'); break; }
-    if (t.t === 'emote') { b.append(SB.emoteEl(t.name, 24)); used += 4; }
-    else if (t.t === 'img') { const i = new Image(); i.className = 'ie'; i.src = t.src; b.append(i); used += 4; }
-    else { const v = t.v.slice(0, 110 - used); b.append(v); used += v.length; }
-  }
-  labels.append(b); w.bub = b; w.bubUntil = performance.now() + 7000; w.bubW = undefined;
-}
-function onChat(src, nick, text, tokens) {
-  if (!room || !nick) return;
-  const key = `${src}:${nick.toLowerCase()}`;
-  let w = walkers.get(key);
-  // M41: a janny on duty just talks (as the club page: a mod who is mopping keeps mopping)
-  if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!')) say(w, tokens); return; }
-  if (w?.jan) { removeWalker(w); w = null; }
-  if (text.startsWith('!')) return;
-  if (!w) { w = makeWalker(key, src, nick); if (!w) return; walkers.set(key, w); setEmote(w, pickEmote(tokens) || poolEmote(nick)); retire(); maybeQueue(w); }
-  else { const e = pickEmote(tokens); if (e) setEmote(w, e); }
-  w.last = Date.now();
-  say(w, tokens);
-  if (!w.to && !w.queued && Math.random() < 0.5) w.pause = 4 + Math.random() * 4;   // stops to talk
-}
-
-// M42: the panel's showers, drinks and door queue switches (as the club page's ctl)
-const ctlValues = {};
-function lifeSetting(v) {
-  if (!v) return;
-  Object.assign(ctlValues, v);
-  if (v.showers !== undefined) life?.setShowers?.(v.showers);
-  if (v.drinks !== undefined) drinksOn = v.drinks !== false;
-  if (v.doorQueue !== undefined && !q.has('queue')) queueOn = v.doorQueue !== false;
-}
-function janSetting(v) { if (!q.has('jan') && Number.isInteger(v?.jannies)) JAN_MIN = Math.max(0, Math.min(6, v.jannies)); }
-// ---------- jannies (club/index.html, owner 6 Dec 2026 "remember always") ----------
-// Mods never walk in as ordinary chatters: a mod's message (DGG `moderator`, Kick `moderator` badge) brings in a cpMOP
-// penguin (DGG's MOPPING emote, else the club's cpMOP picture) wearing their name that mops patches of the club's floor
-// (off the dance floor, away from the other jannies) in slow back-and-forth strokes and says their messages; 10 min
-// without a message and it clocks off. Even with no mod chatting, at least JAN_MIN are on duty: mods online in DGG chat
-// (server /mods), then Kick mods and mods seen in chat, then the DinkDonk list; those stand-ins hand over after a
-// 15-25 min shift. ?jan= sets the minimum (panel setting `jannies`, default 2), ?janidle= the quiet time.
-let JAN_MIN = Math.max(0, Math.min(6, Math.round(Number(q.get('jan') ?? 2))));
-const JAN_MAX = 6, JAN_IDLE = Math.max(20, Math.min(3600, Number(q.get('janidle')) || 600)) * 1000;
-const JAN_EMOTE = 'MOPPING', JAN_IMG = '/club/assets/cpMOP.webp';
-const MOD_LIST = ['tdnPanda', 'Lemmiwinks', 'Mitch', 'Bing', 'Titan'];
-const seenMods = new Map();
-let serverMods = { dgg: [], kick: [] };
-const isDggMod = (m) => Array.isArray(m.features) && m.features.includes('moderator') && !m.features.includes('admin') && !m.features.includes('bot');
-const activeJannies = () => [...walkers.values()].filter((w) => w.jan && !w.leaving);
-const rnd = (a, b) => a + Math.random() * (b - a);
-// the club's own floor (not the sidewalks, not the tiny door thresholds), as clubFloorPolys
-let floorPolys = null;
-function clubFloor() {
-  if (floorPolys) return floorPolys;
-  const area = (p) => Math.abs(p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + x * y2 - x2 * y; }, 0) / 2);
-  floorPolys = walk.filter((p) => !p.some((v) => v[1] >= 1040) && area(p) > 5000);
-  return floorPolys;
-}
-const onDance = (x, y) => !!dance && inPoly(x, y, dance);
-let dance = null;
-function floatAt(w, text, color) {   // "🧹 janny on duty", o7: rises over the chatter and fades
-  const f = document.createElement('div');
-  f.className = 'float'; f.textContent = text; f.style.color = color;
-  labels.append(f);
-  w.floats = (w.floats || []).concat({ el: f, at: performance.now() });
-  setTimeout(() => f.remove(), 2400);
-}
-function janTarget(w) {
-  const others = activeJannies().filter((o) => o !== w);
-  for (let i = 0; i < 40; i++) {
-    const poly = clubFloor()[(Math.random() * clubFloor().length) | 0];
-    if (!poly) break;
-    const s = randomSpot(walk.indexOf(poly));
-    if (!s || onDance(s.x, s.y) || Math.hypot(s.x - w.at.x, s.y - w.at.y) < 120) continue;
-    if (others.some((o) => o.to && Math.hypot(o.to.x - s.x, o.to.y - s.y) < 240)) continue;
-    if (janLine(w.at, s)) return s;
-  }
-  return null;
-}
-// a janny's walk keeps off the dance floor (the club page routes non-dancers around it)
-const janLine = (a, b) => { if (!clearLine(a, b)) return false; for (let i = 1; i < 12; i++) { const t = i / 12; if (onDance(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false; } return true; };
-// mop strokes around where the janny stands: sideways along the floor's slant, a step forward each stroke
-function mopStrokes(w) {
-  const L = rnd(26, 46), n = 6 + Math.floor(Math.random() * 6), side = Math.random() < 0.5 ? 1 : -1;
-  const ax = 1, ay = 0.48 * side, bx = -0.42 * side, by = 0.9;
-  const pts = [];
-  let prev = w.at;
-  for (let i = 1; i <= n; i++) {
-    const fw = (i - n / 2) * 7, st = i % 2 ? L : -L;
-    const x = w.at.x + ax * st / 2 + bx * fw, y = w.at.y + ay * st / 2 + by * fw * 0.35;
-    if (!free(x, y) || onDance(x, y) || !janLine(prev, { x, y })) break;
-    const p = floorAt(x, y);
-    if (!p) break;
-    prev = { x, y, p }; pts.push(prev);
-  }
-  return pts;
-}
-function addJanny(src, nick, auto) {
-  const key = `${src}:${nick.toLowerCase()}`;
-  const old = walkers.get(key);
-  if (old) removeWalker(old);
-  const w = makeWalker(key, src, nick);
-  if (!w) return null;
-  w.jan = true; w.auto = auto; w.lastMsg = Date.now();
-  // starts on the club's floor, off the dance floor
-  for (let i = 0; i < 30 && (onDance(w.at.x, w.at.y) || !clubFloor().some((p) => inPoly(w.at.x, w.at.y, p))); i++) {
-    const s0 = randomSpot(walk.indexOf(clubFloor()[(Math.random() * clubFloor().length) | 0]));
-    if (s0) { w.at = s0; w.sprite.position.copy(s0.p); w.h = heightAt(s0.p, s0.y); }
-  }
-  w.until = auto ? Date.now() + rnd(15, 25) * 60_000 : 0;
-  walkers.set(key, w);
-  setEmote(w, SB.emotes.css && SB.emotes.names.has(JAN_EMOTE) ? { t: 'emote', name: JAN_EMOTE } : { t: 'img', src: JAN_IMG, name: 'cpMOP' });
-  w.tag.classList.add('jan');
-  w.pause = 0;
-  setTimeout(() => { if (walkers.get(key) === w) { floatAt(w, '🧹 janny on duty', '#7ff7f0'); salute(w); } }, 600);
-  return w;
-}
-function salute(j) {   // chatters near a janny coming on duty salute them (o7)
-  let n = 0;
-  for (const w of walkers.values()) {
-    if (n >= 6 || w === j || w.jan) continue;
-    if (Math.hypot(w.at.x - j.at.x, w.at.y - j.at.y) > 300) continue;
-    n++;
-    setTimeout(() => walkers.has(w.key) && floatAt(w, 'o7', '#cfe8ff'), 300 + n * 140);
+// M46: what hides a chatter's name. The club page's names are in the chatter's element, so a walk-behind piece in front of
+// the chatter (the truss, a post, the bar, a rail) covers the name too. Here: the room's nearest opaque surface at every
+// 2x2 stage pixel of the tall stage (club, park and beach), its depth along the page camera and its height, once at
+// load. A name pixel is hidden where that surface is nearer than the chatter's feet and stands above the floor they are
+// on (the floor in front of the feet is nearer as well, but it is floor). `namehide=0` off.
+const OCC = { w: W / 2, h: 1344, t: null, y: null, cache: new Map() };
+function buildOccMap() {
+  const rt = new THREE.WebGLRenderTarget(OCC.w, OCC.h, { type: THREE.FloatType, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { o0: { value: SR.o0.clone() }, dd: { value: SR.d.clone() } },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform vec3 o0, dd; varying vec3 vW; void main() { gl_FragColor = vec4(dot(vW - o0, dd), vW.y, 0., 1.); }' });
+  const hidden = [];
+  scene.traverse((o) => { if ((o.isMesh || o.isSprite || o.isPoints || o.isLine) && o.visible) { const m = [].concat(o.material || [])[0]; if (o.isSprite || !m || m.transparent || m.depthWrite === false) { o.visible = false; hidden.push(o); } } });
+  const bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  const tall = SC().clone(); tall.near = -90; tall.layers.set(0); tall.setViewOffset(W, H, 0, 0, W, OCC.h * 2); tall.updateProjectionMatrix();
+  scene.overrideMaterial = mat; scene.background = null; renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, tall);
+  const data = new Float32Array(OCC.w * OCC.h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, OCC.w, OCC.h, data);
+  renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.setClearColor(cc, ca);
+  for (const o of hidden) o.visible = true;
+  rt.dispose(); mat.dispose();
+  OCC.t = new Float32Array(OCC.w * OCC.h); OCC.y = new Float32Array(OCC.w * OCC.h);
+  for (let r = 0; r < OCC.h; r++) for (let c = 0; c < OCC.w; c++) {   // (rows top down, as the stage)
+    const i = ((OCC.h - 1 - r) * OCC.w + c) * 4, j = r * OCC.w + c;
+    if (data[i + 3] > 0.5) { OCC.t[j] = data[i]; OCC.y[j] = data[i + 1]; } else { OCC.t[j] = 1e9; OCC.y[j] = -1e9; }
   }
 }
-// M42: a janny clocking off walks out through the nearest door it can reach in a straight line (the club page's
-// janLeave goes to an entry point); the door swings open as it gets there, then it is gone. No clear line: it fades out
-// where it stands, as before.
-function janLeave(w) {
-  w.leaving = true; w.mop = null; w.mopping = false; w.pause = 0; w.to = null;
-  const doorsIn = (entries || []).filter((e) => /door/i.test(e.name || ''))
-    .map((e) => ({ e, d: Math.hypot(e.x - w.at.x, e.y - w.at.y) })).sort((a, b) => a.d - b.d);
-  for (const { e } of doorsIn) {
-    const p = floorAt(e.x, e.y + 6);
-    if (p && clearLine(w.at, { x: e.x, y: e.y + 6 })) { walkTo(w, { x: e.x, y: e.y + 6, p }); w.exiting = true; return; }
-  }
-}
-function walkTo(w, spot) { w.to = spot; w.from = w.sprite.position.clone(); w.dist = Math.max(1e-6, Math.hypot(spot.p.x - w.from.x, spot.p.z - w.from.z)); w.done = 0; }
-function onModMessage(src, nick, text, tokens) {
-  if (!room || !nick) return;
-  seenMods.set(`${src}:${nick.toLowerCase()}`, { src, nick });
-  let w = walkers.get(`${src}:${nick.toLowerCase()}`);
-  if (!w || !w.jan || w.leaving) {
-    const act = activeJannies();
-    if (act.length >= JAN_MAX) { const stand = act.find((j) => j.auto); if (stand) janLeave(stand); else return; }
-    w = addJanny(src, nick, false);
-    if (!w) return;
-  }
-  w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
-  if (!text.startsWith('!')) say(w, tokens);
-}
-async function pollMods() { const r = await getJson('/mods'); if (r) serverMods = r; }
-function janDuty() {
-  if (!room) return;
-  const now = Date.now();
-  for (const j of activeJannies()) if (j.auto ? now > j.until : now - j.lastMsg > JAN_IDLE) janLeave(j);
-  let need = JAN_MIN - activeJannies().length;
-  if (need <= 0) return;
-  const here = new Set(walkers.keys()), cands = [];
-  const add = (src, nick) => { const k = `${src}:${String(nick).toLowerCase()}`; if (nick && !here.has(k) && !cands.some((c) => c.k === k)) cands.push({ k, src, nick: String(nick) }); };
-  for (const n of serverMods.dgg || []) add('d', n);
-  if (cands.length < need) for (const n of serverMods.kick || []) add('k', n);
-  if (cands.length < need) for (const m of seenMods.values()) add(m.src, m.nick);
-  if (cands.length < need) for (const n of MOD_LIST) add('d', n);
-  while (need-- > 0 && cands.length) { const c = cands.splice(Math.floor(Math.random() * cands.length), 1)[0]; addJanny(c.src, c.nick, true); }
-}
-// a janny's step (instead of the chatters' wander): walk to a patch, mop it in strokes (slow), rest, next patch;
-// clocking off: fades out where it stands (the 3D page's chatters have no doors to walk out of)
-function stepJanny(w, dt) {
-  if (w.leaving && w.exiting && w.to) {   // on the way out to the door
-    w.done += w.h * 0.55 * dt;
-    if (w.done >= w.dist) { w.sprite.position.copy(w.to.p); w.at = w.to; w.to = null; }
-    else w.sprite.position.lerpVectors(w.from, w.to.p, w.done / w.dist);
-    return;
-  }
-  if (w.leaving) {
-    w.fade = (w.fade ?? 1) - dt / (w.exiting ? 0.5 : 1.2);
-    w.sprite.material.opacity = Math.max(0, w.fade);
-    w.tag.style.opacity = String(Math.max(0, w.fade));
-    if (w.fade <= 0) removeWalker(w);
-    return;
-  }
-  if (w.pause > 0) { w.pause -= dt; return; }
-  if (!w.to) {
-    if (w.mop?.length) { w.to = w.mop.shift(); }
-    else if (w.mopping) { w.mopping = false; w.pause = rnd(1, 3.5); return; }
-    else { w.to = janTarget(w); if (!w.to) { w.pause = 1; return; } }
-    w.from = w.sprite.position.clone(); w.dist = Math.max(1e-6, Math.hypot(w.to.p.x - w.from.x, w.to.p.z - w.from.z)); w.done = 0;
-  }
-  w.done += w.h * 0.55 * dt * (w.mopping ? 0.42 : 1);   // the club page's walking pace; mop strokes are slow
-  if (w.done >= w.dist) {
-    w.sprite.position.copy(w.to.p); w.at = w.to; w.to = null;
-    w.h = heightAt(w.at.p, w.at.y); sizeSprite(w);
-    if (!w.mopping) {   // at the patch: mop it
-      const st = mopStrokes(w);
-      if (st.length > 2) { w.mopping = true; w.mop = st; } else w.pause = rnd(3, 6);
+const OCC_RISE = Number(q.get('namerise')) || 0.2;   // m above the chatter's floor that counts as a piece, not floor
+const occV = new THREE.Vector3();
+function nameMask(w, T) {
+  if (!OCC.t || !w.feet) return '';
+  const inner = w.tag.firstChild;
+  if (!w.tagW) { w.tagW = inner.offsetWidth; w.tagH = inner.offsetHeight; if (!w.tagW) return ''; }
+  // the feet on the stage (zoom 1) and their depth along the page camera
+  occV.copy(w.feet).sub(SR.o0);
+  const fx = occV.dot(SR.rx) / SR.rx.lengthSq(), fy = occV.dot(SR.ry) / SR.ry.lengthSq(), ft = occV.dot(SR.d) - 0.02, fh = (w.fy ?? 0) + OCC_RISE;
+  const bw = w.tagW + 16, bh = w.tagH + 16, x0 = fx - bw / 2, y0 = fy + T - 8;
+  const cols = Math.ceil(bw / 2), rows = Math.ceil(bh / 2);
+  // hidden runs per row (2 x 2 stage px cells over the .tag box, its 8 px glow margin included)
+  const runs = [];
+  let inBox = false, key = '';
+  for (let r = 0; r < rows; r++) {
+    const iy = Math.floor((y0 + r * 2 + 1) / 2);
+    let start = -1;
+    for (let c = 0; c <= cols; c++) {
+      let hid = false;
+      if (c < cols) {
+        const ix = Math.floor((x0 + c * 2 + 1) / 2);
+        if (ix >= 0 && ix < OCC.w && iy >= 0 && iy < OCC.h) { const j = iy * OCC.w + ix; hid = OCC.t[j] < ft && OCC.y[j] > fh; }
+        if (hid && r >= 4 && r < rows - 4 && c >= 4 && c < cols - 4) inBox = true;
+      }
+      if (hid && start < 0) start = c;
+      else if (!hid && start >= 0) { runs.push([r, start, c]); key += `${r}:${start}-${c},`; start = -1; }
     }
-  } else w.sprite.position.lerpVectors(w.from, w.to.p, w.done / w.dist);
+  }
+  if (!inBox) return '';   // (only the glow margin touches a piece: left whole)
+  let clip = OCC.cache.get(key);
+  if (clip) return clip;
+  // runs with the same columns in consecutive rows become one rectangle
+  const rects = [];
+  for (const [r, a, b] of runs) {
+    const last = rects.find((q) => q.a === a && q.b === b && q.r1 === r);
+    if (last) last.r1 = r + 1; else rects.push({ a, b, r0: r, r1: r + 1 });
+  }
+  // the visible part as one even-odd polygon: the box with each hidden rectangle cut out (joined through its corner)
+  // (M46: a clip-path, not a mask picture: 47 masked names at 20 fps, PNG encode and decode per change)
+  const pts = ['0 0', `${bw}px 0`, `${bw}px ${bh}px`, `0 ${bh}px`, '0 0'];
+  for (const q of rects) {
+    const x1 = q.a * 2, x2 = q.b * 2, y1 = q.r0 * 2, y2 = q.r1 * 2;
+    pts.push(`${x1}px ${y1}px`, `${x2}px ${y1}px`, `${x2}px ${y2}px`, `${x1}px ${y2}px`, `${x1}px ${y1}px`, '0 0');
+  }
+  clip = `polygon(evenodd, ${pts.join(', ')})`;
+  if (OCC.cache.size > 2000) OCC.cache.clear();
+  OCC.cache.set(key, clip);
+  return clip;
+}
+// the stage camera's rays: orthographic, so a ray's origin moves linearly with the stage pixel and its direction is fixed
+const SR = { o0: new THREE.Vector3(), rx: new THREE.Vector3(), ry: new THREE.Vector3(), d: new THREE.Vector3(), up: new THREE.Vector3(), right: new THREE.Vector3(),
+  rightFlat: new THREE.Vector3(), toward: new THREE.Vector3(), k: 1, sinElev: 1 };
+function setupStageRays() {
+  const c = SC(), at = (x, y) => new THREE.Vector3((x / W) * 2 - 1, 1 - (y / H) * 2, -1).unproject(c);
+  SR.o0.copy(at(0, 0)); SR.rx.copy(at(1, 0)).sub(SR.o0); SR.ry.copy(at(0, 1)).sub(SR.o0);
+  c.getWorldDirection(SR.d);
+  SR.right.setFromMatrixColumn(c.matrixWorld, 0).normalize(); SR.up.setFromMatrixColumn(c.matrixWorld, 1).normalize();
+  SR.rightFlat.set(SR.right.x, 0, SR.right.z).normalize(); SR.toward.set(-SR.d.x, 0, -SR.d.z).normalize();
+  SR.k = c.isOrthographicCamera ? (c.right - c.left) / W : 0.026;
+  SR.sinElev = Math.max(0.2, -SR.d.y);
+}
+function posAt(x, y, h, out = new THREE.Vector3()) {
+  out.copy(SR.o0).addScaledVector(SR.rx, x).addScaledVector(SR.ry, y);
+  return out.addScaledVector(SR.d, (h - out.y) / SR.d.y);
 }
 
-// ---------- M42: tile boost, drinks, the door queue (club/index.html updateTileBoost / holdDrink / maybeQueue) ----------
-let danceGrid = null;
+// ---------- M44: the beach model and the projected beach picture ----------
+async function loadBeachWorld() {
+  if (q.get('beach') === '0') return;
+  let g;
+  try { g = await loader.loadAsync(BEACH_MODEL); } catch (e) { console.warn('beach model', e); return; }
+  const root = g.scene; root.updateMatrixWorld(true);
+  const raw = !!haloTarget;   // (the final pass writes the beach's display colours straight through; without it: linear)
+  const geos = [], anchors = {};
+  root.traverse((o) => {
+    const nm = o.userData.name || o.name;
+    if (/^Anchor • /.test(nm)) { anchors[nm.slice(9)] = o.getWorldPosition(new THREE.Vector3()); return; }
+    if (!o.isMesh) return;
+    const m = o.material, col = (m.color || new THREE.Color(0.5, 0.45, 0.42)).clone();
+    if (m.emissive && (m.emissiveIntensity || 0) > 0 && m.emissive.getHex()) col.lerp(m.emissive, 0.5);
+    if (raw) col.convertLinearToSRGB();
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k);
+    geo.morphAttributes = {};
+    geo.applyMatrix4(o.matrixWorld);
+    const n = geo.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    geos.push(geo);
+  });
+  if (!geos.length) return;
+  // the open water toward the viewer: the model's sea ends before the stage's bottom edge (stage y ~2570; the pack's
+  // picture goes on to 2687): a flat sea just under the model's own, out toward the viewer, takes the picture there
+  {
+    const tmpMesh = new THREE.Mesh(mergeGeometries(geos, false)), rc = new THREE.Raycaster();
+    rc.set(SR.o0.clone().addScaledVector(SR.rx, 960).addScaledVector(SR.ry, 2480), SR.d);
+    const hit = rc.intersectObject(tmpMesh, false)[0];
+    tmpMesh.geometry.dispose();
+    if (hit) {
+      const sea = new THREE.PlaneGeometry(1200, 600).toNonIndexed(); sea.rotateX(-Math.PI / 2);
+      sea.translate(hit.point.x, hit.point.y - 0.02, hit.point.z + 300 - 10);
+      sea.deleteAttribute('normal'); sea.deleteAttribute('uv');
+      const n = sea.attributes.position.count, c = new Float32Array(n * 3), col = new THREE.Color(0.10, 0.10, 0.30);
+      if (raw) col.convertLinearToSRGB();
+      for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+      sea.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      geos.push(sea);
+      BW.seaY = hit.point.y;
+    }
+  }
+  // M45: the park plate's first rows (stage y 1080-1300: Ocean Drive's near lane, the crosswalk's end, the curb) have no
+  // beach geometry under them (the club model's road was drawn there in navy). A flat road at the club's road height
+  // takes the plate's picture there, so the seam is the page's own (rings, shadows and cars on it as on the road above)
+  if (SEAM.enabled) {
+    const P = (x, y) => posAt(x, y, -0.36, new THREE.Vector3());
+    const a = P(-300, 1076), b = P(2220, 1076), c = P(2220, 1320), d = P(-300, 1320);
+    const road = new THREE.BufferGeometry().setFromPoints([a, b, c, a, c, d]);
+    const n = 6, col = new THREE.Color(0.10, 0.08, 0.20), cc = new Float32Array(n * 3);
+    if (raw) col.convertLinearToSRGB();
+    for (let i = 0; i < n; i++) { cc[i * 3] = col.r; cc[i * 3 + 1] = col.g; cc[i * 3 + 2] = col.b; }
+    road.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+    geos.push(road);
+  }
+  const geo = mergeGeometries(geos, false); geos.forEach((x) => x.dispose());
+  // stage pixel and depth of a world point (the page camera at zoom 1: orthographic, so linear)
+  const ux = SR.rx.clone().divideScalar(SR.rx.lengthSq()), uy = SR.ry.clone().divideScalar(SR.ry.lengthSq());
+  const proj = { o0: { value: SR.o0.clone() }, ux: { value: ux }, uy: { value: uy }, dd: { value: SR.d.clone() } };
+  const vert = `uniform vec3 o0, ux, uy, dd; attribute vec3 color; varying vec3 vSt; varying vec3 vCol;
+    void main() { vec4 w = modelMatrix * vec4(position, 1.); vec3 r = w.xyz - o0; vSt = vec3(dot(r, ux), dot(r, uy), dot(r, dd)); vCol = color;
+      gl_Position = projectionMatrix * viewMatrix * w; }`;
+  // which faces the page camera sees: the nearest depth along its rays over the tall stage, once
+  const seenRT = new THREE.WebGLRenderTarget(960, 1344, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+  const depthMat = new THREE.ShaderMaterial({ uniforms: proj, side: THREE.DoubleSide, vertexShader: vert,
+    fragmentShader: 'varying vec3 vSt; varying vec3 vCol; void main() { gl_FragColor = vec4(vSt.z, 1., 0., 1.); }' });
+  const tmp = new THREE.Scene(), dm = new THREE.Mesh(geo, depthMat); dm.frustumCulled = false; tmp.add(dm);
+  // (M45: with the seam on, the club hides the park only above stage y 1080, where it is drawn)
+  const clubDepth = SEAM.enabled ? new THREE.ShaderMaterial({ uniforms: proj, side: THREE.DoubleSide, vertexShader: vert,
+    fragmentShader: 'varying vec3 vSt; varying vec3 vCol; void main() { if (vSt.y >= 1080.) discard; gl_FragColor = vec4(vSt.z, 1., 0., 1.); }' }) : depthMat;
+  for (const m of meshes) if (m.material?.depthWrite !== false && !m.material?.transparent) {   // (the club in front of the park hides it too)
+    const c = new THREE.Mesh(m.geometry, clubDepth); c.matrixAutoUpdate = false; c.matrix.copy(m.matrixWorld); c.frustumCulled = false; tmp.add(c);
+  }
+  const tall = SC().clone(); tall.near = -90; tall.setViewOffset(W, H, 0, 0, W, 2688); tall.updateProjectionMatrix();
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setClearColor(0x000000, 0); seenRT.texture.colorSpace = THREE.NoColorSpace;
+  renderer.setRenderTarget(seenRT); renderer.clear(); renderer.render(tmp, tall);
+  renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); depthMat.dispose(); if (clubDepth !== depthMat) clubDepth.dispose();
+  BW.seen = seenRT;
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on },
+    vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
+    fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; varying vec3 vSt; varying vec3 vCol;
+      void main() {
+        if (seamOn > .5 && vSt.y < 1080.) discard;   // M45: above the seam the club is drawn (the page's own layout)
+        vec3 c = vCol;
+        float v = (vSt.y - 1080.) / 1608.;
+        if (hasPlate > .5 && v >= 0. && v <= 1. && vSt.x >= 0. && vSt.x <= 1920.) {
+          vec2 d = texture2D(seen, vec2(vSt.x / 1920., 1. - vSt.y / 2688.)).rg;
+          if (d.y < .5 || vSt.z <= d.x + .35) { vec4 t = texture2D(plate, vec2(vSt.x / 1920., 1. - v)); c = t.rgb * t.a; }   // (over black, as the page: the crossfade leaves it part see-through)
+        }
+        gl_FragColor = vec4(c, ${raw ? '.97' : '1.'});
+        ${raw ? '' : '#include <colorspace_fragment>'}
+      }` });
+  BW.mat = mat;
+  BW.mesh = new THREE.Mesh(geo, mat); BW.mesh.name = 'beach (beach3d-a)';
+  scene.add(BW.mesh);
+  BW.raw = raw; BW.anchors = anchors; BW.ready = true;
+}
+// the beach picture (a 960x804 canvas, stage y 1080-2687 at half size) from club/3d-beach.js; it marks it as changed
+function setBeachPlate(cv) {
+  const t = new THREE.CanvasTexture(cv);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.colorSpace = BW.raw ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  BW.plateTex = t; BW.plateU.value = t;
+  if (BW.mat) BW.mat.uniforms.hasPlate.value = 1;
+  return t;
+}
+function setClubSun(img) {
+  const t = new THREE.Texture(img); t.needsUpdate = true;
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace;
+  BW.sunU.value = t;
+}
+
+// ---------- the crowd (club/3d-crowd.js) and what it needs from the 3D room ----------
+let crowd = null;
+const projV = new THREE.Vector3();
+function project(v) {
+  projV.copy(v).project(cam);
+  if (projV.z > 1 || projV.z < -1 || Math.abs(projV.x) > 1.6 || Math.abs(projV.y) > 1.6) return null;
+  return [((projV.x + 1) / 2) * W, ((1 - projV.y) / 2) * H];
+}
+function basis(c, right, up, fwd) { c.updateMatrixWorld(); right.setFromMatrixColumn(c.matrixWorld, 0).normalize(); up.setFromMatrixColumn(c.matrixWorld, 1).normalize(); c.getWorldDirection(fwd); }
+// the art the crowd uses from the pack: the door queue's marks (spaced for the 3D emotes, M42), the limbo marks, the drinks
+// sheet and the seats' drink spots, the west wall's walk-behind pieces (kept clear of emotes), the DJ sheep's rectangle
+async function crowdArt(m) {
+  const P = '/club/art/pack-m/', img = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
+  const out = { queue: spaceQueue(m?.queue || null), limbo: m?.limbo || null, drinks: null, holdouts: [], sheep: null, motion: [] };
+  // M44: the limbo set's pieces with their pictures (the beach's limbo: club/beach-shows.js draws them on the sand)
+  for (const a of (m?.assets || []).filter((x) => x.group === 'event.limbo')) { const i = await img(P + a.file); if (i) out.motion.push({ ...a, img: i }); }
+  const sheep = (m?.assets || []).find((a) => a.group === 'mascot.sheep' && (a.state === 'groove' || a.state === 'idle'));
+  if (sheep) out.sheep = { x: sheep.x, y: sheep.y, w: sheep.w, h: sheep.h };
+  for (const a of (m?.assets || []).filter((x) => (x.role || x.kind) === 'walker-holdout' && /west-return|West return/i.test(`${x.id} ${x.name || ''}`))) {
+    const i = await img(P + a.file); if (i) out.holdouts.push({ ...a, img: i });
+  }
+  if (m?.drinks?.file && m.drink_spots) {
+    const sp = Array.isArray(m.drink_spots) ? m.drink_spots.map((d) => [d.seat || d.name, d]) : Object.entries(m.drink_spots);
+    out.drinks = { tex: null, cols: m.drinks.cols || 1, rows: m.drinks.rows || 1, w: m.drinks.w, h: m.drinks.h, spots: new Map(sp.map(([k, d]) => [k, Array.isArray(d) ? { x: d[0], y: d[1] } : d])) };
+    new THREE.TextureLoader().load(P + m.drinks.file, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+      out.drinks.tex = tex;
+    });
+  }
+  return out;
+}
+
+// ---------- M42: tile boost (club/index.html updateTileBoost); M43: the floor flashes on big moments (floorFlash) ----------
+let dance = null, danceGrid = null;
+const flashU = { value: 0 };
 function stepTileBoost() {
   const b = tileBoostU.value; b.fill(0);
-  if (!danceGrid) return;
-  for (const w of walkers.values()) {
-    if (w.jan) continue;
-    const [x, y] = stagePos(w);
-    if (!onDance(x, y)) continue;
+  if (!danceGrid || !crowd) return;
+  for (const w of crowd.walkers.values()) {
+    if (!crowd.onDance(w.x, w.y)) continue;
     for (let r = 0; r + 1 < danceGrid.length && r < 6; r++) for (let c = 0; c + 1 < danceGrid[r].length && c < 8; c++)
-      if (inPoly(x, y, [danceGrid[r][c], danceGrid[r][c + 1], danceGrid[r + 1][c + 1], danceGrid[r + 1][c]])) b[r * 8 + c] += 0.45;
+      if (inPoly(w.x, w.y, [danceGrid[r][c], danceGrid[r][c + 1], danceGrid[r + 1][c + 1], danceGrid[r + 1][c]])) b[r * 8 + c] += 0.45;
   }
-}
-// half the chatters carry one of the six drinks from the art pack's drink sheet at the emote's side (`holding=0..1`, the
-// panel's drinks switch); not jannies or anyone queueing. One small sprite each (one draw a holder).
-const HOLD_P = Math.max(0, Math.min(1, Number(q.get('holding') ?? 0.5)));
-let drinkSheet = null, drinksOn = true;
-const drinkMats = [];
-function drinkMaterial(i) {
-  if (!drinkSheet) return null;
-  if (!drinkMats[i]) {
-    const t = drinkSheet.tex.clone(); t.repeat.set(1 / drinkSheet.cols, 1 / drinkSheet.rows);
-    t.offset.set((i % drinkSheet.cols) / drinkSheet.cols, 1 - (Math.floor(i / drinkSheet.cols) + 1) / drinkSheet.rows); t.needsUpdate = true;
-    const m = new THREE.SpriteMaterial({ map: t, transparent: true, alphaTest: 0.5, depthWrite: true, toneMapped: false });
-    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
-    drinkMats[i] = m;
-  }
-  return drinkMats[i];
-}
-const camRight = new THREE.Vector3(), camUp = new THREE.Vector3();
-function stepDrinks() {
-  if (!drinkSheet) return;
-  camRight.setFromMatrixColumn(cam.matrixWorld, 0); camUp.setFromMatrixColumn(cam.matrixWorld, 1);
-  for (const w of walkers.values()) {
-    if (w.holds === undefined) w.holds = !w.jan && Math.random() < HOLD_P ? Math.floor(Math.random() * 64) : -1;
-    const want = drinksOn && w.holds >= 0 && !w.jan && !w.queued && w.tex && !w.tex.pending;
-    if (want && !w.drink) {
-      w.drink = new THREE.Sprite(drinkMaterial(w.holds % (drinkSheet.cols * drinkSheet.rows)));
-      w.drink.layers.set(2); w.drink.center.set(0.5, 0); scene.add(w.drink);
-    }
-    if (!w.drink) continue;
-    w.drink.visible = want;
-    if (!want) continue;
-    // the club page: 26x38 at the emote's right edge (right: -16px), its foot 14% up the emote
-    const eh = w.sprite.scale.y, ew = w.sprite.scale.x, k = eh / 64;
-    w.drink.scale.set(26 * k, 38 * k, 1);
-    w.drink.position.copy(w.sprite.position).addScaledVector(camRight, ew / 2 + 3 * k).addScaledVector(camUp, eh * 0.14);
-    w.drink.material.rotation = 0;
-  }
-}
-// chatters who arrive (some of them) line up at the rope beside the bouncer; every 2.5-6 s the bouncer waves the first
-// one in: through the rope's gap and on into the club (`queue=0` off, the panel's doorQueue setting)
-let queueArt = null, queueOn = q.get('queue') !== '0';
-const queue = [];
-// M42b: the door: the rope, its four marks and the bouncer (stage px, from the art's queue marks and the bouncer's
-// rectangle 902-990 x 828-926). Nobody but the queue stops or turns up there; others walk through it normally. The 3D
-// emotes stand a size larger than the club page's, so without this the people idling at the rope (behind it on the
-// terrace and in front of it on the sidewalk), the four in the queue and their names piled up over the bouncer.
-function atDoor(x, y) {
-  if (!queueOn || !queueArt?.spots?.length) return false;
-  const xs = queueArt.spots.map((s) => s[0]), ys = queueArt.spots.map((s) => s[1]);
-  return x > Math.min(902, ...xs) - 40 && x < Math.max(990, ...xs) + 35 && y > 828 && y < Math.max(...ys) + 40;
 }
 // (11 Dec 2026, owner's "fix and redeploy"; review of M42b) the art's four marks are 33 px apart right on the bouncer:
 // fine for the club page's small walkers, but the 3D emotes are 60-75 px wide, so the line hid him. In 3D the line
@@ -1325,57 +1326,163 @@ function spaceQueue(Q) {
   });
   return { ...Q, spots, artSpots: Q.spots };
 }
-function maybeQueue(w) {
-  if (!queueArt?.spots?.length || !queueOn || w.jan || queue.length >= queueArt.spots.length || Math.random() > 0.45) return;
-  const [sx, sy] = queueArt.spots[queue.length], start = { x: sx + 70 + Math.random() * 40, y: sy - 12 - Math.random() * 10 };
-  const p0 = free(start.x, start.y) ? floorAt(start.x, start.y) : null, p1 = floorAt(sx, sy);
-  if (!p0 || !p1) return;
-  w.at = { ...start, p: p0 }; w.sprite.position.copy(p0); w.h = heightAt(p0, start.y); sizeSprite(w);
-  queue.push(w); w.queued = true; w.atMark = false; w.pause = 0; w.path = null;
-  walkTo(w, { x: sx, y: sy, p: p1 });
-}
-function stepQueue(t) {
-  for (let i = queue.length - 1; i >= 0; i--) if (walkers.get(queue[i].key) !== queue[i] || !queue[i].queued) queue.splice(i, 1);
-  if (!queue.length) return;
-  const head = queue[0];
-  if (!queueOn) { for (const w of queue) { w.queued = false; w.pause = 0; } queue.length = 0; return; }
-  if (!head.atMark) return;
-  if (!stepQueue.next || stepQueue.next < t - 20_000) stepQueue.next = t + rnd(1500, 4000);
-  if (t < stepQueue.next) return;
-  stepQueue.next = t + rnd(2500, 6000);
-  life?.wave?.();
-  queue.shift(); head.queued = false; head.atMark = false; head.pause = 0;
-  // through the gap in the rope (the queue's `gap`), then to a free spot on the club floor in a straight line
-  const [gx, gy] = queueArt.gap, gp = floorAt(gx, gy), legs = [];
-  if (gp) {
-    legs.push({ x: gx, y: gy, p: gp });
-    for (let i = 0; i < 30; i++) { const s = randomSpot(); if (s && s.y < gy - 40 && clearLine({ x: gx, y: gy - 8 }, s)) { legs.push(s); break; } }
-  }
-  if (legs.length) { walkTo(head, legs.shift()); head.path = legs; }
-  queue.forEach((w, i) => { w.atMark = false; const [x, y] = queueArt.spots[i], p = floorAt(x, y); if (p) walkTo(w, { x, y, p }); });
-}
 
+// ---------- M43: floor decals: the contact shadow under every chatter and the admission ring (club/armband.js) ----------
+// The page draws both as flat pixel pictures at the feet. Here they lie on the floor itself (a quad whose page-camera
+// picture is exactly the page's), so the ring's back half is behind the emote and its front half in front, by depth.
+// One draw for all shadows, one for all rings. Seated chatters: the ring's clasp alone, upright at the emote's lower left.
+const BAND_Q = q.get('band');
+const decals = { shadow: null, ring: null, cells: null, atlasW: 1, atlasH: 1 };
+function quadBatch(mat, max) {
+  const pos = new Float32Array(max * 12), uv = new Float32Array(max * 8), idx = new Uint32Array(max * 6);
+  for (let i = 0; i < max; i++) { const b = i * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.layers.set(2);
+  scene.add(mesh);
+  let n = 0;
+  return { mesh, begin() { n = 0; },
+    // corner c (top left), ax = the quad's width vector, ay = its height vector (down the picture), uv rectangle
+    add(c, ax, ay, u0, v0, u1, v1) {
+      if (n >= max) return;
+      const p = n * 12, u = n * 8;
+      pos[p] = c.x; pos[p + 1] = c.y; pos[p + 2] = c.z;
+      pos[p + 3] = c.x + ax.x; pos[p + 4] = c.y + ax.y; pos[p + 5] = c.z + ax.z;
+      pos[p + 6] = c.x + ax.x + ay.x; pos[p + 7] = c.y + ax.y + ay.y; pos[p + 8] = c.z + ax.z + ay.z;
+      pos[p + 9] = c.x + ay.x; pos[p + 10] = c.y + ay.y; pos[p + 11] = c.z + ay.z;
+      uv.set([u0, v1, u1, v1, u1, v0, u0, v0], u);
+      n++;
+    },
+    end() { g.setDrawRange(0, n * 6); g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true; mesh.visible = n > 0; } };
+}
+const keepAlpha = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+async function setupDecals() {
+  // the shadow: the page's .sh (38 x 14, rgba(20, 0, 40, .55) fading out)
+  const c = document.createElement('canvas'); c.width = 64; c.height = 24;
+  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 12 / 32, 0, 0);
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(20,0,40,.55)'); gr.addColorStop(1, 'rgba(20,0,40,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace;
+  if (q.get('shadow') !== '0') {
+    const sm = new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...keepAlpha });
+    decals.shadow = quadBatch(sm, 260); decals.shadow.mesh.renderOrder = -1;
+  }
+  // M45: the page's optional ?wear=ring: the contact shadow becomes a glowing ring in the chat's colour (38 x 16 at the
+  // feet, transparent to 52%, the colour at 62%, fading out, a 4 px glow), one batch per chat
+  if (q.get('wear') === 'ring') {
+    for (const [key, col] of [['wearD', '#3d8bff'], ['wearK', '#3dff5a']]) {
+      const rc = document.createElement('canvas'); rc.width = 100; rc.height = 56;   // 50 x 28 stage px at 2x: the ring + glow margin
+      const rg = rc.getContext('2d'); rg.shadowColor = col; rg.shadowBlur = 8;
+      rg.save(); rg.translate(50, 28); rg.scale(1, 16 / 38);
+      const gr2 = rg.createRadialGradient(0, 0, 0, 0, 0, 38);
+      gr2.addColorStop(0, 'rgba(0,0,0,0)'); gr2.addColorStop(0.52, 'rgba(0,0,0,0)'); gr2.addColorStop(0.62, col);
+      gr2.addColorStop(0.78, col + '73'); gr2.addColorStop(1, 'rgba(0,0,0,0)');
+      rg.fillStyle = gr2; rg.beginPath(); rg.arc(0, 0, 38, 0, 7); rg.fill(); rg.restore();
+      const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...keepAlpha });
+      decals[key] = quadBatch(m, 200); decals[key].mesh.renderOrder = -1;
+    }
+  }
+  if (BAND_Q === '0') return;
+  const man = await getJson('/club/art/armband-a/manifest.json');
+  if (!man?.cells) return;
+  const tex = await new Promise((res) => new THREE.TextureLoader().load('/club/art/armband-a/' + man.sheet, res, undefined, () => res(null)));
+  if (!tex) return;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  decals.cells = man.cells; decals.atlasW = man.width || tex.image.width; decals.atlasH = man.height || tex.image.height;
+  const rm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  rm.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
+  decals.ring = quadBatch(rm, 400); decals.ring.mesh.renderOrder = 5;
+}
+const dc = new THREE.Vector3(), dax = new THREE.Vector3(), day = new THREE.Vector3(), dUp = new THREE.Vector3(), dRight = new THREE.Vector3(), dFwd = new THREE.Vector3();
+function stepDecals() {
+  if (!crowd) return;
+  const S = decals.shadow, R = decals.ring, k = SR.k, dz = k / SR.sinElev;
+  S?.begin(); R?.begin(); decals.wearD?.begin(); decals.wearK?.begin();
+  const bandsOn = R && (BAND_Q === '1' || (BAND_Q !== '0' && crowd.ctl.armbands !== false));
+  basis(cam, dRight, dUp, dFwd);
+  for (const w of crowd.walkers.values()) {
+    w.banded = false;   // (M46: the name box moves down 8 px while the ring is on, as the page's .has-admission-band .nm)
+    if (!w.feet || !w.shown) continue;
+    const s = w.s || 1, seated = !!(w.seat && w.seat.kind === 'seat' && w.pause > 0);
+    // floor quad: stage offsets (ox, oy) in px from the feet, size (sw, sh) px
+    // M45: over the ending's video (w.over: the spot table's screen point and scale) the shadow and the ring lie flat in
+    // the picture at the cutout's feet, as the page's overlay copies carry them (depth: behind the cutout, the ring's front
+    // half in front of it)
+    const ov = w.over && w.over[3] ? w.over : null;
+    const floorQuad = ov ? (B, ox, oy, sw, sh, u0, v0, u1, v1, dd = 0.02) => {
+      dc.copy(w.feet).addScaledVector(dRight, ox * k).addScaledVector(dUp, -oy * k).addScaledVector(dFwd, dd);
+      B.add(dc, dax.copy(dRight).multiplyScalar(sw * k), day.copy(dUp).multiplyScalar(-sh * k), u0, v0, u1, v1);
+    } : (B, ox, oy, sw, sh, u0, v0, u1, v1) => {
+      dc.copy(w.feet).addScaledVector(SR.rightFlat, ox * k).addScaledVector(SR.toward, oy * dz); dc.y = (w.fy ?? 0.008) + 0.01;
+      B.add(dc, dax.copy(SR.rightFlat).multiplyScalar(sw * k), day.copy(SR.toward).multiplyScalar(sh * dz), u0, v0, u1, v1);
+    };
+    if (w.over && !ov) continue;
+    // M44: a wader is half under water: no contact shadow (the ripple instead; the page hides its .sh over 0.12). M46: the
+    // admission ring stays, at the waterline round the cutout, as the page's (armband.js has no wade rule)
+    const wading = (w.wade || 0) > 0.12;
+    const WR = w.src === 'k' ? decals.wearK : decals.wearD;
+    if (WR && !seated && !wading) floorQuad(WR, -25 * s, -14 * s, 50 * s, 28 * s, 0, 0, 1, 1);
+    else if (S && !seated && !wading) floorQuad(S, -19 * s, -7 * s, 38 * s, 14 * s, 0, 0, 1, 1);
+    // the ring (armband.js): no ring for stand-in jannies, show performers and cast
+    // (M44: armband.js's own rule: beach walkers wear theirs, and so does a beach show's gathered audience)
+    const audience = crowd.events.running?.s?.audience;
+    if (!bandsOn || (w.jan && w.auto) || w.performer || (w.script && !w.queued && !w.couple && (!w.beach || w.beach.show) && !audience?.includes(w))) continue;
+    const boxW = (w.emH || 60) * (w.tex?.aspect || 1);
+    const target = (1.2 * (boxW * 0.8 || 40)) / 2, width = target < 22 ? 20 : target < 27 ? 24 : 30;
+    const growth = w.big || 1, step = growth < 1.25 ? 1 : growth < 1.75 ? 1.5 : 2, key = `${w.src === 'k' ? 'k' : 'd'}-${width}-${step}-`;
+    const sc = s / growth, cell = (n) => decals.cells[key + n];
+    const uvOf = (c) => [c.x / decals.atlasW, 1 - (c.y + c.h) / decals.atlasH, (c.x + c.w) / decals.atlasW, 1 - c.y / decals.atlasH];
+    const stump = !!(w.beach?.there && w.beach.spot?.kind === 'bonfire' && !/outer/.test(w.beach.spot.i));   // (M44: on a bonfire stump: the clasp)
+    if (cell(seated || stump ? 'clasp' : 'front')) w.banded = true;
+    if (!seated && !stump) {
+      for (const part of ['back', 'front']) {
+        const c = cell(part); if (!c) continue;
+        const [u0, v0, u1, v1] = uvOf(c);
+        floorQuad(R, -c.ax * 2 * sc, -c.ay * 2 * sc, c.w * 2 * sc, c.h * 2 * sc, u0, v0, u1, v1, part === 'back' ? 0.02 : -0.02);
+      }
+    } else {   // the clasp alone, upright at the lower left of the seated emote, a little toward the viewer
+      const c = cell('clasp'); if (!c) continue;
+      const [u0, v0, u1, v1] = uvOf(c), ex = -(boxW * s) / 2 + 2 * c.ax * sc;
+      dc.copy(w.feet).addScaledVector(dRight, (ex - c.ax * 2 * sc) * k).addScaledVector(dUp, c.ay * 2 * sc * k).addScaledVector(dFwd, -0.3);
+      R.add(dc, dax.copy(dRight).multiplyScalar(c.w * 2 * sc * k), day.copy(dUp).multiplyScalar(-c.h * 2 * sc * k), u0, v0, u1, v1);
+    }
+  }
+  S?.end(); R?.end(); decals.wearD?.end(); decals.wearK?.end();
+}
 // ---------- cameras ----------
 const keys = new Set();
 let yaw = 0, pitch = 0, look = false, orbit = false, orbitA = 0;
 function toFly() {
   flyCam.quaternion.copy(cam.quaternion);
-  if (cam.isOrthographicCamera) flyCam.position.copy(center).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), -34 * scale).add(new THREE.Vector3(0, 2 * scale, 0));
+  // M44: from what the page camera shows now (the club or the beach), not always the club's middle
+  const c = crowd?.cam, h = c ? hAt(c.x, c.y) : null, at = c && h != null ? posAt(c.x, c.y, h) : center;
+  if (cam.isOrthographicCamera) flyCam.position.copy(at).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), -34 * scale).add(new THREE.Vector3(0, 2 * scale, 0));
   else flyCam.position.copy(cam.position);
   const e = new THREE.Euler().setFromQuaternion(flyCam.quaternion, 'YXZ'); yaw = e.y; pitch = e.x;
   cam = flyCam; mode = 'fly'; orbit = false;
 }
+// M45: the 3D-only keys (Tab, C, O, the wheel, right-drag) don't touch the shot while the director owns the page camera
+// (a stray key or wheel in OBS's interact window): they work once free fly is on (in fly or orbit, or `?fly=1`) or with
+// the director off (D). H shows the help (hidden by default: it would be on stream; `?help=1` shows it from the start).
+const FLY_Q = q.get('fly') === '1';
+const flyOK = () => mode !== 'page' || FLY_Q || crowd?.director.on === false;
+if (q.get('help') !== '1') help.classList.add('off');
 addEventListener('keydown', (ev) => {
+  if (ev.altKey || ev.ctrlKey || ev.metaKey) return;   // (Alt+C opens the panel, club/panel-key.js)
   const k = ev.key.toLowerCase();
-  if (k === 'tab') { ev.preventDefault(); if (mode === 'fly') { cam = pageCam; mode = 'page'; } else toFly(); }
-  else if (k === 'c') { cam = pageCam; mode = 'page'; orbit = false; pageCam.zoom = 1; pageCam.updateProjectionMatrix(); }
-  else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
+  if (k === 'tab') { ev.preventDefault(); if (mode === 'fly') { cam = pageCam; mode = 'page'; } else if (flyOK()) toFly(); }
+  else if (k === 'c') { if (flyOK()) { cam = pageCam; mode = 'page'; orbit = false; pageCam.zoom = 1; pageCam.updateProjectionMatrix(); } }
+  else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else if (flyOK()) { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
   else if (k === 'h') help.classList.toggle('off');
   keys.add(k);
 });
 addEventListener('keyup', (ev) => keys.delete(ev.key.toLowerCase()));
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
-addEventListener('mousedown', (ev) => { if (ev.button === 2) { if (mode !== 'fly') toFly(); look = true; } });
+addEventListener('mousedown', (ev) => { if (ev.button === 2 && flyOK()) { if (mode !== 'fly') toFly(); look = true; } });
 addEventListener('mouseup', (ev) => { if (ev.button === 2) look = false; });
 addEventListener('mousemove', (ev) => {
   if (!look || mode !== 'fly') return;
@@ -1383,6 +1490,7 @@ addEventListener('mousemove', (ev) => {
   flyCam.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
 });
 addEventListener('wheel', (ev) => {
+  if (!flyOK()) return;
   const c = cam; c.zoom = Math.max(0.6, Math.min(6, c.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1))); c.updateProjectionMatrix();
 }, { passive: true });
 
@@ -1511,10 +1619,9 @@ function setupFigures() {
     if (spots.some(([x, z, r]) => Math.hypot(c.x - x, c.z - z) < r)) { m.userData.fig = true; figures.push(m); }
   }
 }
-const stagePos = (w) => { if (!w.to) return [w.at.x, w.at.y]; const u = Math.min(1, (w.done || 0) / (w.dist || 1)); return [w.at.x + (w.to.x - w.at.x) * u, w.at.y + (w.to.y - w.at.y) * u]; };
 function stepDoors(dt) {
-  if (!doors.length) return;
-  const pos = [...walkers.values()].map(stagePos);
+  if (!doors.length || !crowd) return;
+  const pos = [...crowd.walkers.values()].map((w) => [w.x, w.y]);
   for (const d of doors) {
     if (!d.cross) continue;
     const near = pos.some(([x, y]) => Math.hypot(x - d.cross[0], (y - d.cross[1]) * 1.6) < 46);
@@ -1527,12 +1634,29 @@ function stepDoors(dt) {
 const T0 = performance.now();
 const inUse = new Set();
 let emoteUpdates = 0;   // animated cutout frames drawn (for the capture tool's progress lines)
-let life = null, screen = null;
+let life = null, screen = null, beach = null, mirror = null;
 const timer = new THREE.Timer();
-let fpsN = 0, fpsT = 0, fps = 0, scale = 1;
-const v3 = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
+let fpsN = 0, fpsT = 0, fps = 0, scale = 1, fpsDue = 0;
+const fwd = new THREE.Vector3(), side = new THREE.Vector3();
+// M43: the director's shot (club/3d-crowd.js `cam`: centre and zoom in stage px) is the page camera's crop, as the club
+// page's CSS zoom of its room: the orthographic camera's view offset, so the picture is the page's own framing
+let dirKey = '';
+const WARM_MS = q.get('warmms') !== null ? Number(q.get('warmms')) : 500;
+function applyDirector() {
+  const c = crowd.cam, z = c.z, key = `${c.x.toFixed(2)},${c.y.toFixed(2)},${z.toFixed(4)},${pageCam.zoom}`;
+  if (key === dirKey) return;
+  dirKey = key;
+  pageCam.setViewOffset(W, H, c.x - 960 / z, c.y - 540 / z, W / z, H / z);
+}
 function frame() {
   requestAnimationFrame(frame);
+  // M43: the page's frame rate cap (panel `fps`: 30 by default, 60, or 0 = uncapped; ?fps= wins), so the rate is steady
+  const tNow = performance.now(), CAP = crowd?.FPS ?? 0;
+  if (CAP > 0) {
+    const iv = 1000 / CAP;
+    if (tNow < fpsDue - 2) return;
+    fpsDue = fpsDue + iv > tNow ? fpsDue + iv : tNow + iv * 0.5;
+  }
   timer.update(); const dt = Math.min(0.1, timer.getDelta()), now = performance.now();
   fpsN++; fpsT += dt; if (fpsT >= 1) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
   if (mode === 'fly') {
@@ -1550,55 +1674,55 @@ function frame() {
     flyCam.position.set(center.x + Math.sin(orbitA) * r, center.y + 13 * scale, center.z + Math.cos(orbitA) * r);
     flyCam.lookAt(center);
   }
-  // walkers: pause, pick a clear target in their walk area, walk there
-  if (now - (frame.retry || 0) > 2000) {   // emotes that waited for the emote list
-    frame.retry = now;
-    for (const w of walkers.values()) if (w.tex.pending && SB.emotes.imageUrls?.size) setEmote(w, SB.emotes.imageUrls.has(w.want?.name) ? w.want : poolEmote(w.nick));
-  }
-  for (const w of walkers.values()) {
-    if (w.jan) {   // M41: jannies mop (stepJanny) and rock with the mop, as on the club page
-      stepJanny(w, dt);
-      // (M42: the club page's swing: 9 degrees at a quicker beat while a mop stroke moves, else 7, with a small bob)
-      const sw = w.mopping && w.to ? Math.sin(now / 190 + w.phase) : Math.sin(now / 230 + w.phase);
-      w.sprite.material.rotation = w.leaving && w.exiting ? Math.sin(now / 160 + w.phase) * 0.06 : w.leaving ? 0 : sw * (w.mopping && w.to ? 0.157 : 0.122);
-      w.sprite.center.y = w.leaving ? 0 : -Math.abs(sw) * (w.mopping && w.to ? 0.02 : 0.025);
-      continue;
-    }
-    if (w.queued && !w.to) { w.atMark = true; w.phase += dt * 2; w.sprite.material.rotation = 0; continue; }   // M42: waiting at the rope
-    if (w.pause > 0) { w.pause -= dt; }
-    else if (!w.to) {
-      const poly = walkPoly(w.at.x, w.at.y);
-      for (let t = 0; t < 8 && !w.to; t++) { const s = randomSpot(poly >= 0 ? poly : undefined); if (s && clearLine(w.at, s)) w.to = s; }
-      if (w.to) { w.from = w.sprite.position.clone(); w.dist = Math.max(1e-6, Math.hypot(w.to.p.x - w.from.x, w.to.p.z - w.from.z)); w.done = 0; }
-      if (!w.to) w.pause = 1 + Math.random() * 2;
-    } else {
-      w.done += w.h * 0.75 * dt;   // about a body height every 1.3 s
-      if (w.done >= w.dist) {
-        w.sprite.position.copy(w.to.p); w.at = w.to; w.to = null; w.h = heightAt(w.at.p, w.at.y); sizeSprite(w);
-        if (w.path?.length) walkTo(w, w.path.shift());   // M42: a route of several legs (the door queue's way in)
-        else w.pause = w.queued ? 0 : 2 + Math.random() * 9;
-      }
-      else w.sprite.position.lerpVectors(w.from, w.to.p, w.done / w.dist);
-    }
-    w.phase += dt * (w.to ? 9 : 2);
-    w.sprite.material.rotation = w.to ? Math.sin(w.phase) * 0.06 : 0;
-  }
+  // the crowd: the club page's tick (routes, seats, groups, shows, the director), then each chatter's cutout
+  try { crowd?.step(now, dt, cam); } catch (e) { console.warn('crowd', e); }
   // M41: the emotes in use move on to their current frame; the room's life; the light director's clock
-  inUse.clear(); for (const w of walkers.values()) inUse.add(w.tex);
+  inUse.clear(); if (crowd) for (const w of crowd.walkers.values()) if (w.tex) inUse.add(w.tex);
   emoteUpdates += tickEmotes(now, inUse);
-  life?.step(now);
-  stepQueue(now);
-  stepTileBoost();
-  stepDrinks();
-  stepDoors(dt);
-  stepWind(now, dt);
+  // M45: the page's clubHidden (index.html tick): while the camera is at the beach and the club is off screen its room
+  // life (mascots, traffic, loops), tile boost, doors and wind step only every WARM_MS (0.5 s, ?warmms=), as the page's
+  // stepArt; the club's mirrors pause (below); the chatters' wet-floor copies are the club's only
+  const clubOff = !!window.Beach?.clubHidden && mode === 'page';
+  if (!clubOff || now - (frame.warm || 0) > WARM_MS) {
+    frame.warm = now;
+    life?.step(now);
+    stepTileBoost();
+    stepDoors(dt);
+    stepWind(now, dt);
+  }
+  stepDecals();
   beatU.value = ((now - T0) / 60000) * 118;
   signT.value = (now - T0) / 1000;
+  flashU.value = crowd && now < crowd.floorFlash ? 1 : 0;
   if (now > (frame.dipNext ??= now + 25000 + Math.random() * 45000)) { signDip.value.set(1 + Math.floor(Math.random() * 13), signT.value + .15 + Math.random() * .25); frame.dipNext = now + 25000 + Math.random() * 45000; }
+  // M44: the page camera stands only ~30 m back from the club: the near edge of the beach's sea lies behind it. While the
+  // view's bottom edge is that far down, its near plane moves back (orthographic: the picture is the same; the club's
+  // mirrors, which read the camera, are off screen then)
+  if (crowd && mode === 'page') {
+    frame.near0 ??= pageCam.near;
+    // (M45: from the seam down, not only at the sea's edge: the club's near lane and the park's first rows, stage y
+    // ~1040-1180, lie in front of the near plane too; they showed as a navy band in the trip and monument shots.
+    // The club's mirrors capture with the original near plane, below)
+    const want = BW.ready && crowd.cam.y + 540 / crowd.cam.z > 1040 ? -90 : frame.near0;
+    if (pageCam.near !== want) { pageCam.near = want; pageCam.updateProjectionMatrix(); dirKey = ''; }
+  }
+  if (crowd && mode === 'page') applyDirector();
+  if (SEAM.enabled) { const on = mode === 'page'; SEAM.on.value = on ? 1 : 0; SEAM.plane.constant = on ? SEAM.c : 1e9; SEAM.k.value = on && SEAM.night.value && window.Beach?.active ? 1 : 0; }
+  // M44: the club's sunset crossfade during the trip (final pass) and what the beach needs this frame
+  if (crowd && mode === 'page') { const c = crowd.cam, z = c.z * (pageCam.zoom || 1); BW.viewRect.value.set(c.x - 960 / z, c.y - 540 / z, 1920 / z, 1080 / z); }
+  else BW.viewRect.value.set(0, 0, 0, 0);
+  BW.sunK.value = BW.sunU.value ? (window.Beach?.sun || 0) : 0;
+  const clubHidden = !!window.Beach?.clubHidden && mode === 'page';
   if (useBakedLight) renderer.info.reset();
   mirrorClock.value = now * .001;
-  updateFixtureField(cam);
-  updateMovingMirrors(now);
+  if (!clubHidden) {
+    updateFixtureField(cam);
+    let mc = cam;   // (M45: the mirrors' captures from the page camera with its own near plane: see the near plane above)
+    if (mode === 'page' && frame.near0 != null && cam.near !== frame.near0) { mc = (frame.mcam ??= cam.clone()); mc.copy(cam); mc.near = frame.near0; mc.updateProjectionMatrix(); mc.updateMatrixWorld(); }
+    updateMovingMirrors(now, mc);
+  }   // (M44: the club's mirrors wait while only the beach is seen)
+  beach?.frame(now);
+  try { mirror?.step(); } catch (e) { console.warn('mirror', e); }
   if (haloTarget) renderer.setRenderTarget(haloTarget);
   renderer.render(scene, cam);
   if (haloTarget) {
@@ -1612,45 +1736,19 @@ function frame() {
       renderer.autoClear = false; renderer.render(screen.overlay, cam); renderer.autoClear = true;
     }
   }
-  // names and bubbles over the picture
-  for (const w of walkers.values()) {
-    const p = v3.copy(w.sprite.position).project(cam);
-    const on = p.z < 1 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2;
-    w.tag.style.display = on ? '' : 'none';
-    if (on) { w.tag.style.left = `${((p.x + 1) / 2) * W}px`; w.tag.style.top = `${((1 - p.y) / 2) * H + 4}px`; }
-    if (w.floats?.length) {
-      const t = v3.copy(w.sprite.position); t.y += w.h * 1.08; t.project(cam);
-      w.floats = w.floats.filter((f) => f.el.isConnected);
-      for (const f of w.floats) {
-        const u = Math.min(1, (now - f.at) / 2200);
-        f.el.style.left = `${((t.x + 1) / 2) * W}px`; f.el.style.top = `${((1 - t.y) / 2) * H - 30 - 46 * u}px`; f.el.style.opacity = String(1 - u * u);
-      }
-    }
-    if (w.bub) {
-      if (now > w.bubUntil) { w.bub.remove(); w.bub = null; continue; }
-      const t = v3.copy(w.sprite.position); t.y += w.h * 1.08; t.project(cam);
-      // M41: kept inside the frame as the club page's placeBubble does (6 px margin; the bubble's size is measured
-      // once); a speaker out of the shot has no bubble
-      const hx = ((t.x + 1) / 2) * W, head = ((1 - t.y) / 2) * H - 6;
-      const off = !on || hx < -40 || hx > W + 40 || head < -20 || head > H + 40;
-      w.bub.style.display = off ? 'none' : '';
-      if (!off) {
-        if (w.bubW === undefined) { w.bubW = w.bub.offsetWidth; w.bubH = w.bub.offsetHeight; }
-        w.bub.style.left = `${Math.max(6 + w.bubW / 2, Math.min(W - w.bubW / 2 - 6, hx))}px`;
-        w.bub.style.top = `${Math.max(6 + w.bubH, Math.min(H - 6, head))}px`;
-      }
-    }
-  }
+  // names, bubbles, floats and the events' layer over the picture
+  try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
   if (!help.classList.contains('off')) help.textContent =
-    `3D test · ${mode === 'page' ? 'page camera' : mode} · ${walkers.size} chatters (${activeJannies().length} jannies) · ${fps} fps · ${W / PX}x${H / PX}\n` +
-    'Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit · H hide';
+    `3D test · ${mode === 'page' ? 'page camera' : mode} · ${crowd?.walkers.size ?? 0} chatters (${crowd?.activeJannies().length ?? 0} jannies) · ${fps} fps · ${W / PX}x${H / PX}\n` +
+    `Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit${flyOK() ? '' : ' (director off first: D)'} · H hide\n` +
+    'Director: F next arrival · R someone · W/Esc wide · D on/off · T stop the show · Alt+C panel · Shift+F filters';
 }
-
 // ---------- start ----------
 (async () => {
   const [camJson, lightsJson, sceneJson] = await Promise.all([getJson(DIR + 'camera.json'), getJson(DIR + 'lights.json'), getJson(SCENE_JSON)]);
   let gltf;
-  try { gltf = await loader.loadAsync(MODEL); }
+  // (the loading screen, club/loading.js, reads the label's "loading the club… N%", as on the club page)
+  try { gltf = await loader.loadAsync(MODEL, (e) => { if (e.total) label.textContent = `loading the club… ${Math.round((e.loaded / e.total) * 90)}%`; }); }
   catch (e) { msg.textContent = `The 3D model isn't there yet:\n${MODEL}`; console.warn('model', e); return; }
   room = gltf.scene;
   useBakedLight = gltf.parser.json.asset.extras?.clubLighting === 'M38';
@@ -1709,10 +1807,7 @@ function frame() {
   flyCam.layers.enable(2);
   addLights(lightsJson);
   if (!room.getObjectByProperty('isLight', true) && !lightsJson) scene.add(new THREE.HemisphereLight(0x8a7cff, 0x201030, 1.2));
-  if (sceneJson) {
-    walk = sceneJson.walk || []; avoid = sceneJson.avoid || []; person = sceneJson.person || null;
-    spots = sceneJson.spots || []; entries = sceneJson.entries || [];
-  }
+  if (sceneJson) { walk = sceneJson.walk || []; avoid = sceneJson.avoid || []; }
   const mid = floorAt(960, 640) || new THREE.Box3().setFromObject(room).getCenter(new THREE.Vector3());
   center.copy(mid);
   scale = camJson?.ortho_width ? camJson.ortho_width / 50 : Math.max(0.2, pageCam.position.distanceTo(center) / 20);
@@ -1721,50 +1816,93 @@ function frame() {
   msg.textContent = '';
   // real chat only: DGG through this server's relay, Kick through /kick/events
   SB.cfg.relay = location.host;
-  // M41: mods walk in as jannies (DGG `moderator` feature, Kick `moderator` badge), as on the club page
-  if (q.get('dgg') !== '0') SB.on('msg', (m) => (isDggMod(m) ? onModMessage : onChat)('d', m.nick, m.text, m.tokens));
   dance = sceneJson?.dancefloor?.corners || null;
   danceGrid = sceneJson?.dancefloor?.grid || null;
-  // M42: the art pack's door queue marks and drink sheet (the club page reads them from the same manifest)
-  getJson('/club/art/pack-m/manifest.json').then((m) => {
-    queueArt = spaceQueue(m?.queue || null);
-    if (m?.drinks?.file) new THREE.TextureLoader().load('/club/art/pack-m/' + m.drinks.file, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
-      drinkSheet = { tex, cols: m.drinks.cols || 1, rows: m.drinks.rows || 1 };
-    });
-  });
+  // M43: the stage camera (the page camera at zoom 1, for every stage-pixel lookup) and the floor's height map
+  stageCam = pageCam.clone();
+  stageCam.updateMatrixWorld(true);
+  setupStageRays();
+  // M44: the beach model, in the same world, before the height map (the chatters stand on its sand too)
+  label.textContent = 'loading the club… 92%';
+  try { await loadBeachWorld(); } catch (e) { console.warn('beach model', e); }
+  try {
+    buildHeightMap();
+    if (BW.ready && HM.data && q.get('hmcap') !== '0') { HM.all = HM.data; buildHeightMap(HM.cap); if (!HM.data) HM.data = HM.all; }
+  } catch (e) { console.warn('height map', e); HM.data = null; }
+  if (q.get('namehide') !== '0') try { buildOccMap(); } catch (e) { console.warn('name map', e); OCC.t = null; }   // M46
+  if (SEAM.enabled && BW.ready) {
+    renderer.localClippingEnabled = true;
+    SEAM.plane.setFromNormalAndCoplanarPoint(SR.up.clone(), posAt(960, 1080, 0));
+    SEAM.c = SEAM.plane.constant;
+    const mats = new Set();
+    for (const g of [room, scene.getObjectByName('merged')]) g?.traverse((o) => { if (o.isMesh && !o.isSprite) for (const m of [].concat(o.material || [])) mats.add(m); });
+    for (const m of mats) { m.clippingPlanes = [SEAM.plane]; m.needsUpdate = true; }
+    new THREE.TextureLoader().load('/club/art/pack-m/lit.png', (t) => { t.colorSpace = THREE.NoColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; SEAM.night.value = t; });
+  }
+  label.textContent = 'loading the club… 95%';
+  const manifest = await getJson('/club/art/pack-m/manifest.json');
+  const art = await crowdArt(manifest);
   // the screen (M41): the club page's screen content on the 3D screen surface
-  if (sceneJson?.screen?.corners && q.get('screen') !== '0') screen = makeScreen({ scene, meshes, pageCam, W, H, corners: sceneJson.screen.corners, px: PX,
-    hd: HD && !!haloTarget, chatters: () => [...walkers.values()].filter((w) => !(w.jan && w.auto)) });
+  if (sceneJson?.screen?.corners && q.get('screen') !== '0') screen = makeScreen({ scene, meshes, pageCam: stageCam, W, H, corners: sceneJson.screen.corners, px: PX,
+    hd: HD && !!haloTarget, chatters: () => (crowd ? [...crowd.walkers.values()].filter((w) => !(w.jan && w.auto)) : []) });
   if (screen) screen.quad.layers.set(2);
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
-  // the server link: panel settings (screen texts, LED, jannies) always, Kick chat unless kick=0
-  const es = new EventSource('/kick/events');
-  es.addEventListener('ctl', (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } screen?.onCtl(m); if (m?.type === 'settings') { janSetting(m.values); lifeSetting(m.values); }
-    if (m?.type === 'cmd' && m.cmd === 'test' && /gift/.test(m.what || '')) life?.vip?.(); });
-  // M42: a gifted sub (DGG `support` through core.js, Kick `support` events) brings the VIP bottle's sparkler (F5)
-  const gift = (d) => { if (/GIFT/.test(d?.kind || '') && ctlValues.vipBottle !== false) life?.vip?.(); };
-  SB.on('support', gift);
-  es.addEventListener('support', (ev) => { try { gift(JSON.parse(ev.data)); } catch { /* */ } });
-  if (q.get('kick') !== '0') es.onmessage = (ev) => {
-    let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (!m?.nick || !m.text) return;
-    const mod = Array.isArray(m.badges) && m.badges.includes('moderator');
-    (mod ? onModMessage : onChat)('k', m.nick, m.text, kickTokens(m.text));
-  };
-  getJson('/ctl/settings').then((r) => { janSetting(r?.values); lifeSetting(r?.values); });
-  pollMods(); setInterval(pollMods, 60_000);
-  setTimeout(janDuty, 4000); setInterval(janDuty, 5000);
+  // M43: the club page's crowd (club/3d-crowd.js)
+  crowd = makeCrowd({ q, SB, sceneJson, art, scene3: scene, labels, bubbleLayer: bubbles, evLayer,
+    life: () => life, screen: () => screen, pageMode: () => mode === 'page',
+    posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
+    basis, project, zoomOf: () => (crowd?.cam.z || 1) * (pageCam.zoom || 1),
+    nameMask,   // M46: names hidden behind walk-behind pieces
+    reflHere: (x, y) => y < 1080,   // M44: the chatters' wet-floor copies are the club's (the page draws none at the beach)
+    onCtl: (m) => screen?.onCtl(m) });
+  // M44: the beach below the club (club/3d-beach.js: club/beach.js on the 3D page)
+  if (BW.ready) {
+    try {
+      beach = makeBeach({ q, THREE, scene, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer,
+        labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis });
+    } catch (e) { console.warn('beach', e); }
+  }
+  // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
+  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY,
+    crowd: { cam: crowd.cam, zoom: () => crowd.cam.z * (pageCam.zoom || 1) }, pageMode: () => mode === 'page',
+    overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
+  setupDecals().catch((e) => console.warn('decals', e));
+  crowd.start().then(setLabel).catch((e) => console.warn('crowd start', e));
   SB.start();
   frame();
+  setLabel();
   window.READY = true;
   // the room's life (M41, club/3d-life.js): loads its art while the room already runs; `life=0` leaves it out
-  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam, W, H, walkers }).then((l) => { life = l; if (l) { for (const m of figures) m.visible = false; l.setShowers(ctlValues.showers); } }).catch((e) => console.warn('life', e));
-  window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, flyCam, walkers, floorAt, captureReflections, get cam() { return cam; },
-    get life() { return life; }, get screen() { return screen; }, emoteStats, doors, activeJannies, mirrors };
-  // for the capture tool's progress lines
-  window.stats = () => ({ chatters: walkers.size, jannies: activeJannies().map((j) => j.nick), emotes: { ...emoteStats(), framesDrawn: emoteUpdates }, lifeSprites: life?.count() ?? null,
-    draws: renderer.info.render.calls, fps, queue: queue.length, drinks: [...walkers.values()].filter((w) => w.drink?.visible).length,
-    dancers: [...tileBoostU.value].filter((v) => v > 0).length, leaving: [...walkers.values()].filter((w) => w.leaving).length,
-    doorsOpen: doors.filter((d) => d.open > 0.5).length, rain: +(life?.weather.rain ?? 0).toFixed(2) });
+  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers }).then((l) => {
+    life = l;
+    if (l) {
+      for (const m of figures) m.visible = false;
+      Object.assign(l.hooks, { floatAt: crowd.floatAt, personH: crowd.personH });
+      l.setShowers(crowd.ctl.showers); l.settings(crowd.ctl);
+    }
+  }).catch((e) => console.warn('life', e));
+  window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
+    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; } };
+  // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
+  window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,
+    run: crowd.run, celebrate: crowd.celebrate, cheer: crowd.cheer, hangSpots: crowd.hangSpots, walkers: () => crowd.walkers };
+  // for the capture tool's progress lines (and the panel's "Now" list)
+  window.stats = () => ({ ...crowd.stats(), chatters: crowd.walkers.size, emotes: { ...emoteStats(), framesDrawn: emoteUpdates }, lifeSprites: life?.count() ?? null,
+    draws: renderer.info.render.calls, fps, drinks: [...crowd.walkers.values()].filter((w) => w.drink?.visible).length,
+    tileDancers: [...tileBoostU.value].filter((v) => v > 0).length, doorsOpen: doors.filter((d) => d.open > 0.5).length, rain: +(life?.weather.rain ?? 0).toFixed(2),
+    mascots: life ? Object.entries(life.states()).filter(([k]) => ['cat', 'sheep', 'bouncer', 'vendor'].includes(k)).map(([k, v]) => `${k}:${v}`).join(' ') : '',
+    look: window.ClubLook?.current?.() ?? '', mirrored: mirror?.count() ?? null, heightMap: HM.data ? `${HM.filled} px` : 'ray casts', mode });
+  crowd.startState(window.stats);
+  // a new deploy reloads open pages by itself (checked every 30 s), as the club page
+  let ver = null;
+  setInterval(async () => {
+    try { const v = (await (await fetch('/version', { cache: 'no-store' })).json()).version; if (ver && v !== ver) location.reload(); ver = v; } catch { /* server restarting */ }
+  }, 30_000);
 })();
+// the club label (the page's #label): the club's name, live chat, which model
+function setLabel() {
+  if (!label.isConnected) return;
+  label.textContent = `Anything Else? club · ${crowd?.clubName || 'prototype'}  `;
+  const sm = document.createElement('small'); sm.textContent = `live DGG + Kick chat · 3D ${MODEL.split('/').filter(Boolean).slice(-2, -1)[0] || 'model'}`;
+  label.append(sm);
+}

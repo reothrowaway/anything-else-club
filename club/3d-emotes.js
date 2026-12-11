@@ -62,7 +62,9 @@ function frameAt(anim, t) {
 function makeEntry() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 2;
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  // (M45: smooth when drawn larger than the picture, as the club page's <img> and CSS emotes scale: with nearest texels the
+  // ending's close-ups showed blocky, jagged "smeared" cutouts, worst on the towel lie, turned 74 degrees)
+  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
   return { cv, g: cv.getContext('2d'), tex, aspect: 1, users: new Set(), drawn: '' };
 }
 function resize(entry, w, h) {
@@ -83,7 +85,7 @@ async function loadDgg(entry, name, onSize) {
   if (!url) return;
   const lw = parseFloat(cs.width) || SB.emoteSize(name).w, lh = parseFloat(cs.height) || SB.emoteSize(name).h;
   const [img, anim] = await Promise.all([loadImage(proxied(url)), /\.(gif|webp)(\?|$)/i.test(url) ? decodeFrames(proxied(url)) : null]);
-  if (!img) return;
+  if (!img) { entry.failed = true; return; }
   entry.img = img; entry.anim = anim; entry.lw = lw; entry.lh = lh; entry.t0 = performance.now();
   // image pixels per CSS pixel of the drawn sheet
   const [, , dw, dh] = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight);
@@ -115,7 +117,10 @@ function drawDgg(entry, first) {
 // a Kick or 7TV picture (animated WebP/GIF)
 async function loadPicture(entry, url, onSize) {
   const [img, anim] = await Promise.all([loadImage(url), decodeFrames(url)]);
-  if (!img && !anim) return;
+  // M45: a picture the browser can't draw at all (the page's <img> would show a broken image): marked, and the crowd puts
+  // the chatter in their pool emote instead of an empty cutout (3d-crowd.js step); one the decoder can't read but the
+  // <img> can shows that picture (its first frame), as before
+  if ((!img || !img.naturalWidth) && !anim) { entry.failed = true; return; }
   entry.img = img; entry.anim = anim; entry.t0 = performance.now();
   const w = anim ? anim.frames[0].bmp.width : img.naturalWidth, h = anim ? anim.frames[0].bmp.height : img.naturalHeight;
   resize(entry, w, h);
@@ -169,4 +174,4 @@ export function tickEmotes(now, inUse) {
   }
   return n;
 }
-export const emoteStats = () => ({ entries: entries.size, animated: live.size });
+export const emoteStats = () => ({ entries: entries.size, animated: live.size, failed: [...entries.values()].filter((e) => e.failed).map((e) => e.key.slice(0, 60)) });
