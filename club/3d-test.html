@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Anything Else? club · 3D test</title>
+<!--
+  3D test (owner, 10 Dec 2026: "all the same, but different engine"): the club drawn live in WebGL (three.js) from a
+  glTF of the club scene, instead of the pre-rendered pixel-art pack. Proof of concept, not the live page.
+  Real chat only (DGG through this server, Kick through /kick/events). Options on the address:
+    model=/club/art/club3d-b/club.glb   the default model (camera.json and lights.json are read from its folder)
+    model=/club/art/club3d-a/club.glb   the M36 model and its original lighting
+    px=2                                pixel size (2 = 960x540 like the club's art, 1 = full 1920x1080)
+    max=40                              most chatters in the room
+    refl=0                              disable wet-surface captures and fixture returns
+    glow=0                              disable the M38 neon halo (and with it the M39 bloom and colour balance)
+    bloom=0                             disable the M39 soft bloom on the neon, sign and lamps
+    grade=0                             disable the M39 final colour balance (less green in the cyans) and the M41 contrast
+    outline=0                           disable the M41 pixel-art outlines (depth edges at the native resolution)
+    poster=0                            disable the M41 stepped shading
+    beat=0                              keep the dance tiles, neon and sign still (M41 light director on the club's 118 BPM)
+    screen=0                            leave out the M41 screen content (as the club page's screen: notes, polls, panel texts)
+    life=0                              leave out the M41 room life (mascots, traffic, frog, ibis, balloons, pelican, ...; M42:
+                                        truss sweeps, rain, boats, clouds, moths, jukebox record, VIP sparkler, dominoes, press)
+    doors=0                             keep the door leaves shut (M41: they swing open when someone passes)
+    jan=2 / janidle=600                 jannies on duty with no mod chatting / a mod's quiet time before clocking off (s)
+    led=0                               the screen as plain text instead of the LED dot matrix
+    screenhd=0                          M42: the screen drawn into the 960x540 room picture again (M41); by default the room's
+                                        final pass fills the full 1920x1080 canvas (2x2 blocks) and the screen is drawn over
+                                        it at full resolution with the club page's 3 px LED pitch
+    wind=0                              M42: the outdoor palms, hotel flags and awnings stand still (one wind with gusts)
+    winbank=0                           M42: the 38 window banks stay lit (they switch off and on at irregular times)
+    queue=0                             M42: no door queue at the rope (also the panel's doorQueue setting)
+    holding=0.5                         M42: share of chatters carrying a drink (0 = none; also the panel's drinks setting)
+    rain=1                              M42: keep a rain shower going (showers come every 8-20 min; panel `showers` off = none)
+    t_wm, t_wp, t_wk, ...               M42: tuning numbers for the bay's reflection (see TUNE in 3d-test.js)
+    dgg=0 / kick=0                      leave one chat out
+  Keys: Tab free fly (hold right mouse to look, WASD, Q/E down/up, Shift faster), C back to the page camera,
+        mouse wheel zoom, O slow orbit, H hide the help.
+-->
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .tag { position: absolute; transform: translate(-50%, 0); font: 600 15px/1 system-ui, sans-serif; color: #fff;
+    padding: 3px 7px 4px; border-radius: 9px; background: rgba(10, 6, 20, 0.62); border: 2px solid #3d8bff; white-space: nowrap; }
+  .tag.k { border-color: #53fc18; }
+  .bub { position: absolute; transform: translate(-50%, -100%); max-width: 300px; font: 500 17px/1.25 system-ui, sans-serif;
+    color: #111; background: #fff; border-radius: 12px; padding: 6px 10px; box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  .bub .ie { height: 24px; vertical-align: middle; }
+  #help { position: absolute; left: 16px; bottom: 14px; font: 500 15px/1.4 system-ui, sans-serif; color: #e8e2ff;
+    background: rgba(10, 6, 20, 0.7); padding: 8px 12px; border-radius: 8px; white-space: pre; }
+  #help.off { display: none; }
+  .float { position: absolute; transform: translate(-50%, -100%); font: 700 15px/1 Verdana, sans-serif; white-space: nowrap;
+    pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  #msg { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font: 600 26px system-ui, sans-serif;
+    color: #fff; text-align: center; white-space: pre; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/club/vendor/three/build/three.module.js", "three/addons/": "/club/vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="labels"></div>
+  <div id="msg">Loading the club model…</div>
+  <div id="help"></div>
+</div>
+<script src="/shared/core.js"></script>
+<script type="module" src="/club/3d-test.js"></script>
+</body>
+</html>

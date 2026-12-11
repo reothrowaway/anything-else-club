@@ -1,0 +1,172 @@
+// M41 (10 Dec 2026): animated emote cutouts for the 3D page, looping as on the real club page.
+//   DGG emotes animate through DGG's own CSS (sprite sheets moved by keyframes, some GIF sheets). shared/core.js loads
+//   that CSS and makes every emote loop (the :hover version, endless) except the play-once list (GODSTINY, CAUGHT,
+//   GIGACHAD). Here each emote gets a hidden copy of the club page's own emote element (SB.emoteEl) in a parked box, so
+//   the browser runs exactly the same animation; each frame the element's computed background (position, size) is read
+//   and that part of the sheet is drawn into the cutout's canvas texture (only when the frame changes).
+//   Kick and 7TV emotes are animated WebP/GIF: their frames are decoded once (ImageDecoder) and played by their own frame
+//   times and loop count, as an <img> plays them. DGG emotes whose sheet is a GIF use the same decoder.
+//   One texture per emote, shared by everyone wearing it; a play-once emote gets one per wearer, so it plays when they
+//   put it on (as the real page's element per chatter). Without ImageDecoder the first frame is shown, as before.
+import * as THREE from 'three';
+
+const PLAY_ONCE = new Set(['GODSTINY', 'CAUGHT', 'GIGACHAD']);   // shared/core.js PLAY_ONCE
+const host = document.createElement('div');
+host.style.cssText = 'position:absolute;left:-8000px;top:0;width:4000px;height:200px;overflow:hidden;visibility:hidden;pointer-events:none';
+document.body.append(host);
+const entries = new Map();
+const live = new Set();   // entries that animate
+const pending = { tex: new THREE.Texture(), aspect: 1, pending: true };
+const proxied = (u) => (/^https?:/i.test(u) ? `/dgg/emote-img?u=${encodeURIComponent(u)}` : u);
+const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
+
+// all frames of an animated picture: [{ bmp, ms }], total ms, loop count (Infinity = for ever); null if not animated
+async function decodeFrames(url) {
+  if (!('ImageDecoder' in window)) return null;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const buf = await r.arrayBuffer();
+    let type = (r.headers.get('content-type') || '').split(';')[0].trim();
+    if (!/^image\//.test(type)) type = /\.gif/i.test(url) ? 'image/gif' : 'image/webp';
+    if (!(await ImageDecoder.isTypeSupported(type))) return null;
+    const dec = new ImageDecoder({ data: buf, type });
+    await dec.tracks.ready;
+    const tr = dec.tracks.selectedTrack;
+    if (!tr || tr.frameCount <= 1) { dec.close(); return null; }
+    const n = Math.min(tr.frameCount, 360), frames = [];
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      let ms = (image.duration || 0) / 1000;
+      if (ms <= 10) ms = 100;   // as browsers play 0 and 10 ms GIF frames
+      frames.push({ bmp: await createImageBitmap(image), ms, at: total });
+      total += ms;
+      image.close();
+    }
+    const reps = tr.repetitionCount;
+    dec.close();
+    return { frames, total, reps: Number.isFinite(reps) ? reps : Infinity };
+  } catch (e) { console.warn('emote frames', url, e); return null; }
+}
+function frameAt(anim, t) {
+  if (!anim) return null;
+  let e = t;
+  if (anim.reps !== Infinity && e >= anim.total * (anim.reps + 1)) return anim.frames.length - 1;
+  e %= anim.total;
+  let i = 0;
+  while (i < anim.frames.length - 1 && anim.frames[i + 1].at <= e) i++;
+  return i;
+}
+
+function makeEntry() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 2;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  return { cv, g: cv.getContext('2d'), tex, aspect: 1, users: new Set(), drawn: '' };
+}
+function resize(entry, w, h) {
+  entry.cv.width = Math.max(1, Math.round(w)); entry.cv.height = Math.max(1, Math.round(h));
+  entry.aspect = entry.cv.width / entry.cv.height;
+  entry.tex.dispose();   // the GPU copy was made at the old size: upload anew
+  entry.tex.needsUpdate = true;
+}
+
+// a DGG emote: the parked element runs DGG's animation; its computed background says which part of the sheet shows
+async function loadDgg(entry, name, onSize) {
+  const el = SB.emoteEl(name, 32);
+  host.append(el);
+  const inner = el.firstElementChild;
+  entry.el = el; entry.inner = inner;
+  const cs = getComputedStyle(inner);
+  const url = cs.backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1] || SB.emotes.imageUrls?.get(name);
+  if (!url) return;
+  const lw = parseFloat(cs.width) || SB.emoteSize(name).w, lh = parseFloat(cs.height) || SB.emoteSize(name).h;
+  const [img, anim] = await Promise.all([loadImage(proxied(url)), /\.(gif|webp)(\?|$)/i.test(url) ? decodeFrames(proxied(url)) : null]);
+  if (!img) return;
+  entry.img = img; entry.anim = anim; entry.lw = lw; entry.lh = lh; entry.t0 = performance.now();
+  // image pixels per CSS pixel of the drawn sheet
+  const [, , dw, dh] = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight);
+  entry.S = Math.max(1, Math.min(4, img.naturalHeight / dh || 1));
+  resize(entry, lw * entry.S, lh * entry.S);
+  drawDgg(entry, true);
+  if (anim || (cs.animationName && cs.animationName !== 'none')) live.add(entry);
+  onSize(entry);
+}
+function drawDgg(entry, first) {
+  const cs = getComputedStyle(entry.inner);
+  const { img, anim, S, lw, lh } = entry;
+  const fi = frameAt(anim, performance.now() - entry.t0);
+  const src = fi == null ? img : anim.frames[fi].bmp;
+  const [x, y, dw, dh] = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight);
+  const key = `${x.toFixed(1)},${y.toFixed(1)},${dw},${dh},${fi}`;
+  if (!first && key === entry.drawn) return false;
+  entry.drawn = key;
+  const g = entry.g, rep = !/no-repeat/.test(cs.backgroundRepeat) && /repeat/.test(cs.backgroundRepeat);
+  g.clearRect(0, 0, entry.cv.width, entry.cv.height);
+  g.imageSmoothingEnabled = false;
+  if (rep && dw > 0) {
+    let x0 = x % dw; if (x0 > 0) x0 -= dw;
+    for (let xx = x0; xx < lw; xx += dw) g.drawImage(src, xx * S, y * S, dw * S, dh * S);
+  } else g.drawImage(src, x * S, y * S, dw * S, dh * S);
+  entry.tex.needsUpdate = true;
+  return true;
+}
+// a Kick or 7TV picture (animated WebP/GIF)
+async function loadPicture(entry, url, onSize) {
+  const [img, anim] = await Promise.all([loadImage(url), decodeFrames(url)]);
+  if (!img && !anim) return;
+  entry.img = img; entry.anim = anim; entry.t0 = performance.now();
+  const w = anim ? anim.frames[0].bmp.width : img.naturalWidth, h = anim ? anim.frames[0].bmp.height : img.naturalHeight;
+  resize(entry, w, h);
+  drawPicture(entry, true);
+  if (anim) live.add(entry);
+  onSize(entry);
+}
+function drawPicture(entry, first) {
+  const fi = frameAt(entry.anim, performance.now() - entry.t0);
+  if (!first && fi === entry.drawn) return false;
+  entry.drawn = fi;
+  const g = entry.g;
+  g.clearRect(0, 0, entry.cv.width, entry.cv.height);
+  g.drawImage(fi == null ? entry.img : entry.anim.frames[fi].bmp, 0, 0, entry.cv.width, entry.cv.height);
+  entry.tex.needsUpdate = true;
+  return true;
+}
+
+// the cutout texture for emote token `e` worn by `who` (a walker key); onSize(entry) when its size is known
+export function emoteTexture(e, who, onSize) {
+  // (DGG's emote CSS not loaded yet: tried again by the page, as for the emote list)
+  if (e.t === 'emote' && (!SB.emotes.imageUrls?.get(e.name) || !SB.emotes.css)) return pending;
+  const once = e.t === 'emote' && PLAY_ONCE.has(e.name);
+  const key = e.t === 'emote' ? `e:${e.name}${once ? `@${who}` : ''}` : `i:${e.src}`;
+  let entry = entries.get(key);
+  if (!entry) {
+    entry = makeEntry(); entry.key = key; entries.set(key, entry);
+    const done = (en) => onSize(en);
+    if (e.t === 'emote') loadDgg(entry, e.name, done); else loadPicture(entry, e.src, done);
+  }
+  return entry;
+}
+// the cutout of an emote drawn by a path (the janny's penguin picture)
+export function pictureTexture(url, onSize) {
+  return emoteTexture({ t: 'img', src: url }, '', onSize);
+}
+// a wearer took it off: per-wearer (play-once) copies are dropped
+export function release(entry) {
+  if (!entry?.key || !entry.key.includes('@')) return;
+  live.delete(entry); entries.delete(entry.key); entry.el?.remove(); entry.tex.dispose();
+}
+// each frame (at most 30 times a second): the animated cutouts in use move on to their current frame
+let lastTick = 0;
+export function tickEmotes(now, inUse) {
+  if (now - lastTick < 33) return 0;
+  lastTick = now;
+  let n = 0;
+  for (const en of live) {
+    if (!inUse.has(en)) continue;
+    if (en.inner ? drawDgg(en, false) : drawPicture(en, false)) n++;
+  }
+  return n;
+}
+export const emoteStats = () => ({ entries: entries.size, animated: live.size });

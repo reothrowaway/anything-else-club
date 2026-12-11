@@ -3,7 +3,10 @@
 #   bash mrmouton/club/deploy/deploy.sh [host] [ssh key]      (BUILD_ONLY=1: just build mrmouton/dist/club-web)
 #   INSTANCE=testclub bash mrmouton/club/deploy/deploy.sh      -> the Test Club copy (owner, 7 Dec 2026: two clubs, so
 #   Mouton and the owner don't share one room and one panel): https://testclub.<ip>.sslip.io/, its own service
-#   (mrmouton-testclub, port 8082), folder and settings. Same files as the club. The panel is /control.html on both,
+#   (mrmouton-testclub, port 8082), folder and settings. Same files as the club.
+#   INSTANCE=test3dclub bash mrmouton/club/deploy/deploy.sh    -> the 3D Test Club (owner, 10 Dec 2026: "the url should be
+#   test3dclub"): https://test3dclub.<ip>.sslip.io/ shows the live 3D club page (club/3d-test.html) as its front page;
+#   its own service (mrmouton-test3dclub, port 8083), folder, settings and panel. The panel is /control.html on both,
 #   behind a password again (owner, 10 Dec 2026: "put the password back into the club and testclub"; it had been
 #   removed on 7 Dec). The owner types it into a private file next to the project, never in the repo:
 #     ../club-panel-password.txt   (one line; the same password for both clubs)
@@ -21,7 +24,8 @@ INSTANCE="${INSTANCE:-club}"
 case "$INSTANCE" in
   club) PORT=8081; SVC=mrmouton-club; KEYF=/etc/mrmouton-club/club-panel.sha256; TITLE="" ;;
   testclub) PORT=8082; SVC=mrmouton-testclub; KEYF=/etc/mrmouton-club/testclub-panel.sha256; TITLE="Test Club" ;;
-  *) echo "INSTANCE must be club or testclub" >&2; exit 1 ;;
+  test3dclub) PORT=8083; SVC=mrmouton-test3dclub; KEYF=/etc/mrmouton-club/test3dclub-panel.sha256; TITLE="3D Test Club" ;;
+  *) echo "INSTANCE must be club, testclub or test3dclub" >&2; exit 1 ;;
 esac
 DOMAIN="$INSTANCE.${HOST//./-}.sslip.io"
 SSH=(ssh -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "root@$HOST")
@@ -58,6 +62,23 @@ cp "$SHARED/core.js" "$SHARED/base.css" "$SHARED/emote-facing.json" "$SHARED/emo
 # the hosted page is https: chat must use wss:// there (the shared core.js says ws://); checked so a changed line fails the build
 sed -i 's#new WebSocket(`ws://${cfg.relay}/__dgg_chat_ws`)#new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${cfg.relay}/__dgg_chat_ws`)#' "$OUT/shared/core.js"
 grep -q 'location.protocol === "https:" ? "wss" : "ws"' "$OUT/shared/core.js" || { echo "core.js chat line changed: wss patch not applied" >&2; exit 1; }
+# the 3D Test Club: the 3D page (three.js) is its front page; the normal club page stays at /club/index-qa.html
+if [ "$INSTANCE" = test3dclub ]; then
+  cp "$CLUB"/3d-*.js "$CLUB/3d-test.html" "$OUT/club/"
+  cp "$CLUB/3d-test.html" "$OUT/club/index.html"
+  mkdir -p "$OUT/club/vendor" && cp -r "$CLUB/vendor/three" "$OUT/club/vendor/"
+  # the model folder the page loads by default (club3d-b on 10 Dec 2026)
+  M3D="$(grep -E "q\.get\('model'\) \|\|" "$CLUB/3d-test.js" | grep -oE "/club/art/club3d-[a-z0-9]+/" | head -n 1)"
+  [ -n "$M3D" ] && [ -d "$MM$M3D" ] || { echo "3d-test.js: default model folder not found ($M3D)" >&2; exit 1; }
+  cp -r "$MM$M3D" "$OUT/club/art/"
+  # every 3D module the page imports must be in the bundle
+  for m in $(grep -ohE "['\"](\./|/club/)3d-[a-z0-9-]+\.js['\"]" "$OUT"/club/3d-*.js "$OUT/club/3d-test.html" | grep -oE '3d-[a-z0-9-]+\.js' | sort -u); do
+    [ -f "$OUT/club/$m" ] || { echo "the 3D page imports $m, which is not in the bundle" >&2; exit 1; }
+  done
+  for m in $(grep -ohE "three/addons/[A-Za-z0-9_./-]+\.js" "$OUT"/club/3d-*.js | sed 's#^three/##' | sort -u); do
+    [ -f "$OUT/club/vendor/three/$m" ] || { echo "the 3D page imports three/$m, which is not in club/vendor/three" >&2; exit 1; }
+  done
+fi
 # every script a shipped page loads must be in the bundle (a page that loads a missing script fails the build)
 for page in "$OUT"/club/*.html; do
   for src in $(grep -oE 'src="/(club|shared)/[A-Za-z0-9_./-]+\.js"' "$page" | sed -E 's#^src="/##; s#"$##'); do

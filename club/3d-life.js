@@ -1,0 +1,493 @@
+// M41 (10 Dec 2026): the room's life on the 3D page, ported from the real club page (club/index.html stepMotion /
+// stepMascots / stepTraffic and the light director's clocks; club/beach-life.js stepClub for the club-life-a pieces).
+// Every moving piece is the club's own rendered art (pack-m motion loops, club-life-a sheets) on a sprite that stands at
+// its place in the 3D room: its anchor pixel is found in the room by the page camera's ray (or on the road plane), and the
+// sprite's size and centre are set so that, from the page camera, it covers exactly the stage rectangle the club page
+// draws it in. In free fly it stands there in the room, turned to the viewer like the chatters.
+//   pack-m: DJ sheep (groove, scratch now and then) and cat bartender (idle, shake and pour when someone is at the bar,
+//   wipe now and then), traffic on both lanes (car, taxi with its drop-off stop, scooter, police cruiser, pedicab, with
+//   head and tail lights), the mirror ball's sparkles on the floor (on the beat), the decks and speakers (on the music
+//   clock), the jukebox bubbles, the table candles, the bouncer and the vendor, the bay searchlight.
+//   club-life-a: the bongo frog (16-beat phrases with a crowd), the white ibis (fans itself; hops off and walks out the
+//   door when a chatter comes for its seat, back later), balloons, the pelican on the waterside lamp, the flamingo skater
+//   on the sidewalk, the raccoon server (takes a drink to a table where a chatter has settled).
+// `?life=0` turns it all off.
+import * as THREE from 'three';
+
+const PACK = '/club/art/pack-m/', LIFE = '/club/art/club-life-a/';
+const BPM = 118;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const frac = (x) => x - Math.floor(x);
+const kickEnv = (b) => Math.exp(-frac(b) * 4);   // 1 on the beat, falls off before the next
+const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
+const getJson = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
+
+export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2 }) {
+  const t0 = performance.now();
+  const tick12 = (t) => ((t - t0) / 1000) * 12;
+  const musicTick = (t) => tick12(t) * (BPM / 120);
+  const beatAt = (t) => ((t - t0) / 60000) * BPM;
+  const k = (pageCam.right - pageCam.left) / W;   // world units per stage pixel (page camera, zoom 1)
+  const view = pageCam.getWorldDirection(new THREE.Vector3());
+  const ray = new THREE.Raycaster();
+  const hits = new Map();
+  // the room point under a stage pixel (first surface), pushed `back` metres along the view (negative: toward the viewer)
+  function roomAt(x, y, back = 0) {
+    const key = `${Math.round(x)},${Math.round(y)}`;
+    let p = hits.get(key);
+    if (p === undefined) {
+      ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), pageCam);
+      p = ray.intersectObjects(meshes, false)[0]?.point || null;
+      hits.set(key, p);
+    }
+    return p ? p.clone().addScaledVector(view, back) : null;
+  }
+  // a point under stage pixel (x, y) halfway between the surface seen at `back` (the wall behind a mascot) and the one
+  // seen at `front` (the counter or console in front of it): where a mascot stands behind its counter
+  function between(x, y, back, front) {
+    const dist = ([px, py]) => { ray.setFromCamera(new THREE.Vector2((px / W) * 2 - 1, 1 - (py / H) * 2), pageCam); return ray.intersectObjects(meshes, false)[0]?.distance; };
+    const a = dist(back), b = dist(front);
+    if (a == null || b == null) return roomAt(x, y);
+    ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), pageCam);
+    return ray.ray.origin.clone().addScaledVector(ray.ray.direction, (a + b) / 2);
+  }
+  // a stage pixel on a level plane (the road, the club floor), also off the picture
+  function planeAt(x, y, h) {
+    ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), pageCam);
+    const r = ray.ray;
+    return r.origin.clone().addScaledVector(r.direction, (h - r.origin.y) / r.direction.y);
+  }
+  // ---------- one sprite per piece ----------
+  const sheets = new Map();
+  async function sheet(url) {
+    if (!sheets.has(url)) sheets.set(url, loadImage(url).then((img) => {
+      if (!img) return null;
+      const tex = new THREE.Texture(img);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      return tex;
+    }));
+    return sheets.get(url);
+  }
+  const all = [];
+  // cut: M42, the lower part of each frame left out (a fraction of the frame from the bottom): the bouncer's and the
+  // vendor's loops carry their own wet-sidewalk reflection under the feet, which matches the club page's base art but
+  // showed as a translucent ghost on the 3D sidewalk
+  // soft (M42): see-through art (rain streaks, ripples, clouds) blends instead of being cut at alpha 0.5
+  function card(base, cols, rows, additive = false, cut = 0, soft = false) {
+    const tex = base.clone();
+    tex.repeat.set(1 / cols, 1 / rows);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: !additive && !soft, alphaTest: additive ? 0 : soft ? 0.01 : 0.5,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false });
+    // M42b: additive light adds colour only and leaves the picture's alpha alone. The alpha carries the final pass's
+    // markers (club floor 0.96, chatters and art 0.99, sign bloom weight); AdditiveBlending also added to it, so every
+    // additive sprite's whole rectangle (transparent part included) lost the floor marker and was graded darker: the
+    // hard vertical seam at x 1185 was the right edge of the spot.2.3 beam's rectangle
+    if (additive) Object.assign(mat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor, blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    // like the chatters: alpha 0.99 in the picture, so the outline and stepped shading leave the finished art alone
+    mat.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}');
+      if (cut > 0) {
+        s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
+        s.fragmentShader = 'varying float clubV;\n' + s.fragmentShader.replace('void main() {', `void main() { if (clubV < ${cut.toFixed(4)}) discard;`);
+      }
+    };
+    if (cut > 0) mat.customProgramCacheKey = () => `club-card-cut-${cut}`;
+    const sp = new THREE.Sprite(mat);
+    sp.layers.set(layer);
+    sp.renderOrder = additive ? 2 : 0;
+    sp.visible = false;
+    scene.add(sp);
+    const c = { sp, tex, cols, rows, f: -1, level: 1,
+      frame(f) { f = ((f % (cols * rows)) + cols * rows) % (cols * rows); if (f === c.f) return; c.f = f; tex.offset.set((f % cols) / cols, 1 - (Math.floor(f / cols) + 1) / rows); },
+      // stage rectangle x0,y0,w,h drawn around the anchor (3D point p, seen at stage ax,ay)
+      place(p, ax, ay, x0, y0, w, h) {
+        if (!p) { sp.visible = false; return; }
+        sp.position.copy(p);
+        sp.scale.set(w * k, h * k, 1);
+        sp.center.set((ax - x0) / w, 1 - (ay - y0) / h);
+      },
+      show(on, level = 1) { sp.visible = on && level > 0.003; if (additive) mat.opacity = clamp(level, 0, 1.5); else mat.opacity = clamp(level, 0, 1); } };
+    all.push(c);
+    return c;
+  }
+
+  const manifest = await getJson(PACK + 'manifest.json');
+  const lifeM = await getJson(LIFE + 'manifest.json');
+  if (!manifest) return null;
+  const byId = new Map(manifest.assets.map((a) => [a.id, a]));
+  // a pack-m motion loop as a fixed piece: anchor = the room under (ax, ay), pushed `back`
+  const fixed = [];
+  async function packPiece(id, ax, ay, back = 0, opts = {}) {
+    if (Array.isArray(back)) { opts = { ...opts, at: between(ax, ay, back[0], back[1]) }; back = 0; }
+    const a = byId.get(id);
+    if (!a) return null;
+    const tex = await sheet(PACK + a.file);
+    if (!tex) return null;
+    const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter', opts.cut || 0, !!opts.soft);
+    c.a = a;
+    c.place(opts.at || (opts.plane != null ? planeAt(ax, ay, opts.plane) : roomAt(ax, ay, back)), ax, ay, a.x, a.y, a.w, a.h);
+    c.frame(0);
+    return c;
+  }
+  // ---------- the mascots: one loop per state, one state at a time, changing at the loop's frame 0 ----------
+  const mascots = {};
+  async function mascot(who, ax, ay, back, cut = 0) {
+    const states = manifest.assets.filter((a) => a.group === `mascot.${who}` && a.kind === 'loop');
+    if (!states.length) return;
+    const m = { who, states: new Map(), cur: null, want: null, t0: 0, until: 0, next: performance.now() + rnd(20, 40) * 1000 };
+    for (const a of states) { const c = await packPiece(a.id, ax, ay, back, { cut }); if (c) m.states.set(a.state, c); }
+    m.cur = m.want = m.states.has('groove') ? 'groove' : 'idle';
+    mascots[who] = m;
+  }
+  const want = (m, st, t, ms) => { if (m.states.has(st)) { m.want = st; m.until = t + ms; } };
+  const clockOf = (c, t) => (c.a.clock === 'music' ? musicTick(t) : tick12(t));
+  const walkerList = () => [...walkers.values()];
+  const settled = (w) => !w.to && w.pause > 0;
+  const posOf = (w) => [w.at.x, w.at.y];
+  const goalOf = (w) => (w.to ? [w.to.x, w.to.y] : [w.at.x, w.at.y]);
+  function stepMascots(t) {
+    for (const [who, m] of Object.entries(mascots)) {
+      const base = m.states.has('groove') ? 'groove' : 'idle';
+      if (t > m.until) {
+        if (who === 'sheep') { if (t > m.next) { m.next = t + rnd(20, 40) * 1000; want(m, 'scratch', t, rnd(4, 8) * 1000); } else m.want = base; }
+        else if (who === 'cat') {
+          // someone standing at the bar (the stools' row): shake, then pour; a wipe of the counter now and then
+          const atBar = walkerList().some((w) => !w.jan && settled(w) && w.at.y > 380 && w.at.y < 470 && w.at.x > 1060 && w.at.x < 1300);
+          if (m.serve && m.cur === 'shake') { m.serve = false; want(m, 'pour', t, 3000); }
+          else if (m.serve) m.want = 'shake';
+          else if (atBar && t > m.next) { m.next = t + rnd(12, 25) * 1000; m.serve = true; want(m, 'shake', t, 3500); }
+          else if (t > m.next + 8000 && Math.random() < 0.002) want(m, 'wipe', t, 6000);
+          else m.want = base;
+        } else if (who === 'bouncer' || who === 'vendor') {
+          if (t > m.next && Math.random() < 0.004) { m.next = t + rnd(14, 30) * 1000; want(m, who === 'bouncer' ? 'wave' : 'serve', t, 3000); }
+          else m.want = base;
+        }
+      }
+      if (m.want !== m.cur) {
+        const c = m.states.get(m.cur), n = c?.a.frames || 1, f = c ? Math.floor(clockOf(c, t) - m.t0) : 0;
+        if (!c || f % n === 0 || f >= n) { m.cur = m.want; m.t0 = clockOf(m.states.get(m.cur), t); if (who === 'cat' && m.cur === 'pour') pressAt.t = t + 250; }
+      }
+      for (const [st, c] of m.states) {
+        const on = st === m.cur;
+        c.show(on);
+        if (on) c.frame(Math.max(0, Math.floor(clockOf(c, t) - m.t0)) % (c.a.frames || 1));
+      }
+    }
+  }
+  // ---------- traffic (stepTraffic): a car, taxi, scooter, police cruiser or pedicab now and then, both ways ----------
+  const lanes = new Map((manifest.lanes || []).map((l) => [l.id, l]));
+  const vehicles = new Map();   // "vehicle.car.1" -> { lane, body, head, tail, ... assets }
+  for (const a of manifest.assets) {
+    if (a.role !== 'traffic') continue;
+    const id = a.group, part = a.id.split('.').pop();
+    if (!vehicles.has(id)) vehicles.set(id, { id, lane: a.lane, anchor: a.anchor });
+    vehicles.get(id)[part] = a;
+  }
+  const traffic = [], laneNext = new Map();
+  const cardPool = new Map();   // asset id -> free cards
+  async function vehicleCard(a) {
+    const free = cardPool.get(a.id);
+    if (free?.length) return free.pop();
+    const tex = await sheet(PACK + a.file);
+    if (!tex) return null;
+    const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter');
+    c.a = a;
+    return c;
+  }
+  async function spawnVehicle(lane, t) {
+    const opts = [...vehicles.values()].filter((v) => v.lane === lane.id && v.body);
+    if (!opts.length) return;
+    const roll = Math.random();
+    const kind = roll < 0.4 ? 'car' : roll < 0.62 ? 'taxi' : roll < 0.76 ? 'scooter' : roll < 0.88 ? 'police' : 'pedicab';
+    const v = opts.find((o) => o.id.includes(`.${kind}.`)) || opts.find((o) => o.id.includes('.car.')) || opts[0];
+    const parts = [];
+    for (const key of ['body', 'dropoff', 'head', 'tail', 'red', 'blue']) if (v[key]) { const c = await vehicleCard(v[key]); if (c) parts.push({ k: key, c }); }
+    traffic.push({ v, lane, parts, t0: t, held: 0, holding: false, done: false });
+  }
+  const ROAD = -0.36;
+  function stepTraffic(t) {
+    for (const lane of lanes.values()) {
+      if (!laneNext.has(lane.id)) laneNext.set(lane.id, t + rnd(2, 10) * 1000);
+      if (t > laneNext.get(lane.id)) { spawnVehicle(lane, t); laneNext.set(lane.id, t + rnd(7, 22) * 1000); }
+    }
+    for (const tr of traffic) {
+      const L = tr.lane, dur = (L.duration_frames || 120) / (L.fps || 12) * 1000 / (tr.v.body?.speed || 1), hold = tr.v.dropoff && L.taxi_hold;
+      let u = (t - tr.t0 - tr.held) / dur;
+      if (hold && !tr.holdDone && u >= hold.at) { if (!tr.holding) { tr.holding = true; tr.hs = t; } u = hold.at; if (t - tr.hs > (hold.frames / 12) * 1000) { tr.holdDone = true; tr.holding = false; tr.held += t - tr.hs; } }
+      if (u > 1) { tr.done = true; continue; }
+      const [p0, p1] = L.path, x = p0[0] + (p1[0] - p0[0]) * u, y = p0[1] + (p1[1] - p0[1]) * u;
+      const ax = tr.v.anchor?.[0] ?? L.anchor[0], ay = tr.v.anchor?.[1] ?? L.anchor[1], dx = x - ax, dy = y - ay;
+      // the sprites stand at the road point under the body's lowest row, so the road never covers their wheels
+      const by = tr.v.body.y + dy + tr.v.body.h - 4, p = planeAt(x, by, ROAD);
+      const roll = Math.floor(((t - tr.t0) / 1000) * 12);
+      for (const { k: key, c } of tr.parts) {
+        const a = c.a;
+        let f = 0, show = true;
+        if (key === 'body') { show = !tr.holding; f = tr.holding ? 0 : roll % (a.frames || 1); }
+        else if (key === 'dropoff') { show = tr.holding; f = tr.holding ? Math.min(a.frames - 1, Math.floor(((t - tr.hs) / 1000) * 12)) : 0; }
+        else if (key === 'red' || key === 'blue') f = roll % (a.frames || 1);
+        c.show(show);
+        c.frame(f);
+        c.place(p, x, by, a.x + dx, a.y + dy, a.w, a.h);
+      }
+    }
+    for (let i = traffic.length - 1; i >= 0; i--) if (traffic[i].done) {
+      for (const { c } of traffic[i].parts) { c.show(false); (cardPool.get(c.a.id) || cardPool.set(c.a.id, []).get(c.a.id)).push(c); }
+      traffic.splice(i, 1);
+    }
+  }
+  // ---------- club-life-a pieces (beach-life.js stepClub) ----------
+  const life = {};
+  const clips = new Map();
+  async function lifePiece(id) {
+    const a = lifeM?.assets?.find((x) => x.id === id);
+    if (!a) return null;
+    const tex = await sheet(LIFE + a.file);
+    if (!tex) return null;
+    for (const cl of a.clips) clips.set(`${id}.${cl.name}`, { ...cl, anchor: cl.anchor_stage_px || a.anchor_stage_px, cellW: a.cell_px[0] * 2, cellH: a.cell_px[1] * 2, cols: a.cols });
+    const c = card(tex, a.cols, a.rows);
+    return { c, a };
+  }
+  const ph = (cl, from, t) => Math.floor(((t - from) / 1000) * (cl.fps || 12));
+  // draw clip `name` frame `f` with its anchor at stage (x, y); the 3D anchor `p` (default: the room under x, y)
+  function put(o, name, f, x, y, p, level = 1) {
+    const cl = clips.get(name);
+    if (!cl) return;
+    const n = cl.frames || 1, i = ((f % n) + n) % n;
+    o.c.frame(cl.row * cl.cols + i);
+    o.c.place(p || roomAt(x, y), x, y, x - cl.anchor[0], y - cl.anchor[1], cl.cellW, cl.cellH);
+    o.c.show(true, level);
+  }
+  const floorP = (x, y) => roomAt(x, y);
+  const comingTo = (x, y, r) => walkerList().some((w) => { const [px, py] = posOf(w), [gx, gy] = goalOf(w); return Math.hypot(px - x, py - y) < r / 2 || Math.hypot(gx - x, gy - y) < r; });
+  const settledNear = (x, y, r) => walkerList().some((w) => !w.jan && settled(w) && Math.hypot(w.at.x - x, w.at.y - y) < r);
+  function walkPath(o, dt, speed) {
+    let [x, y] = o.at; let left = speed * dt, dx = 0, dy = 0;
+    while (o.i < o.path.length && left > 0) {
+      const [tx, ty] = o.path[o.i], ex = tx - x, ey = ty - y, d = Math.hypot(ex, ey);
+      if (d > 0.01) { dx = ex; dy = ey; }
+      if (d <= left) { x = tx; y = ty; left -= d; o.i++; } else { x += (ex / d) * left; y += (ey / d) * left; left = 0; }
+    }
+    o.at = [x, y]; if (dx || dy) o.dir = [dx, dy];
+    return o.i >= o.path.length;
+  }
+  const dirOf = (dx, dy) => `${dy < 0 ? 'n' : 's'}${dx < 0 ? 'w' : 'e'}`;
+  function stepFrog(o, t) {
+    const [x, y] = o.a.placement.feet_xy_stage;
+    const beat = ((t - o.t0) / 60000) * BPM, phrase = Math.floor(beat / 16);
+    const playing = phrase % 3 !== 2 && walkers.size >= 3;   // two phrases on, one off (and only with a crowd)
+    if (playing) put(o, 'frog.play', Math.floor(((beat % 2) / 2) * clips.get('frog.play').frames), x, y, o.p);
+    else put(o, 'frog.idle', 0, x, y, o.p);
+  }
+  function stepBalloons(o, t) { const [x, y] = o.a.placement.tie_xy_stage; put(o, 'balloons.sway', ph(clips.get('balloons.sway'), 0, t), x, y, o.p); }
+  function stepPelican(o, t) {
+    const P = o.a, [x, y] = P.placement.perch_xy_stage;
+    if (o.act === 'idle' && t > o.next) { o.act = ['shift', 'pouch', 'wing'][Math.floor(Math.random() * 3)]; o.t0 = t; }
+    const cl = clips.get(`pelican.${o.act}`);
+    if (o.act !== 'idle' && ph(cl, o.t0, t) >= cl.frames) { o.act = 'idle'; o.t0 = t; o.next = t + rnd(...(P.timing?.gesture_interval_s || [14, 30])) * 1000; }
+    put(o, `pelican.${o.act}`, ph(clips.get(`pelican.${o.act}`), o.t0, t), x, y, o.p);
+  }
+  function stepIbis(o, t, dt) {
+    const P = o.a.placement, T = o.a.timing || {}, [sx, sy] = P.seat_xy_stage;
+    if (o.st === 'sit' || o.st === 'fan') {
+      if (comingTo(sx, sy, 32)) { o.st = 'hop'; o.t0 = t; }
+      else if (o.st === 'sit' && t > o.next) { o.st = 'fan'; o.t0 = t; }
+      else if (o.st === 'fan' && t - o.t0 > (T.fan_s || 1.8) * 1000) { o.st = 'sit'; o.next = t + rnd(...(T.fan_interval_s || [11, 25])) * 1000; }
+      if (o.st !== 'hop') { const cl = clips.get(o.st === 'fan' ? 'ibis.fan' : 'ibis.idle'); put(o, cl === clips.get('ibis.fan') ? 'ibis.fan' : 'ibis.idle', o.st === 'fan' ? Math.min(cl.frames - 1, ph(cl, o.t0, t)) : 0, sx, sy, o.p, clamp((t - (o.back || 0)) / 1000, 0, 1)); }
+    }
+    if (o.st === 'hop') {
+      const cl = clips.get('ibis.hop_off'), [[x0, y0], [x1, y1]] = P.hop_from_to_xy_stage, u = clamp((t - o.t0) / ((T.hop_s || 0.7) * 1000), 0, 1);
+      const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u - Math.sin(u * Math.PI) * 10;
+      put(o, 'ibis.hop_off', Math.min(cl.frames - 1, ph(cl, o.t0, t)), x, y, o.p.clone().lerp(floorP(x1, y1) || o.p, u));
+      if (u >= 1) Object.assign(o, { st: 'walk', path: P.walk_away_xy_stage.slice(1), i: 0, at: P.walk_away_xy_stage[0].slice(), t0: t });
+    } else if (o.st === 'walk') {
+      const done = walkPath(o, dt, T.walking_speed_stage_px_s || 48), end = P.walk_away_xy_stage[P.walk_away_xy_stage.length - 1];
+      put(o, 'ibis.walk_away', ph(clips.get('ibis.walk_away'), o.t0, t), o.at[0], o.at[1], floorP(o.at[0], o.at[1]), clamp(Math.hypot(o.at[0] - end[0], o.at[1] - end[1]) / 30, 0, 1));
+      if (done) { o.st = 'away'; o.free = 0; o.c.show(false); }
+    } else if (o.st === 'away') {   // back on its cushion once the seat has been free for 60-120 s
+      if (comingTo(sx, sy, 40)) o.free = 0; else if (!o.free) o.free = t + rnd(60000, 120000);
+      if (o.free && t > o.free) { o.st = 'sit'; o.back = t; o.next = t + rnd(5000, 15000); }
+    }
+  }
+  function stepSkater(o, t, dt) {
+    const P = o.a.placement, T = o.a.timing || {}, lane = P.lane_west_to_east_xy_stage, ext = P.east_clip_extension_xy_stage;
+    if (o.st === 'off') {
+      o.c.show(false);
+      if (t < o.next) return;
+      const inbound = [...ext].reverse().concat([...lane].reverse());
+      Object.assign(o, { st: 'in', path: inbound.slice(1), i: 0, at: inbound[0].slice(), t0: t });
+    }
+    const v = T.glide_speed_stage_px_s || 92;
+    const feet = (x, y) => roomAt(x, y) || planeAt(x, y, ROAD + .15);
+    if (o.st === 'turn') {
+      put(o, 'skater.stride_left', 0, o.at[0], o.at[1], feet(o.at[0], o.at[1]));
+      if (t - o.t1 > (T.turnaround_pause_s || 0.4) * 1000) Object.assign(o, { st: 'out', path: lane.slice(1).concat(ext.slice(1)), i: 0, t0: t });
+      return;
+    }
+    const turn = lane[0], dTurn = Math.hypot(o.at[0] - turn[0], o.at[1] - turn[1]);
+    const done = walkPath(o, dt, o.st === 'in' ? Math.max(18, v * Math.min(1, dTurn / 60)) : v);
+    const name = o.st === 'in' ? 'skater.stride_left' : 'skater.stride_right';
+    put(o, name, ph(clips.get(name), o.t0, t), o.at[0], o.at[1], feet(o.at[0], o.at[1]));
+    if (done && o.st === 'in') { o.st = 'turn'; o.t1 = t; }
+    else if (done) { o.st = 'off'; o.next = t + rnd(...(T.interval_s || [60, 120])) * 1000; o.c.show(false); }
+  }
+  function stepRaccoon(o, t, dt) {
+    const R = o.a, T = R.timing || {}, routes = R.placement.routes;
+    if (o.st === 'home') {
+      o.c.show(false);
+      if (t < o.next) return;
+      const r = routes.find((x) => settledNear(x.table_drink_xy_stage[0], x.table_drink_xy_stage[1], 75));
+      if (!r) { o.next = t + 4000; return; }
+      Object.assign(o, { st: 'out', route: r, path: r.outbound_xy_stage.slice(1), i: 0, at: r.outbound_xy_stage[0].slice(), t0: t, dir: [1, 1] });
+    }
+    const v = T.walking_speed_stage_px_s || 52;
+    if (o.st === 'out' || o.st === 'back') {
+      const done = walkPath(o, dt, v), loaded = o.st === 'out', d = dirOf(o.dir[0], o.dir[1]);
+      const name = `raccoon.walk_${d}_${loaded ? 'loaded' : 'return'}`;
+      const fade = o.st === 'out' ? clamp((t - o.t0) / 400, 0, 1) : clamp(Math.hypot(o.at[0] - o.home[0], o.at[1] - o.home[1]) / 24, 0, 1);
+      put(o, name, ph(clips.get(name), o.t0, t), o.at[0], o.at[1], floorP(o.at[0], o.at[1]), fade);
+      if (done && o.st === 'out') { o.st = 'serve'; o.t1 = t; }
+      else if (done) { o.st = 'home'; o.next = t + rnd(...(T.cooldown_s || [35, 65])) * 1000; o.c.show(false); }
+    } else if (o.st === 'serve') {
+      const f = (o.route.service_facing || 'NE').toLowerCase(), name = `raccoon.handoff_${f}`, cl = clips.get(name);
+      put(o, name, Math.min(cl.frames - 1, ph(cl, o.t1, t)), o.at[0], o.at[1], floorP(o.at[0], o.at[1]));
+      if (t - o.t1 > (T.handoff_s || 1.2) * 1000 + 300) {
+        o.home = o.route.outbound_xy_stage[0];
+        Object.assign(o, { st: 'back', path: o.route.outbound_xy_stage.slice(0, -1).reverse(), i: 0, t0: t });
+      }
+    }
+  }
+
+  // ---------- build ----------
+  await Promise.all([
+    mascot('sheep', 513, 470, [[513, 420], [513, 528]]),     // between the sign wall and the DJ console
+    mascot('cat', 1234, 380, [[1234, 335], [1234, 412]]),    // between the backbar and the bar counter
+    mascot('bouncer', 946, 920, -0.15, 1 - 38 / 49),   // (M42: without the reflection under the feet, see card())
+    mascot('vendor', 448, 1018, -0.15, 1 - 55 / 82),
+  ]);
+  // music-clock and ambient loops on the room's own props (pulled a little toward the viewer, over the model's prop)
+  const loops = [];
+  for (const [id, ax, ay, back, plane] of [
+    ['loop.deck-1-platter', 495, 550, -0.25], ['loop.deck-2-platter', 589, 458, -0.25], ['loop.deck-speaker-1', 490, 547, -0.25], ['loop.deck-speaker-2', 603, 527, -0.25],
+    ['loop.jukebox-bubble-1-1', 659, 515, -0.2], ['loop.jukebox-bubble-1-2', 662, 477, -0.2], ['loop.jukebox-bubble-1-3', 660, 463, -0.2],
+    ['loop.jukebox-bubble-2-1', 713, 520, -0.2], ['loop.jukebox-bubble-2-2', 706, 478, -0.2], ['loop.jukebox-bubble-2-3', 708, 463, -0.2],
+    ['loop.table-flame-1385', 1390, 410, -0.2], ['loop.table-flame-1479', 1479, 537, -0.2], ['loop.table-flame-1503', 1492, 642, -0.2], ['loop.table-flame-1769', 1761, 569, -0.2],
+    ['loop.bay-searchlight', 1601, 70, 0], ['loop.mirror-ball-dots', 647, 790, 0, 0.012],
+  ]) { const c = await packPiece(id, ax, ay, back, { plane }); if (c) loops.push(c); }
+  if (lifeM) {
+    const make = async (id, extra) => { const o = await lifePiece(id); if (o) life[id] = Object.assign(o, extra); };
+    await make('frog', { t0: performance.now() });
+    await make('balloons', {});
+    await make('pelican', { act: 'idle', t0: performance.now(), next: performance.now() + rnd(14000, 30000) });
+    await make('ibis', { st: 'sit', next: performance.now() + rnd(11000, 25000), t0: 0, free: 0 });
+    await make('skater', { st: 'off', next: performance.now() + rnd(15000, 45000) });
+    await make('raccoon', { st: 'home', next: performance.now() + rnd(10000, 30000) });
+    if (life.frog) life.frog.p = roomAt(...life.frog.a.placement.feet_xy_stage);
+    if (life.balloons) life.balloons.p = roomAt(...life.balloons.a.placement.tie_xy_stage, 0.05);
+    if (life.pelican) life.pelican.p = roomAt(...life.pelican.a.placement.perch_xy_stage, 0.05);
+    if (life.ibis) life.ibis.p = roomAt(...life.ibis.a.placement.seat_xy_stage, 0.1);
+  }
+
+  // ---------- M42: the rest of the club page's moving pieces (stepMotion, the light director's sweeps, stepWeather) ----------
+  // A piece lying on a level surface (a truss beam on the floor, rain over the road, boat lights on the bay) is anchored at
+  // the middle of its rectangle's bottom row on that plane and pulled a little toward the viewer, so it stands in front of
+  // the surface and behind anything nearer.
+  async function flatPiece(id, h, back = -0.3, soft = false) {
+    const a = byId.get(id); if (!a) return null;
+    const ax = a.x + a.w / 2, ay = a.y + a.h - 1;
+    return packPiece(id, ax, ay, 0, { at: planeAt(ax, ay, h).addScaledVector(view, back), soft });
+  }
+  // a piece on a prop (the jukebox, the booth table, the press), anchored on the prop at (ax, ay); far: the sky
+  async function propPiece(id, ax, ay, back = -0.25, soft = false) {
+    const a = byId.get(id); if (!a) return null;
+    ax ??= a.x + a.w / 2; ay ??= a.y + a.h / 2;
+    let at = roomAt(ax, ay, back);
+    if (!at) { ray.setFromCamera(new THREE.Vector2((ax / W) * 2 - 1, 1 - (ay / H) * 2), pageCam); at = ray.ray.origin.clone().addScaledVector(ray.ray.direction, 220); }
+    return packPiece(id, ax, ay, 0, { at, soft });
+  }
+  const extra = { sweeps: [], rain: [], boats: [], clouds: [], moths: [] };
+  const FLOOR = 0.008, BAY = -1.5;
+  // the six truss heads sweep the floor (48-frame loops on the 12 fps clock, each head 7 frames on), the beams pulse on the
+  // beat (0.6 + 0.4 kick); the head art turns over the model's head, the additive beam lies on the floor. The sweeps'
+  // `undercolor` (the club page's pre-lit floor under the beam) is left out: it would paint the page's floor over the 3D one
+  for (const g of ['spot.1.1', 'spot.1.2', 'spot.1.3', 'spot.2.1', 'spot.2.2', 'spot.2.3']) {
+    const head = await propPiece(`sweep.${g}.head`, undefined, undefined, -0.3), beam = await flatPiece(`sweep.${g}.beam`, FLOOR, -0.4);
+    // M42b: the beam's light lies on the floor under everyone standing in it, as on the club page (its sweeps are drawn
+    // into the room canvas, under the frog and the chatters): drawn before the other sprites, which cover it. Pulled
+    // toward the viewer it had been drawn over the bongo frog and washed it out
+    if (beam) beam.sp.renderOrder = -1;
+    if (head || beam) extra.sweeps.push({ head, beam });
+  }
+  for (let i = 1; i <= 8; i++) { const c = await flatPiece(`loop.road-rain-shower-strip-${i}`, ROAD, -0.4, true); if (c) extra.rain.push(c); }
+  for (let i = 1; i <= 3; i++) { const c = await flatPiece(`loop.road-ripple-${i}`, ROAD, -0.2, true); if (c) extra.rain.push(c); }
+  for (let i = 1; i <= 2; i++) { const c = await flatPiece(`loop.bay-boat-lights-${i}`, BAY, -0.3); if (c) extra.boats.push(c); }
+  for (let i = 1; i <= 3; i++) { const c = await propPiece(`loop.sky-cloud-${i}`, undefined, undefined, 0, true); if (c) extra.clouds.push(c); }
+  for (let i = 1; i <= 2; i++) { const c = await propPiece(`loop.lamp-moth-${i}`, undefined, undefined, -0.4); if (c) extra.moths.push(c); }
+  const record = await propPiece('loop.jukebox-record', 678, 500, -0.3);
+  const sparkler = await propPiece('loop.vip-sparkler', undefined, undefined, -0.25);
+  const dominoes = await propPiece('loop.booth-dominoes-hand', undefined, undefined, -0.25);
+  const press = await propPiece('loop.bar-lime-press', undefined, undefined, -0.25);
+  for (const c of [record, sparkler, dominoes]) if (c) c.level = 0;
+  // weather (stepWeather): a light shower now and then (45-90 s, fading in and out), then dry for 8-20 min; `?rain=1` keeps
+  // it raining; the panel's `showers` setting off = no new showers
+  const weather = { rain: 0, next: performance.now() + rnd(4, 12) * 60_000, until: 0, showers: true };
+  const RAIN_Q = new URLSearchParams(location.search).get('rain') === '1';
+  const pressAt = { t: -1e9 };
+  let vipUntil = 0;
+  const jukeSpot = [754, 529];
+  function stepExtra(t, dt) {
+    const k = tick12(t);
+    let i = 0;
+    for (const s of extra.sweeps) {
+      const n = s.beam?.a.frames || s.head?.a.frames || 48, f = Math.floor(k + i * 7) % n, lv = 0.6 + 0.4 * kickEnv(beatAt(t) + i * 0.25);
+      if (s.head) { s.head.frame(f); s.head.show(true); }
+      if (s.beam) { s.beam.frame(f); s.beam.show(true, lv); }
+      i++;
+    }
+    if (RAIN_Q) weather.until = t + 10_000;
+    else if (!weather.showers && t >= weather.until) weather.next = t + rnd(8, 20) * 60_000;
+    else if (t > weather.next) { weather.until = t + rnd(45, 90) * 1000; weather.next = weather.until + rnd(8, 20) * 60_000; }
+    weather.rain += ((t < weather.until ? 1 : 0) - weather.rain) * (1 - 0.96 ** (dt * 30));
+    for (const c of extra.rain) { c.frame(Math.floor(k) % (c.a.frames || 1)); c.show(weather.rain > 0.01, weather.rain); }
+    for (const c of [...extra.boats, ...extra.clouds, ...extra.moths]) { c.frame(Math.floor(k) % (c.a.frames || 1)); c.show(true); }
+    // the jukebox's record turns while someone stands at the jukebox
+    const atJuke = walkerList().some((w) => !w.jan && w.pause > 0 && !w.to && Math.hypot(w.at.x - jukeSpot[0], w.at.y - jukeSpot[1]) < 130);
+    const ease = (c, on, r) => { if (!c) return; c.level += ((on ? 1 : 0) - c.level) * r; c.frame(Math.floor(k) % (c.a.frames || 1)); c.show(c.level > 0.01, c.level); };
+    ease(record, atJuke, 0.2);
+    ease(sparkler, t < vipUntil, 0.15);   // F5: a gifted sub brings the VIP bottle's sparkler for 25 s
+    ease(dominoes, settledNear(1761, 569, 95), 0.2);   // someone settled at booth 1769: a hand plays dominoes
+    if (press) {   // the lime press plays once when the cat pours
+      const f = Math.floor(((t - pressAt.t) / 1000) * (press.a.fps || 12)), n = press.a.frames || 1;
+      if (f >= 0 && f < n) { press.frame(f); press.show(true); } else press.show(false);
+    }
+  }
+
+  let last = performance.now();
+  function step(t) {
+    const dt = Math.min(0.1, (t - last) / 1000); last = t;
+    stepMascots(t);
+    stepTraffic(t);
+    for (const c of loops) {
+      const a = c.a, n = a.frames || 1;
+      c.frame(Math.floor(a.clock === 'music' ? musicTick(t) : tick12(t)) % n);
+      if (a.group === 'mirrorball') c.show(true, 0.7 + 0.3 * kickEnv(beatAt(t)));
+      else c.show(true);
+    }
+    if (life.frog) stepFrog(life.frog, t);
+    if (life.balloons) stepBalloons(life.balloons, t);
+    if (life.pelican) stepPelican(life.pelican, t);
+    if (life.ibis) stepIbis(life.ibis, t, dt);
+    if (life.skater) stepSkater(life.skater, t, dt);
+    if (life.raccoon) stepRaccoon(life.raccoon, t, dt);
+    stepExtra(t, dt);
+  }
+  // M42: hooks for the page: a gifted sub (VIP sparkler), the panel's showers switch, the bouncer's wave (door queue)
+  const vip = () => { vipUntil = performance.now() + 25_000; };
+  const setShowers = (on) => { weather.showers = on !== false; };
+  const wave = () => { const m = mascots.bouncer; if (m) want(m, 'wave', performance.now(), 2600); };
+  const states = () => ({ skater: life.skater?.st, raccoon: life.raccoon?.st, ibis: life.ibis?.st, cat: mascots.cat?.cur, sheep: mascots.sheep?.cur, bouncer: mascots.bouncer?.cur, vendor: mascots.vendor?.cur });
+  return { step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, count: () => all.filter((c) => c.sp.visible).length, sprites: all };
+}
