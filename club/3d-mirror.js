@@ -96,6 +96,16 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       const zi = depthOf(el, root), op = opacityOf(el, root);
       const r = el.getBoundingClientRect();
       if (zi == null || zi >= 90000 || op <= 0.003 || r.width < 1 || r.height < 1) { if (e.sp) e.sp.visible = false; continue; }
+      // M48a: a picture swapped for one of another size (the lifeguard's binoculars: left 20x16, right 19x16, front 18x16)
+      // gets a new texture: a texture keeps the size it was first stored at, and three r187 re-uploads into it
+      // ("GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions", the picture not updated)
+      const dim = e.kind === 'img' ? (el.complete && el.naturalWidth ? `${el.naturalWidth}x${el.naturalHeight}` : null) : e.kind === 'canvas' ? `${el.width}x${el.height}` : null;
+      if (e.sp && dim && e.dim && dim !== e.dim) {
+        e.tex.dispose();
+        e.tex = e.kind === 'canvas' ? new THREE.CanvasTexture(el) : new THREE.Texture(el);
+        e.tex.colorSpace = THREE.SRGBColorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.sp.material.map = e.tex;
+      }
       // the texture and its cell
       if (!e.sp) {
         if (e.kind === 'img') {
@@ -106,8 +116,10 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         else if (e.kind === 'canvas') e.tex = new THREE.CanvasTexture(el);
         else { if (!e.img.complete || !e.img.naturalWidth) continue; e.tex = baseTex(e.img.src, e.img).clone(); }
         e.tex.colorSpace = THREE.SRGBColorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.dim = dim;
         e.sp = new THREE.Sprite(material(e.tex)); e.sp.layers.set(2); e.sp.center.set(0.5, 0); scene.add(e.sp);
       }
+      if (dim) e.dim = dim;
       if (e.kind === 'canvas' || ((e.kind === 'img' || e.kind === 'bgimg') && frameN % 3 === 0)) e.tex.needsUpdate = true;   // (canvases repaint; animated pictures)
       if (e.kind === 'bg') {   // the visible cell of the background (a sheet cell, an emote's animation frame)
         const cs = getComputedStyle(el), w = el.offsetWidth, h = el.offsetHeight, iw = e.img.naturalWidth, ih = e.img.naturalHeight;

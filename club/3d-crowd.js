@@ -154,6 +154,13 @@ export function makeCrowd(E) {
     return floorPolys;
   }
   const inClubFloor = (x, y) => clubFloorPolys().some((p) => inPoly(x, y, p));
+  // (M48b, "Restart the scene") a place in the club to stand at once: a dancer on the dance floor, anyone else on the
+  // club's own floor off it
+  function restartPoint(w) {
+    let p = isDancer(w) ? dancePoint() : null;
+    for (let i = 0; i < 200 && !p; i++) { const q = randPoint(); if (inClubFloor(q[0], q[1]) && !onDance(q[0], q[1])) p = q; }
+    return nearestClear(p || randPoint());
+  }
   const WALL_NEVER_OVER = /west-return|West return/i;
   function wallKeepOut(a, W, H) {
     const pieces = (art.holdouts || []).filter((h) => WALL_NEVER_OVER.test(`${h.id} ${h.name || ''}`) && h.img);
@@ -1756,17 +1763,36 @@ export function makeCrowd(E) {
   function reconcileScene(s, serverTime) {
     const B = window.Beach;
     if (!s || !B?.onCmd || !(s.rev > sceneRev)) return;
-    if (!B.ready) { setTimeout(() => reconcileScene(s, serverTime), 1000); return; }
+    // (review of M48b) one waiting retry at a time, always with the newest record and its time
+    if (!B.ready) { reconcileScene.wait = { s, serverTime, t: Date.now() }; if (!reconcileScene.timer) reconcileScene.timer = setTimeout(() => { const w = reconcileScene.wait; reconcileScene.timer = 0; reconcileScene.wait = null; if (w) reconcileScene(w.s, Number.isFinite(w.serverTime) ? w.serverTime + (Date.now() - w.t) : w.serverTime); }, 1000); return; }
     sceneRev = s.rev;
     const age = (Number.isFinite(serverTime) ? serverTime : Date.now() + clockSkew) - (s.at || 0);
     const want = age > 3 * 3600_000 || !['club', 'beach', 'ending'].includes(s.want) ? 'club' : s.want;
+    // (M48b) the panel's "Restart the scene": a page that missed it (or reloaded at the beach) jumps back at once too
+    if (want === 'club' && s.how === 'restart' && B.mode !== 'club') { const said = restartScene(); ack(`caught up with the panel: ${said} (the panel sent "restart" ${Math.round(age / 1000)} s ago, before this page was connected)`); return; }
     const have = ['ending', 'ended'].includes(B.mode) ? 'ending' : ['beach', 'toBeach'].includes(B.mode) ? 'beach' : 'club';
     const cmd = want === 'ending' && age > 120_000 ? (have === 'ending' ? 'ending' : 'beach') : want;
     if (cmd === have) return;
     B.onCmd({ type: 'cmd', cmd, at: s.at, seq: 'scene' });
     ack(`caught up with the panel: ${cmd} (the panel sent "${s.want}" ${Math.round(age / 1000)} s ago, before this page was connected)`);
   }
+  // panel "Restart the scene" (owner, 11 Dec 2026, M48b: "if the scene was on the beach it goes back to the club"): back
+  // to the club at once from wherever the stream is. Stops a running or waiting show (as T), ends the beach trip, the
+  // beach or the ending without a scroll (club/beach.js B.restart: walkers outside stand in the club again), camera on the
+  // wide shot, the director carries on. Nobody is removed (that is "Empty the club").
+  function restartScene() {
+    const B = window.Beach, show = events.running?.name || (events.queue ? showName(events.queue.kind) : '');
+    events.queue = null;
+    events.interrupt('panel restart');
+    const was = B?.restart?.() || 'club';
+    director.wantNext = false; director.spot = null; director.follow = null; director.turnAt = 0;
+    director.next = performance.now() + director.every * 1000 * rnd(0.4, 0.7);
+    if (DANCE_ZOOM.spot) { DANCE_ZOOM.spot = null; DANCE_ZOOM.since = 0; DANCE_ZOOM.coolUntil = performance.now() + DANCE_ZOOM.cool; }
+    Object.assign(cam, { x: 960, y: 540, z: WIDE_Z, vx: 0, vy: 0, vz: 0 });
+    return `restart: in the club at once (was ${was}${show ? `, stopped "${show}"` : ''}), camera wide, ${walkers.size} chatters here`;
+  }
   function runCmd(m) {
+    if (m.cmd === 'restart') return restartScene();
     {
       const B = window.Beach, nb = B?.logCount ?? B?.log?.length;
       if (B?.onCmd?.(m)) { const said = (B.logCount ?? B.log.length) !== nb ? B.log[B.log.length - 1].slice(9) : B.mode; return said.startsWith(`${m.cmd}:`) ? said : `${m.cmd}: ${said}`; }
@@ -2418,7 +2444,7 @@ export function makeCrowd(E) {
   const beatAt = (t) => (t / 60000) * BPM;
   const clubApi = { walkers, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
-    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack };
+    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
   window.__club = clubApi;
   return {
     clubApi,

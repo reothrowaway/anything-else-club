@@ -111,7 +111,9 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   // M42 hd: the overlay compares its own depth with the room's depth texture (same camera), per native pixel
   const depthU = { sceneDepth: { value: null }, native: { value: new THREE.Vector2(W / 2, H / 2) }, outScale: { value: 2 },
     camNear: { value: .1 }, camFar: { value: 400 }, camPersp: { value: 0 } };
-  const mat = hd ? new THREE.ShaderMaterial({
+  // M48a: both materials are kept: setMode moves the quad between the room picture and the overlay when the 3D page's
+  // render size changes live (Shift+P)
+  const hdMat = new THREE.ShaderMaterial({
     uniforms: { map: { value: tex }, ...depthU }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D map, sceneDepth; uniform vec2 native; uniform float outScale, camNear, camFar, camPersp;
@@ -123,11 +125,12 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
         if (room < lin(gl_FragCoord.z) - .10) discard;   // something stands in front of the screen there
         gl_FragColor = c;
         #include <colorspace_fragment>
-      }` }) : new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const quad = new THREE.Mesh(geo, mat);
+      }` });
+  const roomMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const quad = new THREE.Mesh(geo, hd ? hdMat : roomMat);
   quad.name = 'M41 screen'; quad.renderOrder = 1;
-  const overlay = hd ? new THREE.Scene() : null;
-  (overlay || scene).add(quad);
+  const overlayScene = new THREE.Scene();
+  (hd ? overlayScene : scene).add(quad);
 
   const tx = (k, d) => { const v = ctl.texts?.[k]; return (typeof v === 'string' && v.trim() ? v : d).toUpperCase(); };
   const rotateLines = () => (Array.isArray(ctl.texts?.rotate) && ctl.texts.rotate.length ? ctl.texts.rotate : VICE_LINES);
@@ -170,7 +173,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     return out;
   }
   const kind = (cls) => (/live/.test(cls) ? 'live' : /opt/.test(cls) ? 'opt' : /big/.test(cls) ? 'big' : 'small');
-  let shownKey = '';
+  let shownKey = '', shownLines = null;
   function paintLed(lines) {
     // the club page's ledFromDom, on the stage-size grid (x R)
     const L = lines.map((l) => ({ col: LED_COL[kind(l.cls)], txt: ledText(l.txt) })).filter((l) => l.txt);
@@ -257,8 +260,22 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     const key = (ledOn() ? 'led' : 'txt') + JSON.stringify(lines);
     if (key === shownKey) return;
     shownKey = key;
+    shownLines = lines;
     if (ledOn()) paintLed(lines); else paintText(lines);
     tex.needsUpdate = true;
+  }
+  // M48a: the 3D page's render size changed live: the quad goes to the room picture (px=1, `screenhd=0`) or over the
+  // finished picture (hd), and the LED pitch follows (full size 3/2 px, else 4/2): the same lines are painted again
+  function setMode(m) {
+    const full0 = hd || px === 1;
+    if (m.px != null) px = m.px;
+    if (m.hd != null && !!m.hd !== hd) {
+      hd = !!m.hd;
+      quad.removeFromParent();
+      quad.material = hd ? hdMat : roomMat;
+      (hd ? overlayScene : scene).add(quad);
+    }
+    if ((hd || px === 1) !== full0 && shownLines && ledOn()) { paintLed(shownLines); tex.needsUpdate = true; }
   }
   function screenNote(n) { note = { ...n, until: Date.now() + (n.ms || 10_000) }; draw(true); }
 
@@ -294,5 +311,5 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   function overlayCam(cam) { depthU.camNear.value = cam.near; depthU.camFar.value = cam.far; depthU.camPersp.value = cam.isPerspectiveCamera ? 1 : 0; }
   // M43: the screen's lines for the page's events (tx) and whether it shows a poll or a note now (the director's peek)
   const busy = () => !!(livePoll() || (note && Date.now() < note.until));
-  return { quad, overlay, setDepth, overlayCam, draw, screenNote, onCtl, ctl, tx, busy, livePoll, get canvas() { return cv; } };   // (M46: livePoll for the panel's "Now" report)
+  return { quad, get overlay() { return hd ? overlayScene : null; }, setMode, setDepth, overlayCam, draw, screenNote, onCtl, ctl, tx, busy, livePoll, get canvas() { return cv; } };   // (M46: livePoll for the panel's "Now" report)
 }

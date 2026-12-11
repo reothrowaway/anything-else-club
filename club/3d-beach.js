@@ -1496,6 +1496,37 @@ export function makeBeach(E) {
     }
     return false;
   };
+  // panel "Restart the scene" (owner, 11 Dec 2026, M48b): back to the club at once from wherever the stream is (the trip
+  // either way, the beach, the ending), no scroll. The page has already stopped its show; this ends the beach's part:
+  // the ending's video, a limbo or party set, the trip, and everyone at or on the way to the beach stands in the club
+  // (placed there, not a long walk up). Nobody is removed; the club's camera and director take over.
+  B.restart = () => {
+    const was = B.mode;
+    gen++; pending = null; turn = null;
+    if (!C) { remember('club'); return was; }   // (the club isn't up yet: drop a waiting trip and remember the club, so recall() at build() doesn't go back to the beach; review of M48b)
+    stopEnding(); endLimbo(); partyMarks = null; clearBeachShot();
+    let back = 0;
+    for (const w of [...C.walkers.values()]) {
+      if (C.walkers.get(w.key) !== w) continue;
+      w.upAt = 0; w.departAt = null;
+      if (!w.beach && !w.couple) continue;
+      lowerName(w); restoreActorLayer(w);
+      if (w.beach?.spot) release(w.beach.spot.key, w);
+      if (ball?.fly?.to === w) ball.fly = null;
+      unwade(w);
+      w.beach = null; w.couple = null; w.headOn = null; w.zy = undefined; w.pose = null;
+      if (!inClub(w)) { [w.x, w.y] = C.restartPoint?.(w) || clubExit(w.lane); back++; }
+      w.tx = w.x; w.ty = w.y; w.path = []; w.slow = 1;
+      C.release(w);
+    }
+    couple = null;
+    B.mode = 'club'; B.active = false; B.sun = 0; B.instantUntil = 0; B.clubHidden = false; B.crossing = null;
+    show(false); dropLifeguard();
+    // (3D: the sun is B.sun, read by the page each frame)
+    remember('club');
+    note(`restart: in the club at once (was ${was}${back ? `, ${back} chatter${back === 1 ? '' : 's'} back in from outside` : ''})`);
+    return was;
+  };
   // the camera while the beach owns it (null = the club's own camera)
   const landingCam = () => ({ x: (landing[0] + landing[2]) / 2, y: (landing[1] + landing[3]) / 2, z: 1920 / (landing[2] - landing[0]) });
   // the way down: rest on the club, scroll to the monument zooming in as it slows, hold, scroll on to the landing zooming

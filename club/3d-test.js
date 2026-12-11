@@ -28,7 +28,8 @@ const W = 1920, H = 1080;
 // change the resolution": ?px= on the address wins, else the last choice made with Shift+P (kept in this browser)
 const PX_STEPS = [2, 1, 3, 4];
 const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.px')) || 0; } catch { return 0; } })();
-const PX = Math.max(1, Math.min(4, Number(q.get('px')) || PX_SAVED || 2));
+// M48a: Shift+P changes it live (setPx): the renderer stays, its size and the picture's targets follow, the room runs on
+let PX = Math.max(1, Math.min(4, Number(q.get('px')) || PX_SAVED || 2));
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
 const MODEL = q.get('model') || '/club/art/club3d-b/club.glb';
 const DIR = MODEL.slice(0, MODEL.lastIndexOf('/') + 1);
@@ -853,7 +854,9 @@ const fullQuad = (material) => { const m = new THREE.Mesh(quadGeo, material); m.
 const QUAD_VS = `varying vec2 st; void main() { st = uv; gl_Position = vec4(position.xy,0.,1.); }`;
 // M42: the final pass writes the full 1920x1080 canvas (each native pixel as a 2x2 block, the room unchanged) so the
 // screen can be drawn over it at full resolution (club/3d-screen.js); `screenhd=0` keeps the M41 canvas at 960x540
-const HD = PX > 1 && q.get('screen') !== '0' && q.get('screenhd') !== '0';
+// M48a: `HD_OK` is the address's choice, `HD` whether it applies at the size now (px 2-4; setPx keeps it current)
+const HD_OK = q.get('screen') !== '0' && q.get('screenhd') !== '0';
+let HD = PX > 1 && HD_OK;
 let nativeSize = null;
 // M47: more of the page's drawing at full resolution over the finished room, as the screen (M42): the waders' ripple rings
 // (3d-beach.js) and the beach duel's ring (3d-crowd.js), smooth like the page's CSS rings instead of one native pixel. They
@@ -861,7 +864,10 @@ let nativeSize = null;
 // in front of them: a cutout (chatter or art: alpha marker 0.99) by any amount, anything else by more than 10 cm (the
 // floor or water under the ring), so the cutout still covers the ring's back half and a nearer prop covers the ring.
 // `hdrings=0` draws them in the 960x540 room picture again (M46)
-const hdScene = HD && q.get('hdrings') !== '0' ? new THREE.Scene() : null;
+// M48a: made whenever the address allows it (not only at px 2-4): the rings' materials are chosen once, when the crowd and
+// the beach are made, and the size can change afterwards. At px=1 they are drawn the same way, over the finished
+// 1920x1080 picture at one stage pixel a native pixel
+const hdScene = HD_OK && q.get('hdrings') !== '0' ? new THREE.Scene() : null;
 const HDU = { hdDepth: { value: null }, hdPic: { value: null }, hdNative: { value: new THREE.Vector2(960, 540) }, hdScale: { value: 2 },
   hdNear: { value: .1 }, hdFar: { value: 400 }, hdPersp: { value: 0 }, hdDec: OCU.dec, hdCover: { value: null }, hdVR: BW.viewRect };
 // (M47c: the people layer's squeezed depth, read back as it was: hdDec)
@@ -889,16 +895,24 @@ const HD_GLSL = `uniform sampler2D hdDepth, hdPic, hdCover; uniform vec2 hdNativ
     return hid;
   }`;
 const hdApi = () => (hdScene && haloTarget?.depthTexture ? { scene: hdScene, uniforms: HDU, glsl: HD_GLSL } : null);
-function setupHalo() {
+// M41: pixel-art outlines from the depth buffer (`outline=0` turns them off)
+const OUTLINE = q.get('outline') !== '0';
+// M48a: the room's picture at the size now (px=1: 4x MSAA, as the canvas's antialias did before); setPx makes a new one
+function makeHaloTarget() {
   const size = nativeSize = new THREE.Vector2(Math.round(W / PX), Math.round(H / PX));
-  const BLOOM = q.get('bloom') !== '0', GRADE = q.get('grade') !== '0';
-  // M41: pixel-art outlines from the depth buffer (`outline=0` turns them off) and stepped shading (`poster=0`)
-  const OUTLINE = q.get('outline') !== '0', POSTER = q.get('poster') !== '0';
   haloTarget = new THREE.WebGLRenderTarget(size.x, size.y, { samples: PX === 1 ? 4 : 0 });
   haloTarget.texture.colorSpace = THREE.SRGBColorSpace;
-  if (OUTLINE || HD) { haloTarget.depthTexture = new THREE.DepthTexture(size.x, size.y); haloTarget.depthTexture.type = THREE.UnsignedIntType; }
-  if (HD) renderer.setSize(W, H, false);
+  // (M48a: with HD_OK, not HD: the screen and the rings read the depth at whatever size comes next)
+  if (OUTLINE || HD_OK) { haloTarget.depthTexture = new THREE.DepthTexture(size.x, size.y); haloTarget.depthTexture.type = THREE.UnsignedIntType; }
+  renderer.setSize(HD ? W : size.x, HD ? H : size.y, false);
   if (hdScene) { HDU.hdDepth.value = haloTarget.depthTexture; HDU.hdPic.value = haloTarget.texture; HDU.hdNative.value.copy(size); HDU.hdScale.value = PX; }   // M47
+  return size;
+}
+function setupHalo() {
+  const size = makeHaloTarget();
+  const BLOOM = q.get('bloom') !== '0', GRADE = q.get('grade') !== '0';
+  // M41: stepped shading (`poster=0`)
+  const POSTER = q.get('poster') !== '0';
   if (BLOOM) {
     const opts = { type: THREE.HalfFloatType, depthBuffer: false };
     bloomA = new THREE.WebGLRenderTarget(W / 8, H / 8, opts);
@@ -1030,6 +1044,29 @@ function setupHalo() {
       }`
   });
   haloQuad = fullQuad(mat);
+}
+// M48a: a new render resolution in place (Shift+P; owner, 11 Dec 2026: "can you make it not reload the page when res
+// changes?"). The renderer stays (its `antialias` is fixed at creation; px=1's MSAA is the room target's own); the
+// canvas's drawing size, the room's picture and depth (a new target, the old one freed), the final pass's native size,
+// outline step and output scale, the full-resolution rings (HDU) and the screen (its LED pitch, and whether it is drawn in
+// the room or over the finished picture) follow. Bloom (240x135), mirrors, the cover and height maps don't depend on it.
+// Chatters, camera, director, scene, events and the ending keep running.
+function setPx(next) {
+  next = Math.max(1, Math.min(4, Math.round(Number(next)) || 2));
+  if (next === PX) return PX;
+  PX = next; HD = PX > 1 && HD_OK;
+  if (haloTarget) {
+    const old = haloTarget;
+    const size = makeHaloTarget();
+    old.dispose();   // (three r187: its depth texture and MSAA buffers with it)
+    if (bloomPrefilter) bloomPrefilter.material.uniforms.picture.value = haloTarget.texture;
+    const hu = haloQuad.material.uniforms;
+    hu.picture.value = haloTarget.texture; hu.depth.value = haloTarget.depthTexture || null;
+    hu.native.value.copy(size); hu.pxScale.value = 2 / PX; hu.outScale.value = HD ? PX : 1;
+  } else renderer.setSize(W / PX, H / PX, false);
+  screen?.setMode?.({ px: PX, hd: HD && !!haloTarget });
+  if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
+  return PX;
 }
 function renderBloom() {
   if (!bloomA) return;
@@ -1623,13 +1660,12 @@ addEventListener('keydown', (ev) => {
   else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else if (flyOK()) { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
   else if (k === 'h') help.classList.toggle('off');
   else if (k === 'p' && ev.shiftKey && !ev.repeat) {
-    // Shift+P: the next resolution (960x540 -> 1920x1080 -> 640x360 -> 480x270); the renderer and its targets are built
-    // for one size, so the page reloads at the new one (chatters come back as they chat, like any reload)
+    // Shift+P: the next resolution (960x540 -> 1920x1080 -> 640x360 -> 480x270), live (M48a: setPx, no reload)
     const next = PX_STEPS[(PX_STEPS.indexOf(PX) + 1) % PX_STEPS.length];
     try { localStorage.setItem('club3d.px', String(next)); } catch { /* private mode: the address still carries it */ }
-    const u = new URL(location.href); u.searchParams.set('px', String(next));
-    msg.textContent = `Resolution ${W / next}x${H / next}…`;
-    location.replace(u.toString());
+    setPx(next);
+    // the address follows without a reload, so a later reload (a new deploy's) keeps the size
+    try { const u = new URL(location.href); u.searchParams.set('px', String(next)); history.replaceState(history.state, '', u); } catch { /* (file: or sandboxed) */ }
   }
   keys.add(k);
 });
@@ -2069,7 +2105,8 @@ function frame() {
     }
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
-    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, hdScene, HDU };   // (M47d: hdScene, HDU)
+    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, hdScene, HDU,   // (M47d: hdScene, HDU)
+    setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; } };   // (M48a)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
   window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,
     run: crowd.run, celebrate: crowd.celebrate, cheer: crowd.cheer, hangSpots: crowd.hangSpots, walkers: () => crowd.walkers };

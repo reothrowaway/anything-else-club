@@ -61,7 +61,7 @@ async function fetchBody(url, opts = {}) {
 
 // ---------- DGG assets ----------
 const DGG_FILES = { 'emotes.json': '/emotes/emotes.json', 'emotes.css': '/emotes/emotes.css', 'flairs.json': '/flairs/flairs.json' };
-const EMOTE_IMG = /^https:\/\/(?:r2cdn\.destiny\.gg|cdn\.destiny\.gg\/[0-9.]+)\/emotes\/[A-Za-z0-9_-]+\.(png|gif|webp|avif)$/;
+const EMOTE_IMG = /^https:\/\/(?:r2cdn\.destiny\.gg|cdn\.destiny\.gg(?:\/[0-9.]+)?)\/emotes\/[A-Za-z0-9_-]+\.(png|gif|webp|avif)$/;   // (11 Dec 2026: some DGG emotes come without the version folder)
 async function dggAsset(name) {
   return cached(`dgg:${name}`, 600_000, async () => {
     const r = await fetchBody(DGG_CDN + DGG_FILES[name]);
@@ -401,7 +401,8 @@ const CTL_DEFS = {
 };
 const ctlDefaults = () => Object.fromEntries(Object.entries(CTL_DEFS).map(([k, d]) => [k, d.def]));
 const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', 'follow', 'peek', 'runEvent', 'test', 'say', 'reset', 'settingsReset',
-  'beach', 'club', 'ending']);   // the beach below the club and the stream-ending video (look-02, 7 Dec 2026)
+  'beach', 'club', 'ending',   // the beach below the club and the stream-ending video (look-02, 7 Dec 2026)
+  'restart']);   // "Restart the scene" (owner, 11 Dec 2026, M48b): back to the club at once, from a show, the beach or the ending
 // panel 'Test' card (owner, 7 Dec 2026: test what chat or the stream would trigger, without waiting for it)
 const CTL_TESTS = new Set(['sub', 'gift', 'massgift', 'donation', 'poll', 'pollend', 'combo', 'janny', 'vice', 'leader']);
 const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'leader', 'limbo']);
@@ -456,12 +457,13 @@ const settingsFrame = () => ctlFrame({ type: 'settings', values: ctlValues, rev:
 // Commands are sent once; a page that reloads or reconnects gets this on connecting and catches up. Kept on disk.
 const SCENE_FILE = path.join(STATE_DIR, 'scene.json');
 let sceneWant = { want: 'club', rev: 0, at: 0 };
-try { const s = JSON.parse(await readFile(SCENE_FILE, 'utf8')); if (['club', 'beach', 'ending'].includes(s.want)) sceneWant = { want: s.want, rev: Number(s.rev) || 0, at: Number(s.at) || 0 }; } catch { /* first run: the club */ }
+try { const s = JSON.parse(await readFile(SCENE_FILE, 'utf8')); if (['club', 'beach', 'ending'].includes(s.want)) sceneWant = { want: s.want, rev: Number(s.rev) || 0, at: Number(s.at) || 0, ...(s.want === 'club' && s.how === 'restart' ? { how: 'restart' } : {}) }; } catch { /* first run: the club */ }
 // the panel moves the stream: saved first, then the command goes out (sent(next) runs in the same turn); a failed write
-// sends nothing
-function setScene(want, sent) {
+// sends nothing. "Restart the scene" (M48b) is the club with how: 'restart', so a page that missed it jumps back at once
+// as the others did (no scroll up from the beach)
+function setScene(want, sent, how) {
   return serial(async () => {
-    const next = { want, rev: sceneWant.rev + 1, at: Date.now() };
+    const next = { want, rev: sceneWant.rev + 1, at: Date.now(), ...(how ? { how } : {}) };
     try { await writeState(SCENE_FILE, JSON.stringify(next)); } catch (e) { log('scene save:', e.message); throw new Error(`could not save where the stream is on the server (${e.message}); nothing was sent`); }
     sceneWant = next; sent(next);
     return next;
@@ -501,7 +503,7 @@ function pruneScreens() {
 setInterval(pruneScreens, 5000).unref();
 const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo' };
 const CMD_NAMES = { shower: 'Light rain', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow',
-  peek: 'Camera: look at', runEvent: 'Run event', test: 'Test', say: 'Make someone talk', reset: 'Empty the club', settingsReset: 'Settings back to defaults', beach: 'Go to the beach', club: 'Back to the club', ending: 'Stream ending' };
+  peek: 'Camera: look at', runEvent: 'Run event', test: 'Test', say: 'Make someone talk', reset: 'Empty the club', settingsReset: 'Settings back to defaults', beach: 'Go to the beach', club: 'Back to the club', ending: 'Stream ending', restart: 'Restart the scene' };
 
 // ---------- files ----------
 function send(res, status, type, body, extra = {}) {
@@ -669,8 +671,8 @@ const server = http.createServer(async (req, res) => {
         if (body.cmd === 'runEvent') { if (!CTL_EVENTS.has(body.event)) { send(res, 400, 'text/plain', 'Unknown event'); return; } extra.event = body.event; }
         let seq = 0;
         const out = () => { seq = ++cmdSeq; ctlBroadcast(ctlFrame({ type: 'cmd', cmd: body.cmd, at: Date.now(), seq, ...extra })); };
-        if (['beach', 'club', 'ending'].includes(body.cmd)) {
-          try { await setScene(body.cmd, (s) => { extra.sceneRev = s.rev; out(); }); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
+        if (['beach', 'club', 'ending', 'restart'].includes(body.cmd)) {
+          try { await setScene(body.cmd === 'restart' ? 'club' : body.cmd, (s) => { extra.sceneRev = s.rev; out(); }, body.cmd === 'restart' ? 'restart' : undefined); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }
         } else out();
         const what = `${CMD_NAMES[body.cmd] || body.cmd}${extra.event ? ': ' + (EVENT_LABELS[extra.event] || extra.event) : extra.what ? ': ' + extra.what : extra.nick ? ': ' + extra.nick : extra.spot ? ': ' + extra.spot : ''}`;
         pruneScreens();
