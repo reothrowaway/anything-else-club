@@ -29,13 +29,17 @@ const W = 1920, H = 1080;
 // change the resolution": ?px= on the address wins, else the last choice made with Shift+P (kept in this browser)
 // M48c (owner, 11 Dec 2026: "there's also options for 1440p and 4K"): px 0.75 = 2560x1440 and 0.5 = 3840x2160, drawn above
 // the 1920x1080 stage (sharp when the window or OBS source is that big, supersampled when it isn't)
-const PX_STEPS = [2, 1, 0.75, 0.5, 3, 4];
+// Owner, 12 Dec 2026: "let's try keeping it at 1080p as the default, and then there should be an option for lower
+// resolution, which will be 960 by 540, and then ... 1440p and 4K": px 1 is the default, the choices are 1080p, 1440p,
+// 4K and 960x540 (640x360 and 480x270 are gone; an old ?px=3 or 4 snaps to 960x540). The choice is kept under a new key,
+// so browsers that saved the old default (960x540) start at 1080p.
+const PX_STEPS = [1, 0.75, 0.5, 2];
 const PX_OK = (v) => { v = Number(v); if (!(v > 0)) return 0; return PX_STEPS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)); };
-const PX_NAME = { 2: '960x540', 1: '1080p', 0.75: '1440p', 0.5: '4K', 3: '640x360', 4: '480x270' };
+const PX_NAME = { 2: '960x540', 1: '1080p', 0.75: '1440p', 0.5: '4K' };
 const resText = () => `${PX_NAME[PX] && PX_NAME[PX].includes('x') ? '' : PX_NAME[PX] + ' '}${Math.round(W / PX)}x${Math.round(H / PX)}`;
-const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.px')) || 0; } catch { return 0; } })();
+const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.res')) || 0; } catch { return 0; } })();
 // M48a: Shift+P changes it live (setPx): the renderer stays, its size and the picture's targets follow, the room runs on
-let PX = PX_OK(q.get('px')) || PX_OK(PX_SAVED) || 2;
+let PX = PX_OK(q.get('px')) || PX_OK(PX_SAVED) || 1;
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
 const MODEL = q.get('model') || '/club/art/club3d-b/club.glb';
 const DIR = MODEL.slice(0, MODEL.lastIndexOf('/') + 1);
@@ -1686,9 +1690,9 @@ addEventListener('keydown', (ev) => {
   else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else if (flyOK()) { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
   else if (k === 'h') help.classList.toggle('off');
   else if (k === 'p' && ev.shiftKey && !ev.repeat) {
-    // Shift+P: the next resolution (960x540 -> 1080p -> 1440p -> 4K -> 640x360 -> 480x270), live (M48a: setPx, no reload)
+    // Shift+P: the next resolution (1080p -> 1440p -> 4K -> 960x540), live (M48a: setPx, no reload)
     const next = PX_STEPS[(PX_STEPS.indexOf(PX) + 1) % PX_STEPS.length];
-    try { localStorage.setItem('club3d.px', String(next)); } catch { /* private mode: the address still carries it */ }
+    try { localStorage.setItem('club3d.res', String(next)); } catch { /* private mode: the address still carries it */ }
     setPx(next);
     // the address follows without a reload, so a later reload (a new deploy's) keeps the size
     try { const u = new URL(location.href); u.searchParams.set('px', String(next)); history.replaceState(history.state, '', u); } catch { /* (file: or sandboxed) */ }
