@@ -6,9 +6,12 @@ const tau = 2 * Math.PI;
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease = x => x * x * (3 - 2 * x);
 
+const LAUNCH = 700;
+const DECK = 9; // stage pixels from the waterline to the grip pad
+
 function course(shore, deep) {
   // A rounded west hook, long glide, wide eastern U-turn, then the inshore leg.
-  const path = [{ x: 590, y: shore + 28, d: 0 }];
+  const path = [{ x: LAUNCH, y: shore + 30, d: 0 }];
   function bend(ax, ay, bx, by, x, y) {
     const start = path.at(-1);
     for (let i = 1; i <= 80; i++) {
@@ -19,12 +22,14 @@ function course(shore, deep) {
       path.push({ x: X, y: Y, d: prev.d + Math.hypot(dx, dy), angle: Math.atan2(dy, dx) });
     }
   }
-  bend(480, shore + 48, 335, 2500, 335, 2552);
-  bend(335, 2601, 455, 2610, 650, 2600);
-  bend(900, 2587, 1260, deep, 1440, deep);
+  // Head straight out through the gap. Keep the west turn and the full
+  // reflection above the landing label (its top is at stage y 2630).
+  bend(LAUNCH, shore + 97, 608, 2526, 522, 2528);
+  bend(353, 2532, 353, 2562, 522, 2560);
+  bend(850, 2556, 1040, deep, 1440, deep);
   bend(1660, deep, 1660, 2450, 1440, 2465);
-  bend(1210, 2481, 930, 2520, 770, 2520);
-  bend(655, 2520, 619, shore + 59, 590, shore + 28);
+  bend(1210, 2481, 1000, 2514, 850, 2514);
+  bend(756, 2514, LAUNCH, shore + 74, LAUNCH, shore + 30);
   return path;
 }
 
@@ -40,64 +45,67 @@ async function load() {
 
 export function makeSup(E, H) {
   const { THREE, C } = E;
-  const { B, canCast, held, walkTo, setOff, unwade, face, isWater, rnd } = H;
+  const { B, canCast, held, walkTo, setOff, unwade, face, shoreAt, toClub, rnd } = H;
   let art, next = 0, second = 0, firstUntil = 0, last;
   const riders = new Set(), pool = [];
-  let shore = 2370;
-  while (shore < 2500 && !isWater(590, shore)) shore += 2;
-  const dock = [590, shore + 28];
+  const shore = shoreAt(LAUNCH), dock = [LAUNCH, shore + 30];
+  // Applies to the pack, overflow and subsequent movement in the shallows.
+  const reserved = (x, y) => Math.abs(x - LAUNCH) < 112 && y >= shoreAt(x) - 16;
   load().then(s => { art = s; }).catch(e => H.note('paddleboards: ' + e.message));
 
-  // Behind the feet: Cycles board, wake and broken highlights in the beach
-  // plate. In front: the stroke crosses the ring and cutout on the near side.
-  function paddle() {
-    if (pool.length) return pool.pop();
-    const s = art.stroke, map = new THREE.Texture(s.im);
+  // Same depth-tested layer, camera and frame as the emote. Keep the deck
+  // just aft of the cutout in camera depth, with the paddle between them.
+  function layer(s, solid) {
+    const map = new THREE.Texture(s.im);
     map.colorSpace = THREE.SRGBColorSpace;
     map.magFilter = map.minFilter = THREE.NearestFilter;
     map.generateMipmaps = false;
     map.repeat.set(1 / s.cols, s.cols / s.frames);
     map.needsUpdate = true;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true,
-      depthWrite: false, depthTest: false, toneMapped: false }));
-    sp.center.set(0.5, 1 - s.anchor[1] / s.height);
+    const mat = new THREE.SpriteMaterial({ map, transparent: true, alphaTest: .004,
+      depthWrite: solid, toneMapped: false });
+    E.occl?.patch(mat);
+    const sp = new THREE.Sprite(mat);
+    sp.center.set(.5, 1 - s.anchor[1] / s.height);
+    sp.scale.set(s.width * 2 * E.SR.k, s.height * 2 * E.SR.k, 1);
     sp.layers.set(2);
     sp.visible = false;
-    sp.renderOrder = 8;
-    (E.hd?.scene || E.scene).add(sp);
+    E.people.add(sp);
     return sp;
+  }
+  function kit() {
+    return pool.pop() || { board: layer(art.board, true), stroke: layer(art.stroke, true),
+      glint: layer(art.glint, false), wake: layer(art.wake, false) };
   }
   function frame() {
     for (const r of riders) {
-      const { w, sp } = r;
-      sp.visible = r.phase === 'ride' && !!w.shown;
-      if (!sp.visible) continue;
-      const s = art.stroke, f = Math.floor(r.cycle * s.frames);
-      const map = sp.material.map;
-      // Sprite billboards take the absolute world scale. Flip within the
-      // individual cell so a westbound rider really pulls toward the stern.
-      map.repeat.x = r.dir / s.cols;
-      map.offset.set((f % s.cols + (r.dir < 0 ? 1 : 0)) / s.cols,
-        1 - (1 + Math.floor(f / s.cols)) * map.repeat.y);
-      sp.position.copy(w.feet).addScaledVector(E.SR.up, -7 * E.SR.k);
-      sp.scale.set(s.width * 2 * E.SR.k, s.height * 2 * E.SR.k, 1);
-      sp.material.opacity = r.power;
+      const { w, parts, dir, cycle, angle, alpha, power } = r;
+      const riding = r.phase === 'ride' || r.phase === 'return' || r.phase === 'fade';
+      const anchor = parts.board.position;
+      if (riding) anchor.copy(w.feet).addScaledVector(E.SR.up, -DECK * E.SR.k);
+      else E.posAt(r.x, r.y, E.hAt(r.x, r.y) ?? 0, anchor);
+      const heading = Math.round(angle / tau * art.board.frames + art.board.frames) % art.board.frames;
+      function place(name, f, depth, opacity, flip = false) {
+        const sp = parts[name], s = art[name], mat = sp.material, map = mat.map;
+        sp.visible = opacity > 0;
+        if (!sp.visible) return;
+        mat.opacity = opacity;
+        if (mat.userData.occlWz) mat.userData.occlWz.value = Math.round(r.y * 8);
+        // Three takes the absolute sprite scale. Mirror one atlas cell only.
+        map.repeat.x = (flip ? -1 : 1) / s.cols;
+        map.offset.set((f % s.cols + (flip ? 1 : 0)) / s.cols,
+          1 - (1 + Math.floor(f / s.cols)) * map.repeat.y);
+        sp.position.copy(anchor).addScaledVector(E.SR.d, depth);
+      }
+      place('glint', Math.floor(cycle * art.glint.frames), .29, alpha);
+      place('wake', heading, .25, alpha * power * (.74 + .18 * Math.sin(tau * cycle)));
+      place('stroke', Math.floor(cycle * art.stroke.frames), .05, alpha * power, dir < 0);
+      if (parts.stroke.visible) {
+        const edge = Math.abs(w.sprite.scale.x) / 2 - 33 * E.SR.k;
+        parts.stroke.position.addScaledVector(E.SR.right, dir * Math.max(0, edge));
+      }
+      place('board', heading, .2, alpha);
     }
-  }
-  function paint(ctx, top) {
-    for (const r of riders) {
-      const x = Math.round(r.x / 2), y = Math.round((r.y - top) / 2);
-      const stamp = (s, i, alpha) => {
-        ctx.globalAlpha = alpha;
-        ctx.drawImage(s.im, i % s.cols * s.width, Math.floor(i / s.cols) * s.height,
-          s.width, s.height, x - s.anchor[0], y - s.anchor[1], s.width, s.height);
-      };
-      const f = Math.round(r.angle / tau * art.board.frames + art.board.frames) % art.board.frames;
-      stamp(art.glint, Math.floor(r.cycle * art.glint.frames), r.alpha * .83);
-      if (r.power) stamp(art.wake, f, r.power * (.58 + .24 * Math.sin(tau * r.cycle)));
-      stamp(art.board, f, r.alpha);
-    }
-    ctx.globalAlpha = 1;
   }
   function launch(t) {
     // Keep the walker's spot reserved. Do not recruit performers, jannies,
@@ -111,63 +119,112 @@ export function makeSup(E, H) {
     if (options.length > 1 && options.at(-1) === last) options.pop();
     const w = options[Math.floor(Math.random() * Math.min(options.length, 3))];
     last = w;
-    const path = course(shore, rnd(2560, 2604));
-    const r = { w, sp: paddle(), path, phase: 'walk', at: t, cycle: 0, dir: -1,
+    const path = course(shore, rnd(2568, 2584));
+    const r = { w, parts: kit(), path, phase: 'walk', at: t, cycle: 0, dir: -1,
       angle: path[1].angle, index: 1, x: dock[0], y: dock[1], power: 0, alpha: 0 };
     riders.add(r);
     w.beach = { spot: w.beach.spot, paddling: true };
     w.pose = null; w.zy = undefined; unwade(w);
     walkTo(w, dock[0], shore - 32, 1.4);
     w.path.push([w.tx, w.ty]);
-    [w.tx, w.ty] = dock;
+    w.tx = dock[0]; w.ty = dock[1] - DECK;
     return true;
   }
-  function drop(r, restore) {
-    const { w, sp } = r;
+  function drop(r) {
     riders.delete(r);
-    sp.visible = false; pool.push(sp);
-    if (!w.beach?.paddling) return;
-    w.pose = null;
-    if (restore) {
-      const { spot } = w.beach;
-      w.x = w.tx = spot.x; w.y = w.ty = spot.y;
-      setOff(w, spot, 1);
-      w.atMark = true; w.pause = 9999;
-    }
+    for (const sp of Object.values(r.parts)) sp.visible = false;
+    pool.push(r.parts);
+    r.dispose?.();
   }
+  // Release the chat identity, spot, labels and speech immediately. Keep
+  // only the visible cutout and its texture until the deck fades with it.
+  function retire(w, dispose) {
+    for (const r of riders) if (r.w === w && (r.phase === 'ride' || r.phase === 'return')) {
+      r.phase = 'fade'; r.at = performance.now(); r.dispose = dispose;
+      return true;
+    }
+    return false;
+  }
+  // Only restart and the ending cut directly to the reserved spot.
   function clear() {
-    for (const r of riders) drop(r, true);
+    for (const r of riders) {
+      const w = r.w;
+      if (w.beach?.paddling) {
+        const { spot } = w.beach;
+        w.x = spot.x; w.y = spot.y;
+        setOff(w, spot, 1);
+        w.atMark = true; w.pause = 9999;
+      }
+      drop(r);
+    }
     next = second = firstUntil = 0; last = null;
+  }
+  function land(r, t) {
+    r.phase = 'land'; r.at = t; r.power = 0;
+    r.w.pose = null;
+    walkTo(r.w, r.x, shoreAt(r.x) - 32, 1);
+  }
+  function position(r) {
+    const w = r.w;
+    r.dir = Math.cos(r.angle) < 0 ? -1 : 1;
+    face(w, r.dir);
+    w.x = w.tx = r.x; w.y = w.ty = r.y - DECK;
+    w.zy = r.y;
   }
   function move(r, t) {
     const { w, path } = r;
-    if (C.walkers.get(w.key) !== w || !w.beach?.paddling) return drop(r, false);
-    const age = (t - r.at) / 1000;
+    const age = Math.max(0, (t - r.at) / 1000);
+    if (r.phase === 'fade') {
+      w.sprite.material.opacity = r.alpha = 1 - ease(clamp(age / .8));
+      if (!r.alpha) drop(r);
+      return;
+    }
+    if (C.walkers.get(w.key) !== w || !w.beach?.paddling) return drop(r);
+    // On the regular trip back, paddle to the closest shore before joining
+    // the existing route. Never jump from open water onto a towel.
+    if (B.mode === 'toClub' && r.phase === 'ride') {
+      r.phase = 'return'; r.at = t; r.fromY = r.y; r.fromAngle = r.angle;
+      r.turn = Math.atan2(-Math.cos(r.angle), -Math.sin(r.angle));
+      return;
+    }
+    if (r.phase === 'return') {
+      const k = ease(clamp(age / 3.2));
+      r.y = r.fromY + (shoreAt(r.x) + 30 - r.fromY) * k;
+      r.angle = r.fromAngle + r.turn * ease(clamp(age));
+      r.power = clamp((1 - k) * 5);
+      r.cycle = (age / 1.5) % 1;
+      position(r);
+      if (k === 1) land(r, t);
+      return;
+    }
     if (r.phase === 'walk') {
       r.alpha = clamp(1.6 - Math.hypot(w.x - r.x, w.y - r.y) / 75);
+      // Share the board's depth while stepping on and off the near rail.
+      // setOff and toClub restore the usual feet-based sort on dry land.
+      if (r.alpha > .5) w.zy = r.y;
       if (!w.atMark) {
-        if (age > 30) drop(r, true);
+        if (age > 30 || B.mode === 'toClub') {
+          if (B.mode === 'toClub') toClub(w);
+          else setOff(w, w.beach.spot, 1);
+          drop(r);
+        }
         return;
       }
-      r.phase = 'ride'; r.at = t;
+      r.phase = 'ride'; r.at = t; position(r);
       w.pose = () => ({ tilt: r.dir * (2 + 5 * Math.cos(tau * r.cycle)) * r.power });
       return;
     }
     if (r.phase === 'land') {
       r.alpha = clamp(1 - age / 1.1);
       if (age >= 1.1 || w.atMark) {
-        setOff(w, w.beach.spot, 1);
-        drop(r, false);
+        if (B.mode === 'toClub') toClub(w);
+        else setOff(w, w.beach.spot, 1);
+        drop(r);
       }
       return;
     }
     const length = path.at(-1).d, duration = length / 107 + 1;
-    if (age >= duration) {
-      r.phase = 'land'; r.at = t; r.power = 0;
-      w.pose = null;
-      walkTo(w, dock[0], shore - 32, 1);
-      return;
-    }
+    if (age >= duration) return land(r, t);
     // One second to accelerate and brake. Integrate the power pulse so
     // stroke timing changes speed smoothly without accumulating position error.
     const tail = duration - age;
@@ -181,14 +238,12 @@ export function makeSup(E, H) {
     r.x = a.x + (b.x - a.x) * k;
     r.y = a.y + (b.y - a.y) * k + 1.6 * Math.sin(tau * phase) * r.power;
     r.angle = b.angle;
-    r.dir = Math.cos(b.angle) < 0 ? -1 : 1;
-    face(w, r.dir);
-    w.x = w.tx = r.x; w.y = w.ty = r.y - 7;
+    position(r);
   }
   function step(t) {
-    if (B.mode !== 'beach') { if (next || riders.size) clear(); return; }
-    if (!next) { next = t + 3500; firstUntil = t + 30000; }
     for (const r of riders) move(r, t);
+    if (B.mode !== 'beach') { next = second = firstUntil = 0; return; }
+    if (!next) { next = t + 3500; firstUntil = t + 30000; }
     if (!art || shore >= 2500 || t < (second || next)) return;
     if (B.l5.state().yacht || C.events.running || H.pending() || Number.isFinite(window.BeachLife?.debug()?.beach?.paddler)) {
       second = 0; next = t + 3500; return;
@@ -201,7 +256,7 @@ export function makeSup(E, H) {
       next = t + rnd(65000, 92000);
     } else next = t + 2500;
   }
-  return { step, paint, frame, clear, get busy() { return riders.size > 0; },
+  return { step, frame, clear, reserved, retire, get busy() { return riders.size > 0; },
     // Let the first walkers reach the beach before the long ambient pass.
     holdBackground: t => B.mode === 'toBeach' || t < firstUntil || riders.size > 0 || B.l5.busy(),
     state: () => [...riders].map(r => ({ phase: r.phase, x: r.x, y: r.y, dir: r.dir, cycle: r.cycle })) };

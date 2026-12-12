@@ -270,7 +270,7 @@ export function makeBeach(E) {
       get wanted() { return wanted; }, get pending() { return pending; }, get partyMarks() { return partyMarks; }, get limboLane() { return limboLane; },
     });
     if (q.get('sup') !== '0') B.sup = makeSup(E, { B, canCast, held: picks.held, walkTo, setOff, unwade,
-      face, isWater, rnd, note, pending: () => pending }); // R2
+      face, shoreAt, toClub, rnd, note, pending: () => pending }); // R2
     // 3D: the whole picture once (at sunset), so free fly over the beach shows it before the first trip
     { const s0 = B.sun; B.sun = 1; full = true; lastDraw = -1e9; draw(performance.now()); full = false; B.sun = s0; }
     B.ready = true;
@@ -429,7 +429,6 @@ export function makeBeach(E) {
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (boxArt && !boxArt.onVideo) ctx.drawImage(boxArt.shadow.im, boxArt.x + boxArt.shadow.offset[0], boxArt.y + boxArt.shadow.offset[1]);
-    B.sup?.paint(ctx, CLUB_H); // R2
     drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1);
     paintBox(t);
     if (plateTex) plateTex.needsUpdate = true;
@@ -570,6 +569,7 @@ export function makeBeach(E) {
   const danceOpen = () => boxArt && !partyMarks && !pending && ['beach', 'toBeach'].includes(B.mode);
   const wantsDance = (w) => free(w) && !w.jan && !w.performer && !w.couple && C.isDancer(w);
   function spotAvailable(key, x, y, not, moving) {
+    if (B.sup?.reserved(x, y)) return false; // R2: leave the launch gap open
     if (key === not || key === 'overflow-62' || held(key) || atParty(x, y)) return false;
     if (!key.startsWith('music-')) {
       return !danceSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key));
@@ -639,7 +639,7 @@ export function makeBeach(E) {
     const b = w.beach, [hx, hy] = b.home;
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2, r = rnd(35, 130), x = hx + Math.cos(a) * r, y = hy + Math.sin(a) * r * 0.45;
-      if (Math.hypot(x - w.x, y - w.y) < 30 || !inShallows(x, y)) continue;   // (12 Dec 2026: along the edge, not out to sea)
+      if (Math.hypot(x - w.x, y - w.y) < 30 || !inShallows(x, y) || B.sup?.reserved(x, y)) continue; // R2
       if ([...C.walkers.values()].some((o) => o !== w && Math.hypot(o.x - x, o.y - y) < 34)) continue;
       return [x, y];
     }
@@ -1404,7 +1404,7 @@ export function makeBeach(E) {
       B.mode = 'toClub';
       // they set off up over ~6 s, not all in one frame (8 Dec 2026: that frame took ~0.1 s); the walkers off the end
       // of the beach go at once
-      for (const w of C.walkers.values()) { w.departAt = null; if (w.beach?.gone) toClub(w); else if (w.beach && !w.beach.back) w.upAt = t0 + rnd(0, 6000); }
+      for (const w of C.walkers.values()) { w.departAt = null; if (w.beach?.gone) toClub(w); else if (w.beach && !w.beach.back && !w.beach.paddling) w.upAt = t0 + rnd(0, 6000); } // R2: riders land first
       note('back to the club');
     } else if (mode === 'ending') {
       if (B.mode === 'ending') return;   // already playing

@@ -1608,7 +1608,8 @@ function stepDecals() {
     // half in front of it)
     const ov = w.over && w.over[3] ? w.over : null;
     const wz = w.wz8 ?? 1e9;   // (M47c: the shadow and the rings are in the chatter's element on the page: its depth line)
-    const floorQuad = ov ? (B, ox, oy, sw, sh, u0, v0, u1, v1, dd = 0.02) => {
+    // R2: keep the ring at the projected feet when the deck sets the depth.
+    const floorQuad = ov || w.beach?.paddling ? (B, ox, oy, sw, sh, u0, v0, u1, v1, dd = 0.02) => {
       dc.copy(w.feet).addScaledVector(dRight, ox * k).addScaledVector(dUp, -oy * k).addScaledVector(dFwd, dd);
       B.add(dc, dax.copy(dRight).multiplyScalar(sw * k), day.copy(dUp).multiplyScalar(-sh * k), u0, v0, u1, v1, wz);
     } : (B, ox, oy, sw, sh, u0, v0, u1, v1) => {
@@ -2129,7 +2130,7 @@ function frame() {
   // M44: the beach below the club (club/3d-beach.js: club/beach.js on the 3D page)
   if (BW.ready) {
     try {
-      beach = makeBeach({ q, THREE, scene, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer, hd: hdApi(), occl,
+      beach = makeBeach({ q, THREE, scene, people, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer, hd: hdApi(), occl, // R2: boards sort with the crowd
         labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis, resetCamera });
     } catch (e) { console.warn('beach', e); }
   }

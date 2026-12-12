@@ -533,14 +533,20 @@ export function makeCrowd(E) {
     return w;
   }
   function removeWalker(w) {
+    // R2: a departing paddler's cutout fades with the board. The chat
+    // entry and all other attachments still leave in this turn.
+    const disposeCutout = () => {
+      w.sprite.removeFromParent(); w.sprite.material.dispose();
+      if (w.tex) releaseEmote(w.tex);
+    };
+    if (!w.beach?.paddling || !window.Beach?.sup?.retire(w, disposeCutout)) disposeCutout();
     if (w.beach || w.couple || w.upAt) { try { window.Beach?.forgetWalker?.(w); } catch { /* the beach's own bookkeeping */ } }   // M44
     if (w.hat) { w.hat.removeFromParent(); w.hat.material.dispose(); }
     if (w.duelRing) { w.duelRing.removeFromParent(); w.duelRing = null; }
     w.duelMat?.dispose(); w.duelMat = null;   // (M47d)
-    for (const o of [w.sprite, w.drink, w.seatDrink, w.glow, w.reflMesh, w.aura]) if (o) { o.removeFromParent(); o.material.dispose(); }   // (M47c: drink materials are per sprite now)
+    for (const o of [w.drink, w.seatDrink, w.glow, w.reflMesh, w.aura]) if (o) { o.removeFromParent(); o.material.dispose(); }   // (M47c: drink materials are per sprite now)
     w.tag.remove(); w.duelEl?.remove(); w.duelEl = null;
     for (const f of w.floats || []) f.el.remove();
-    if (w.tex) releaseEmote(w.tex);
     if (walkers.get(w.key) === w) walkers.delete(w.key);
     w.removed = true;
   }
