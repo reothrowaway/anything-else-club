@@ -12,7 +12,7 @@ import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeCrowd } from './3d-crowd.js';
 import { makeScreen } from './3d-screen.js';
 import { makeLife } from './3d-life.js';
-import { makeBeach } from './3d-beach.js';
+import { makeBeach, R3_PACK } from './3d-beach.js';
 import { makeMirror } from './3d-mirror.js';
 import { makePieces } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
@@ -41,7 +41,7 @@ const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.res')
 // M48a: Shift+P changes it live (setPx): the renderer stays, its size and the picture's targets follow, the room runs on
 let PX = PX_OK(q.get('px')) || PX_OK(PX_SAVED) || 1;
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
-const MODEL = q.get('model') || '/club/art/club3d-b/club.glb';
+const MODEL = q.get('model') || '/club/art/club3d-c/club.glb';   // R1
 const DIR = MODEL.slice(0, MODEL.lastIndexOf('/') + 1);
 const SCENE_JSON = q.get('scene') || '/club/art/pack-m/scene.json';
 // the M36 export's lights and emission come out far too bright in three.js (Blender watts as candela, emission x8):
@@ -1345,7 +1345,7 @@ async function loadBeachWorld() {
   try { g = await loader.loadAsync(BEACH_MODEL); } catch (e) { console.warn('beach model', e); return; }
   const root = g.scene; root.updateMatrixWorld(true);
   const raw = !!haloTarget;   // (the final pass writes the beach's display colours straight through; without it: linear)
-  const geos = [], anchors = {};
+  const geos = [], stopped = [], anchors = {};
   root.traverse((o) => {
     const nm = o.userData.name || o.name;
     if (/^Anchor • /.test(nm)) { anchors[nm.slice(9)] = o.getWorldPosition(new THREE.Vector3()); return; }
@@ -1360,7 +1360,9 @@ async function loadBeachWorld() {
     const n = geo.attributes.position.count, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    geos.push(geo);
+    // R3: keep the bodies and wheels together at the end of the draw range for rollback packs.
+    if (/^(Stopped (pedi)?cab|Crossing \|)/.test(nm)) stopped.push(geo);
+    else geos.push(geo);
   });
   if (!geos.length) return;
   // the open water toward the viewer: the model's sea ends before the stage's bottom edge (stage y ~2570; the pack's
@@ -1395,7 +1397,13 @@ async function loadBeachWorld() {
     road.setAttribute('color', new THREE.BufferAttribute(cc, 3));
     geos.push(road);
   }
+  const roadCount = geos.reduce((sum, g) => sum + g.attributes.position.count, 0);
+  geos.push(...stopped);
   const geo = mergeGeometries(geos, false); geos.forEach((x) => x.dispose());
+  // R3: the model loads before the pack. Start with the requested layout for
+  // the depth and height maps, and honor the actual pack if loading falls back.
+  BW.crossingCount = (base) => base === R3_PACK ? roadCount : geo.attributes.position.count;
+  geo.setDrawRange(0, BW.crossingCount(q.get('beachpack') || R3_PACK));
   // stage pixel and depth of a world point (the page camera at zoom 1: orthographic, so linear)
   const ux = SR.rx.clone().divideScalar(SR.rx.lengthSq()), uy = SR.ry.clone().divideScalar(SR.ry.lengthSq());
   const proj = { o0: { value: SR.o0.clone() }, ux: { value: ux }, uy: { value: uy }, dd: { value: SR.d.clone() } };
@@ -1445,7 +1453,9 @@ async function loadBeachWorld() {
   BW.raw = raw; BW.anchors = anchors; BW.ready = true;
 }
 // the beach picture (a 960x804 canvas, stage y 1080-2687 at half size) from club/3d-beach.js; it marks it as changed
-function setBeachPlate(cv) {
+function setBeachPlate(cv, base) {
+  // R3: if a requested pack failed, the projection follows the successful one.
+  BW.mesh.geometry.setDrawRange(0, BW.crossingCount(base));
   const t = new THREE.CanvasTexture(cv);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
   t.colorSpace = BW.raw ? THREE.NoColorSpace : THREE.SRGBColorSpace;
@@ -2136,6 +2146,7 @@ function frame() {
   }
   // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
   if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene: people, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY, occl,
+    stageRight: SR.right, viewDir: SR.d, // R3: keep the binoculars on the lookout's plane, just in front
     crowd: { cam: crowd.cam, zoom: zoomOf }, pageMode: () => mode === 'page',
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
   setupDecals().catch((e) => console.warn('decals', e));
