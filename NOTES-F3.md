@@ -83,7 +83,7 @@ also count toward download size. This is a storage estimate, not a process VRAM 
 `blender-f3/check.py` verified the GLB and sidecar hashes, node dictionaries including
 transforms, scenes, camera, original embedded images, buffer bounds, edited attributes,
 stage indices and image sizes. Camera and light files are byte-identical to C.
-D SHA-256 is `cdf810cd354d10e36c3c5cbbe8757c2dd701e7ae93118cd02ce09c5253aeef53`.
+D SHA-256 is `c909e07bffa469e1ce5287a460f5e71ad54faf356d3ff0d47e42cc828ca69f42`.
 C remains `7011e39491b1512dad69a21d948ce21c1efee1e66ef29dad821595feeee47c72`.
 
 ## QA5 #7 · Beach

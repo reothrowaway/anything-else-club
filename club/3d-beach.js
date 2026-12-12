@@ -44,7 +44,9 @@ export function makeBeach(E) {
   // beach-i (Astra M29, 10 Dec 2026) = beach-h byte for byte + the sea oats at the park's sand edge swaying (4 dune clumps
   // seen at the monument stop: animated walk-behind pieces and 8 sway loops; tools/make-beach-i.mjs); beach-h rollback
   // R3: the clean crossing shares unchanged sprites with beach-j, which remains selectable for rollback.
-  const PACKS = [q.get('beachpack'), F3_PACK, R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean); // F3
+  // F3: R4 (sharper tower roof, net and umbrellas) stays opt-in (?beach4=1 or ?beachpack=) until a capped-30 timing check
+  // of the beach clears it (12 Dec 2026: its 30 fps beach median read 40 ms against R3's 33 ms in Astra's headless run)
+  const PACKS = [q.get('beachpack'), q.get('beach4') === '1' ? F3_PACK : null, R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean); // F3
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // first group of walkers sets off during this window
