@@ -41,7 +41,15 @@ The same ending, rendered live by the 3D page instead of played from video:
    running during it, the resolution setting (1080p default, 1440p, 4K, 960x540).
 5. **The look**: match the approved movie (sunset colors, water glitter, the pixel-art look with exaggerated
    reflections) at the room camera's stream size; it renders at the page's resolution like the rest of the 3D page.
-6. **Fallback**: `?ending=video` keeps today's movie path. The live ending becomes the default only after Claude has
+6. **It plays both ways** (owner, 12 Dec 2026, queued with the orchestrator session as item 6 of
+   `briefs/QUEUE-12dec-owner-list.md`: the ending becomes "Sunset" and "must also play in reverse: sunset back to the
+   beach, the same move reversed, chatters back to their beach spots"). Build the live ending as a timeline that can run
+   forward and backward: the camera path, the scene pieces (plane, birds, boat, dolphin, title) and the chatters'
+   placement must all be driven by one clock that can play in reverse and land exactly on the live beach view, with
+   every chatter back at their beach spot. Expose it as `ending.play(dir)` (dir 1 or -1) with a clear hook; the panel
+   rename and the reverse button are the orchestrator's item 6 and come after this job, but your stage 2 must show one
+   reverse run in a real-time video.
+7. **Fallback**: `?ending=video` keeps today's movie path. The live ending becomes the default only after Claude has
    shown the owner the comparison video and the owner approves; until then the default stays the movie and the live
    one runs with `?ending=live`.
 
