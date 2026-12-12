@@ -44,9 +44,8 @@ export function makeBeach(E) {
   // beach-i (Astra M29, 10 Dec 2026) = beach-h byte for byte + the sea oats at the park's sand edge swaying (4 dune clumps
   // seen at the monument stop: animated walk-behind pieces and 8 sway loops; tools/make-beach-i.mjs); beach-h rollback
   // R3: the clean crossing shares unchanged sprites with beach-j, which remains selectable for rollback.
-  // F3: R4 (sharper tower roof, net and umbrellas) stays opt-in (?beach4=1 or ?beachpack=) until a capped-30 timing check
-  // of the beach clears it (12 Dec 2026: its 30 fps beach median read 40 ms against R3's 33 ms in Astra's headless run)
-  const PACKS = [q.get('beachpack'), q.get('beach4') === '1' ? F3_PACK : null, R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean); // F3
+  // F3: R4 adds the sharper tower roof, net and umbrellas. Keep ?beachpack= first for rollback.
+  const PACKS = new Set([q.get('beachpack'), F3_PACK, R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean));
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // first group of walkers sets off during this window
@@ -280,11 +279,33 @@ export function makeBeach(E) {
     });
     if (q.get('sup') !== '0') B.sup = makeSup(E, { B, canCast, held: picks.held, walkTo, setOff, unwade,
       face, shoreAt, toClub, rnd, note, pending: () => pending }); // R2
-    // 3D: the whole picture once (at sunset), so free fly over the beach shows it before the first trip
+    // F3: full sunset paint fills the plate and all seven R4 tiles, even off camera.
     { const s0 = B.sun; B.sun = 1; full = true; lastDraw = -1e9; draw(performance.now()); full = false; B.sun = s0; }
+    if (details) warmBeach();
     B.ready = true;
-    setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(() => loadAnchors(), { timeout: 4000 }); else loadAnchors(); }, 4000);   // (see prepEnding)
+    // F3: keep the anchor parse and first video decoder setup off the departure frames.
+    preparePlayers();
     note(`ready: ${P.s.spots.length} spots, route ${P.s.route.length} points, ${occl.length} walk-behind pieces`);
+  }
+
+  // F3: prime only the beach material, with F3_TILES and the actual canvas textures.
+  // Use a private camera and target so this never changes the room's framing or pixels.
+  function warmBeach() {
+    const { renderer, BW } = E;
+    const cam = E.pageCam().clone();
+    cam.near = -90;
+    cam.setViewOffset(1920, 1080, 0, 1608, 1920, 1080);
+    cam.updateProjectionMatrix();
+    const prev = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(64, 36);
+    try {
+      renderer.initTexture(plateTex);
+      renderer.initTexture(details.tex);
+      renderer.setRenderTarget(rt);
+      renderer.render(BW.mesh, cam);
+    } finally {
+      renderer.setRenderTarget(prev);
+      rt.dispose();
+    }
   }
 
   // ---------- drawing below the club ----------
@@ -1736,18 +1757,17 @@ export function makeBeach(E) {
   let loopVideo = null, live = false, couple = null, frontImg = null;
   const mkVideo = (src, z) => {
     const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.muted = true; v.playsInline = true; v.preload = 'metadata'; // F3: buffer on departure
     v.style.cssText = `position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:0;display:none;background:transparent;object-fit:cover`;
     v.src = src; v.dataset.z = z;
     E.canvas.before(v);   // 3D: under the 3D picture, which draws it (videoQuad) beneath the chatters
     return v;
   };
-  // (9 Dec 2026, M24 stream-load baseline: the longest stall, ~0.3 s, came right before the ending, while the page made
-  // the video players and fetched and parsed the 13.8 MB anchors.json) the players are made when the trip down starts,
-  // and anchors.json is parsed a few seconds after the page loads, before anything is on show
+  // F3: request player metadata and the 13.9 MB anchors at pack load. Keep the
+  // full movie preload on the trip (or a direct ending command), as in M24.
   let anchorsP = null, prepP = null;
   const loadAnchors = () => (anchorsP ||= fetch(ENDING + 'anchors.json', { cache: 'no-store' }).then((r) => r.json()).catch(() => { anchorsP = null; return null; }));   // (a failed load is tried again next time)
-  const prepEnding = () => (prepP ||= (async () => {
+  const preparePlayers = () => (prepP ||= (async () => {
       video = mkVideo(ENDING + 'ending.mp4', 50);
       overlay = document.createElement('div');
       removedActors.observe(overlay, { childList: true });
@@ -1757,6 +1777,11 @@ export function makeBeach(E) {
       if (endingAnchors && !endingAnchors.grid && !endingAnchors.loop) return; // the original anchor-key pack holds the last frame
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
   })());
+  async function prepEnding() {
+    await preparePlayers();
+    video.preload = 'auto';
+    if (loopVideo) loopVideo.preload = 'auto';
+  }
   async function playEnding() {
     B.sup?.clear(); // R2
     C.events.interrupt('ending');
