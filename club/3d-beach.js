@@ -22,6 +22,7 @@ import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
 import { makeSup } from './3d-sup.js'; // R2
 
 export const R3_PACK = '/club/art/beach-j/r3/';
+export const F3_PACK = '/club/art/beach-j/r4/'; // F3
 
 export function makeBeach(E) {
   const { q, THREE } = E;
@@ -43,7 +44,7 @@ export function makeBeach(E) {
   // beach-i (Astra M29, 10 Dec 2026) = beach-h byte for byte + the sea oats at the park's sand edge swaying (4 dune clumps
   // seen at the monument stop: animated walk-behind pieces and 8 sway loops; tools/make-beach-i.mjs); beach-h rollback
   // R3: the clean crossing shares unchanged sprites with beach-j, which remains selectable for rollback.
-  const PACKS = [q.get('beachpack'), R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean);
+  const PACKS = [q.get('beachpack'), F3_PACK, R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean); // F3
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // first group of walkers sets off during this window
@@ -262,6 +263,12 @@ export function makeBeach(E) {
     moreSpots();
     showPaths = buildShowPaths();
     prepareRain();
+    // F3 pack only. Preserve the rain grid and every stage rectangle. A half-size
+    // upload would discard the extra samples in the new foreground sheets.
+    if (P.base === F3_PACK) {
+      cv.width *= 2; cv.height *= 2;
+      ctx.scale(2, 2); ctx.imageSmoothingEnabled = false;
+    }
     addRippleStyle();
     landing = P.s.landing;
     crossingBox = roadCrossing(P.s.route);
