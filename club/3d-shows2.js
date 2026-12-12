@@ -960,6 +960,6 @@ export function makeClubShows(C, H) {
     window.Beach?.l5?.chat(w);
   }
   Object.assign(C, { floatAt, standIn, lifeStatus, l5Float, l5Sprite });
-  return { step, interrupt, request, busy, lifeNow, groupLives, chat, line,
+  return { step, interrupt, request, busy, lifeNow, groupLives, chat, line, named: l3Named, // L1: same cross-chat name rules
     combo: congaCombo, patch: l3JanPatch, inZone: l5InZone };
 }
