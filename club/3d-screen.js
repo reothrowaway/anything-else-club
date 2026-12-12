@@ -72,7 +72,7 @@ function ledWrap(s, cols) {   // by words; a word longer than a line is cut
 // and aliased into garbled rows that seemed to run into each other, and a 3 stage px dot pitch can't exist). The room's
 // final pass now writes the full 1920x1080 canvas (each native pixel as a 2x2 block, so the room looks the same) and the
 // screen quad is drawn over it at full resolution with the club page's own 3 px / 2 px LED pitch, hidden wherever the
-// room's depth (960x540) has something in front of it (the DJ sheep, chatters, free fly). `screenhd=0` = the M41 way.
+// room's depth (960x540) has something in front of it. Q5C: write the visible panel depth for the people drawn next. `screenhd=0` = the M41 way.
 export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px = 2, hd = false }) {
   const ctl = {};
   let status = { live: false, title: '' }, polls = {}, pollSkew = 0, note = null, screenPage = 0;
@@ -114,7 +114,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   // M48a: both materials are kept: setMode moves the quad between the room picture and the overlay when the 3D page's
   // render size changes live (Shift+P)
   const hdMat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, ...depthU }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { map: { value: tex }, ...depthU }, transparent: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D map, sceneDepth; uniform vec2 native; uniform float outScale, camNear, camFar, camPersp;
       float lin(float d) { return camPersp > .5 ? camNear * camFar / (camFar - d * (camFar - camNear)) : camNear + d * (camFar - camNear); }
@@ -126,7 +126,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
         gl_FragColor = c;
         #include <colorspace_fragment>
       }` });
-  const roomMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const roomMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .004, depthWrite: true, side: THREE.DoubleSide, toneMapped: false });
   const quad = new THREE.Mesh(geo, hd ? hdMat : roomMat);
   quad.name = 'M41 screen'; quad.renderOrder = 1;
   const overlayScene = new THREE.Scene();

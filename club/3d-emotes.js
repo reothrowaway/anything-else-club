@@ -184,14 +184,16 @@ function drawPicture(entry, first) {
 }
 
 // the cutout texture for emote token `e` worn by `who` (a walker key); onSize(entry) when its size is known
-export function emoteTexture(e, who, onSize) {
+export function emoteTexture(e, who, onSize, pixel = false) {
   // (DGG's emote CSS not loaded yet: tried again by the page, as for the emote list)
   if (e.t === 'emote' && (!SB.emotes.imageUrls?.get(e.name) || !SB.emotes.css)) return pending;
   const once = e.t === 'emote' && PLAY_ONCE.has(e.name);
-  const key = e.t === 'emote' ? `e:${e.name}${once ? `@${who}` : ''}` : `i:${e.src}`;
+  // Jannies use the page's pixelated sampler. A chatter may wear the same emote.
+  const key = (pixel ? 'pixel:' : '') + (e.t === 'emote' ? `e:${e.name}${once ? `@${who}` : ''}` : `i:${e.src}`);
   let entry = entries.get(key);
   if (!entry) {
     entry = makeEntry(); entry.key = key; entries.set(key, entry);
+    if (pixel) entry.tex.magFilter = entry.tex.minFilter = THREE.NearestFilter;
     const done = (en) => onSize(en);
     if (e.t === 'emote') loadDgg(entry, e.name, done); else loadPicture(entry, e.src, done);
   }

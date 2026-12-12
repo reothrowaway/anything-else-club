@@ -305,12 +305,12 @@ export function makeQuickdraw(X) {
   // ---------- 3D: the spotlights, their beams and pools (an overlay scene drawn after the final pass), the dark room ----------
   // The room is unlit (MeshBasicMaterial, baked), so the two SpotLights light the floor-pool receiver here (Lambert,
   // added onto the picture) and their cones (position, direction, angle, penumbra) also drive the light pass, which
-  // multiplies the finished picture: dim outside the cones, full and brighter inside. Both read the room's depth.
+  // multiplies the finished picture: dim outside the cones, full and brighter inside. Both read the nearer of the room and people depths.
   const ov = new THREE.Scene();
-  const DEPTH_GLSL = `uniform sampler2D qDepth; uniform vec2 qRes; uniform float qNear, qFar, qPersp, qDec;
-    float qRoomLin(vec2 uv) { float d = texture2D(qDepth, uv).x; if (qDec > 0. && d < qDec) d /= qDec;
+  const DEPTH_GLSL = `uniform sampler2D qDepth, qPeople; uniform vec2 qRes; uniform float qNear, qFar, qPersp, qDec;
+    float qRoomLin(vec2 uv) { float d = min(texture2D(qDepth, uv).x, texture2D(qPeople, uv).x); if (qDec > 0. && d < qDec) d /= qDec;
       return qPersp > .5 ? qNear * qFar / (qFar - d * (qFar - qNear)) : qNear + d * (qFar - qNear); }`;
-  const DU = { qDepth: { value: null }, qRes: { value: new THREE.Vector2(1920, 1080) }, qNear: { value: 0.1 }, qFar: { value: 400 }, qPersp: { value: 0 }, qDec: { value: 0 } };
+  const DU = { qPeople: { value: null }, qDepth: { value: null }, qRes: { value: new THREE.Vector2(1920, 1080) }, qNear: { value: 0.1 }, qFar: { value: 400 }, qPersp: { value: 0 }, qDec: { value: 0 } };
   const spots = [0, 1].map((i) => {
     const l = new THREE.SpotLight(i ? 0xffe2c4 : 0xfff0d8, 0, 0, 7.8 * D2R, 0.35, 0);
     ov.add(l); ov.add(l.target);
@@ -352,11 +352,11 @@ export function makeQuickdraw(X) {
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `uniform sampler2D qDepth; uniform vec2 qRes; uniform float qDec, qDim; uniform mat4 qProjInv, qWorld;
+    fragmentShader: `uniform sampler2D qDepth, qPeople; uniform vec2 qRes; uniform float qDec, qDim; uniform mat4 qProjInv, qWorld;
       uniform vec3 sPos[2]; uniform vec3 sDir[2]; uniform float sCo[2], sCi[2], sK[2], sB[2];
       void main() {
         vec2 uv = gl_FragCoord.xy / qRes;
-        float d = texture2D(qDepth, uv).x; if (qDec > 0. && d < qDec) d /= qDec;
+        float d = min(texture2D(qDepth, uv).x, texture2D(qPeople, uv).x); if (qDec > 0. && d < qDec) d /= qDec;
         vec4 v = qProjInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); v /= v.w;
         vec3 wp = (qWorld * vec4(v.xyz, 1.)).xyz;
         float lit = 0., extra = 0.;
@@ -370,10 +370,10 @@ export function makeQuickdraw(X) {
   });
   const lightQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lightMat); lightQuad.frustumCulled = false;
   const quadCam = new THREE.Camera();
-  // ---------- 3D: the move's camera and its props (in the room's own scene) ----------
+  // ---------- 3D: the move's camera and its props (sorted with the people) ----------
   const moveCam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 2000);
   moveCam.layers.enable(2);
-  const props = new THREE.Group(); props.name = 'quickdraw'; X.scene.add(props);
+  const props = new THREE.Group(); props.name = 'quickdraw'; X.people.add(props);
   const canvasTex = (draw, w = 64, h = 64) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const radial = (stops) => canvasTex((g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); for (const [o, c] of stops) r.addColorStop(o, c); g.fillStyle = r; g.fillRect(0, 0, w, h); });
   // (Q1 fix round 2: a star of rays round a hot core, so the shot reads at 960x540)
@@ -414,7 +414,6 @@ export function makeQuickdraw(X) {
   // top centre, so it turns with the pile from every angle (the cut sprite came apart from the drift at high and side
   // angles); the rest of the loser is hidden once the drift has grown
   const hatMat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.5, depthWrite: true, toneMapped: false });
-  hatMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
   const hat = new THREE.Sprite(hatMat); hat.layers.set(2); hat.visible = false; hat.center.set(0.5, 0.22);
   pile.layers.set(2); pile.visible = false; props.add(pile); props.add(hat);
   // the tumbleweed: a ball of twigs (line segments) rolling across between the marks at HIGH NOON
@@ -434,7 +433,6 @@ export function makeQuickdraw(X) {
   props.add(weed);
   // the loser on the floor: a plane with the loser's own cutout, falling flat in the room's perspective (not a sprite)
   const floorMat = new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide });
-  floorMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };   // (chatter marker: no outline, no grade)
   floorMat.customProgramCacheKey = () => 'qd-floor-cutout';
   const fallen = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), floorMat);
   fallen.layers.set(2); fallen.visible = false; props.add(fallen);
@@ -802,6 +800,10 @@ export function makeQuickdraw(X) {
       if (b.classList.contains('qd-off') !== off) b.classList.toggle('qd-off', off);
     }
   }
+  // Q5C: light reconstruction needs the visible surface, including faces.
+  // The canvas depth can't be sampled. Only while the lights run, repeat the
+  // small cutout draw into a depth texture with the very same alpha/cover tests.
+  let peopleDepth;
   function post(cam) {
     st.cam = cam;
     const moving = !!(S?.club && S.lockAt && (S.phase !== 'after' || performance.now() - S.afterAt < 2000));
@@ -810,8 +812,20 @@ export function makeQuickdraw(X) {
     if (S?.plates) placePlates();
     if (S?.club && S.voteAt && !S.result && st.mode === 'page') leaderPoses(performance.now()); else if (S?.gun) S.gun.style.display = 'none';
     const halo = X.halo();
-    if (!S || (st.dim > 0.999 && st.spot[0] < 0.002 && st.spot[1] < 0.002) || !halo?.depthTexture) return;
+    if (!S || (st.dim > 0.999 && st.spot[0] < 0.002 && st.spot[1] < 0.002) || !halo?.depthTexture) {
+      if (peopleDepth) { peopleDepth.dispose(); peopleDepth = null; DU.qPeople.value = null; }
+      return;
+    }
     const r = X.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
+    if (!peopleDepth || peopleDepth.width !== size.x || peopleDepth.height !== size.y) {
+      peopleDepth?.dispose();
+      peopleDepth = new THREE.WebGLRenderTarget(size.x, size.y, {
+        format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(size.x, size.y)
+      });
+    }
+    r.setRenderTarget(peopleDepth);
+    try { r.render(X.people, cam); } finally { r.setRenderTarget(null); }
+    DU.qPeople.value = peopleDepth.depthTexture;
     DU.qDepth.value = halo.depthTexture; DU.qRes.value.copy(size); DU.qNear.value = cam.near; DU.qFar.value = cam.far; DU.qPersp.value = cam.isPerspectiveCamera ? 1 : 0;
     DU.qDec.value = X.OCU.dec.value;
     placeSpots();
@@ -1197,7 +1211,7 @@ export function makeQuickdraw(X) {
   // the Quickdraw state for tests and the panel's "Now"
   const info = () => S ? { inZone: [...C.walkers.values()].filter((w) => !isCast(w) && !(w.hold > 0) && inZone(w.x, w.y)).length, held: [...C.walkers.values()].filter((w) => w.qdHeld).length, phase: S.phase, club: S.club, votes: { ...S.votes }, voters: S.voters.size, result: S.result, branch: S.branch || null, camE: S.camE ?? null,
     dim: +st.dim.toFixed(3), spots: st.spot.map((v) => +v.toFixed(2)), test: TEST, holiday: HOLIDAY } : { phase: 'idle', dim: +st.dim.toFixed(3), spots: st.spot.map((v) => +v.toFixed(2)) };
-  // three.js programs made at load (the pool, beams and light pass in the overlay scene; the props in the room's scene)
+  // three.js programs made at load (the pool, beams and light pass in the overlay scene; the props with the people)
   function warm(cam) {
     try {
       if (C && !EDGES) EDGES = edgePoints();
@@ -1206,12 +1220,12 @@ export function makeQuickdraw(X) {
       for (const o of [pool, ...beams, flash]) o.visible = true;
       X.renderer.compile(ov, cam);
       const vis = props.children.map((o) => o.visible); props.children.forEach((o) => { o.visible = true; });
-      X.renderer.compile(X.scene, cam);
+      X.renderer.compile(X.people, cam);
       // (Q1 fix 9: and with the move's perspective camera, compiled and drawn once into a small target)
       moveCam.position.set(5.9, 1.2, 9); moveCam.lookAt(5.9, 0.4, 6); moveCam.updateProjectionMatrix(); moveCam.updateMatrixWorld();
-      X.renderer.compile(X.scene, moveCam); X.renderer.compile(ov, moveCam);
+      X.renderer.compile(X.people, moveCam); X.renderer.compile(ov, moveCam);
       const rt = new THREE.WebGLRenderTarget(64, 36), was = X.renderer.getRenderTarget();
-      X.renderer.setRenderTarget(rt); X.renderer.render(X.scene, moveCam); X.renderer.render(ov, moveCam); X.renderer.setRenderTarget(was); rt.dispose();
+      X.renderer.setRenderTarget(rt); X.renderer.render(X.people, moveCam); X.renderer.render(ov, moveCam); X.renderer.setRenderTarget(was); rt.dispose();
       props.children.forEach((o, i) => { o.visible = vis[i]; });
       for (const o of [pool, ...beams, flash]) o.visible = false;
       X.renderer.compile(lightQuad, quadCam);

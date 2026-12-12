@@ -854,6 +854,9 @@ function prepareWindowGlass() {
 // An eight-tap local halo, in linear light. Its radius is measured in native
 // club pixels so full resolution and OBS use the same physical glow width.
 let haloTarget, haloQuad;
+// Q5C: the room keeps its native grid. Draw the people together at output resolution,
+// into the same depth buffer as the finished room, before lights and DOM overlays.
+const peopleScene = new THREE.Scene();
 const haloCamera = new THREE.Camera();
 // M39: plus a soft bloom (`bloom=0` turns it off): the bright neon, sign, roof band and lamp globes, box-filtered
 // down to a 240x135 target (8 stage pixels a texel at any px), blurred across and down with nine taps each, and
@@ -862,22 +865,13 @@ let bloomA, bloomB, bloomPrefilter, bloomBlurX, bloomBlurY;
 const quadGeo = new THREE.PlaneGeometry(2, 2);
 const fullQuad = (material) => { const m = new THREE.Mesh(quadGeo, material); m.frustumCulled = false; return m; };
 const QUAD_VS = `varying vec2 st; void main() { st = uv; gl_Position = vec4(position.xy,0.,1.); }`;
-// M42: the final pass writes the full 1920x1080 canvas (each native pixel as a 2x2 block, the room unchanged) so the
-// screen can be drawn over it at full resolution (club/3d-screen.js); `screenhd=0` keeps the M41 canvas at 960x540
-// M48a: `HD_OK` is the address's choice, `HD` whether it applies at the size now (px 2-4; setPx keeps it current)
+// The screen's opt-out now only affects the screen. People always get at least 1080p.
 const HD_OK = q.get('screen') !== '0' && q.get('screenhd') !== '0';
 let HD = PX > 1 && HD_OK;
 let nativeSize = null;
-// M47: more of the page's drawing at full resolution over the finished room, as the screen (M42): the waders' ripple rings
-// (3d-beach.js) and the beach duel's ring (3d-crowd.js), smooth like the page's CSS rings instead of one native pixel. They
-// are drawn after the final pass into the 1920x1080 canvas and hidden wherever the room's depth (native) has something
-// in front of them: a cutout (chatter or art: alpha marker 0.99) by any amount, anything else by more than 10 cm (the
-// floor or water under the ring), so the cutout still covers the ring's back half and a nearer prop covers the ring.
-// `hdrings=0` draws them in the 960x540 room picture again (M46)
-// M48a: made whenever the address allows it (not only at px 2-4): the rings' materials are chosen once, when the crowd and
-// the beach are made, and the size can change afterwards. At px=1 they are drawn the same way, over the finished
-// 1920x1080 picture at one stage pixel a native pixel
-const hdScene = HD_OK && q.get('hdrings') !== '0' ? new THREE.Scene() : null;
+// M47 / Q5C: the ripple and duel rings read native room depth (allowing
+// 10 cm for the water or floor) and test against full-resolution people.
+const hdScene = q.get('hdrings') !== '0' ? new THREE.Scene() : null;
 const HDU = { hdDepth: { value: null }, hdPic: { value: null }, hdNative: { value: new THREE.Vector2(960, 540) }, hdScale: { value: 2 },
   hdNear: { value: .1 }, hdFar: { value: 400 }, hdPersp: { value: 0 }, hdDec: OCU.dec, hdCover: { value: null }, hdVR: BW.viewRect };
 // (M47c: the people layer's squeezed depth, read back as it was: hdDec)
@@ -891,6 +885,9 @@ const HD_GLSL = `uniform sampler2D hdDepth, hdPic, hdCover; uniform vec2 hdNativ
   bool hdHidden() {
     vec2 st = (floor(gl_FragCoord.xy / hdScale) + .5) / hdNative;
     float d0 = texture2D(hdDepth, st).x, a = texture2D(hdPic, st).a;
+    // hdHidden keeps the floor/water tolerance. The hardware test against the
+    // newly drawn people splits each ring into its visible front and hidden back.
+    gl_FragDepth = min(d0, gl_FragCoord.z * (hdDec > 0. ? hdDec : 1.));
     bool hid = false, depth = true;
     if (hdDec > 0.) {
       vec2 hdF = gl_FragCoord.xy / (hdNative * hdScale);
@@ -912,9 +909,8 @@ function makeHaloTarget() {
   const size = nativeSize = new THREE.Vector2(Math.round(W / PX), Math.round(H / PX));
   haloTarget = new THREE.WebGLRenderTarget(size.x, size.y, { samples: PX <= 1 ? 4 : 0 });
   haloTarget.texture.colorSpace = THREE.SRGBColorSpace;
-  // (M48a: with HD_OK, not HD: the screen and the rings read the depth at whatever size comes next)
-  if (OUTLINE || HD_OK) { haloTarget.depthTexture = new THREE.DepthTexture(size.x, size.y); haloTarget.depthTexture.type = THREE.UnsignedIntType; }
-  renderer.setSize(HD ? W : size.x, HD ? H : size.y, false);
+  haloTarget.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
+  renderer.setSize(Math.max(W, size.x), Math.max(H, size.y), false);
   if (hdScene) { HDU.hdDepth.value = haloTarget.depthTexture; HDU.hdPic.value = haloTarget.texture; HDU.hdNative.value.copy(size); HDU.hdScale.value = Math.max(1, PX); }   // M47 (M48c: one canvas pixel a native pixel below px 1)
   return size;
 }
@@ -961,10 +957,10 @@ function setupHalo() {
   const mat = new THREE.ShaderMaterial({
     uniforms: { picture: {value:haloTarget.texture}, bloom: { value: bloomA ? bloomA.texture : null },
       depth: { value: haloTarget.depthTexture || null }, camNear: { value: .1 }, camFar: { value: 400 }, camPersp: { value: 0 },
-      native: { value: new THREE.Vector2(size.x, size.y) }, pxScale: { value: 2 / PX }, outScale: { value: HD ? PX : 1 },
+      native: { value: new THREE.Vector2(size.x, size.y) }, pxScale: { value: 2 / PX }, outScale: { value: Math.max(1, PX) },
       // M44: the club at sunset (the beach pack's club-sunset picture, as the club page crossfades it during the trip) and
       // the view's stage rectangle (page camera only; 0 in free fly)
-      sunTex: BW.sunU, sunK: BW.sunK, viewRect: BW.viewRect, nightTex: SEAM.night, seamK: SEAM.k, occlDec: OCU.dec }, depthTest:false, depthWrite:false,
+      sunTex: BW.sunU, sunK: BW.sunK, viewRect: BW.viewRect, nightTex: SEAM.night, seamK: SEAM.k, occlDec: OCU.dec }, depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth,
     vertexShader: `varying vec2 vst; void main() { vst = uv; gl_Position = vec4(position.xy,0.,1.); }`,
     fragmentShader:`varying vec2 vst; uniform sampler2D picture; uniform sampler2D bloom; uniform sampler2D depth;
       uniform float camNear, camFar, camPersp, pxScale, outScale, occlDec; uniform vec2 native;
@@ -985,6 +981,8 @@ function setupHalo() {
       }` : ''}
       void main() {
         st = outScale > 1.5 ? (floor(gl_FragCoord.xy / outScale) + .5) / native : vst;
+        // Carry exactly this texel's depth through the room effects (also at 2x).
+        gl_FragDepth = texture2D(depth, st).x;
         vec3 glow = bright(vec2(-1.6,0.)) + bright(vec2(1.6,0.))
                   + bright(vec2(0.,-1.6)) + bright(vec2(0.,1.6));
         glow += .48*(bright(vec2(-2.8,-2.8))+bright(vec2(2.8,-2.8))
@@ -997,7 +995,7 @@ function setupHalo() {
         ${OUTLINE ? `
         // M41: the art's dark outlines. One native pixel (2 stage px at px=2; scaled at px=1) on the near side of every
         // depth step (silhouettes) and on creases (the depth's second difference: zero on any flat face under the
-        // orthographic camera). Chatters (alpha marker 0.99) and the brightest light (neon cores, lamp globes) are left out.
+        // orthographic camera). Art cutouts (alpha marker 0.99) and the brightest light (neon cores, lamp globes) are left out.
         vec2 o = pxScale / native;
         float d0 = lin(st), dl = lin(st - vec2(o.x, 0.)), dr = lin(st + vec2(o.x, 0.)), du = lin(st + vec2(0., o.y)), dd = lin(st - vec2(0., o.y));
         float farN = max(max(dl, dr), max(du, dd));
@@ -1017,7 +1015,7 @@ function setupHalo() {
         c.b += extra * .06;
         // M41: deeper shadows and more contrast (the pass 3 review: shadows 15-25 levels too light): the dark and mid
         // tones go down, the lights stay
-        // (chatters and the art-pack sprites, alpha marker 0.99, keep their own colours)
+        // (art-pack sprites, alpha marker 0.99, keep their own colours)
         float art = step(.985, base.a) * step(base.a, .995);
         // M42: the club floor (alpha marker 0.96) is eased: pass 4's curve made the lit floor and its light pools too dark
         float floorM = step(.955, base.a) * step(base.a, .965);
@@ -1036,19 +1034,19 @@ function setupHalo() {
         #include <colorspace_fragment>
         if (plate > .5) gl_FragColor.rgb = base.rgb;
         // M44: the club turns to the banner sunset during the trip (the club page's club-sunset crossfade, under the
-        // chatters: alpha marker 0.99 keeps them)
+        // chatters, now drawn separately, with marker 0.99 for the room art)
         // M45: the club's last 48 rows over the seam ease into the page's own club picture (pack-m lit.png; at sunset the
         // club-sunset picture, below), so the 3D club meets the park plate's painting without a step (trips and the beach only)
         if (seamK > .5 && viewRect.z > 0.) {
           vec2 sq = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
-          float chat0 = step(.985, base.a) * step(base.a, .995), band = smoothstep(1032., 1080., sq.y);
-          if (sq.y < 1080. && band > 0. && plate < .5 && chat0 < .5)
+          float cutout = step(.985, base.a) * step(base.a, .995), band = smoothstep(1032., 1080., sq.y);
+          if (sq.y < 1080. && band > 0. && plate < .5 && cutout < .5)
             gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(nightTex, vec2(sq.x / 1920., 1. - sq.y / 1080.)).rgb, band);
         }
         if (sunK > .001 && viewRect.z > 0.) {
           vec2 sp = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
-          float chat = step(.985, base.a) * step(base.a, .995);
-          if (sp.y < 1080. && sp.y >= 0. && plate < .5 && chat < .5)
+          float cutout = step(.985, base.a) * step(base.a, .995);
+          if (sp.y < 1080. && sp.y >= 0. && plate < .5 && cutout < .5)
             gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(sunTex, vec2(sp.x / 1920., 1. - sp.y / 1080.)).rgb, sunK);
         }
       }`
@@ -1072,7 +1070,7 @@ function setPx(next) {
     if (bloomPrefilter) bloomPrefilter.material.uniforms.picture.value = haloTarget.texture;
     const hu = haloQuad.material.uniforms;
     hu.picture.value = haloTarget.texture; hu.depth.value = haloTarget.depthTexture || null;
-    hu.native.value.copy(size); hu.pxScale.value = 2 / PX; hu.outScale.value = HD ? PX : 1;
+    hu.native.value.copy(size); hu.pxScale.value = 2 / PX; hu.outScale.value = Math.max(1, PX);
   } else renderer.setSize(W / PX, H / PX, false);
   screen?.setMode?.({ px: PX, hd: HD && !!haloTarget });
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
@@ -1526,7 +1524,7 @@ function spaceQueue(Q) {
 // One draw for all shadows, one for all rings. Seated chatters: the ring's clasp alone, upright at the emote's lower left.
 const BAND_Q = q.get('band');
 const decals = { shadow: null, ring: null, cells: null, atlasW: 1, atlasH: 1 };
-function quadBatch(mat, max) {
+function quadBatch(mat, max, parent = scene) {
   const pos = new Float32Array(max * 12), uv = new Float32Array(max * 8), idx = new Uint32Array(max * 6), wzA = new Float32Array(max * 4).fill(1e9);
   for (let i = 0; i < max; i++) { const b = i * 4; idx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
   const g = new THREE.BufferGeometry();
@@ -1536,7 +1534,7 @@ function quadBatch(mat, max) {
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   if (occl) occl.patch(mat, { attr: true });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.layers.set(2);
-  scene.add(mesh);
+  parent.add(mesh);
   let n = 0;
   return { mesh, begin() { n = 0; },
     // corner c (top left), ax = the quad's width vector, ay = its height vector (down the picture), uv rectangle; wz: its
@@ -1591,8 +1589,7 @@ async function setupDecals() {
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   decals.cells = man.cells; decals.atlasW = man.width || tex.image.width; decals.atlasH = man.height || tex.image.height;
   const rm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-  rm.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
-  decals.ring = quadBatch(rm, 400); decals.ring.mesh.renderOrder = 5;
+  decals.ring = quadBatch(rm, 400, haloTarget ? peopleScene : scene); decals.ring.mesh.renderOrder = 5;
 }
 const dc = new THREE.Vector3(), dax = new THREE.Vector3(), day = new THREE.Vector3(), dUp = new THREE.Vector3(), dRight = new THREE.Vector3(), dFwd = new THREE.Vector3();
 function stepDecals() {
@@ -1983,6 +1980,9 @@ function frame() {
       screen.overlayCam(cam);
       renderer.autoClear = false; renderer.render(screen.overlay, cam); renderer.autoClear = true;
     }
+    renderer.autoClear = false;
+    renderer.render(peopleScene, cam);
+    renderer.autoClear = true;
     if (hdScene) {   // M47: the ripple and duel rings at full resolution (see hdScene)
       HDU.hdNear.value = cam.near; HDU.hdFar.value = cam.far; HDU.hdPersp.value = cam.isPerspectiveCamera ? 1 : 0;
       renderer.autoClear = false; renderer.render(hdScene, cam); renderer.autoClear = true;
@@ -2107,14 +2107,15 @@ function frame() {
   if (screen) screen.quad.layers.set(2);
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
   // OPUS-Q1: the Quickdraw chat vote (before the crowd, which hands it its tools)
-  try { quickdraw = makeQuickdraw({ THREE, q, scene, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
+  const people = haloTarget ? peopleScene : scene;   // direct render with glow=0
+  try { quickdraw = makeQuickdraw({ THREE, q, people, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
     mode: () => mode, halo: () => haloTarget, OCU, zoomOf }); } catch (e) { console.warn('quickdraw', e); quickdraw = null; }
   // M43: the club page's crowd (club/3d-crowd.js)
-  crowd = makeCrowd({ q, SB, sceneJson, art, scene3: scene, labels, bubbleLayer: bubbles, evLayer, quickdraw,
+  crowd = makeCrowd({ q, SB, sceneJson, art, room: scene, scene3: people, labels, bubbleLayer: bubbles, evLayer, quickdraw,
     life: () => life, screen: () => screen, pageMode: () => mode === 'page',
     occl, occlOn: () => occlNow,   // M47c
     posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
-    basis, project, zoomOf, resetCamera, directorKeys: () => mode === 'page' || mode === 'qd', displayBeach: () => BW.raw,
+    basis, project, zoomOf, resetCamera, directorKeys: () => mode === 'page' || mode === 'qd',
     // M46: names hidden behind walk-behind pieces; M47: the page's own pieces (3d-pieces.js), `namehide=depth` the M46 way
     nameMask: NAMEHIDE === '0' ? null : NAMEHIDE === 'depth' ? nameMask : pieceMask,
     wallPull: WR.t ? wallPull : null,   // M47b: the west wall return and the vendor's cart never in front of a chatter
@@ -2133,7 +2134,7 @@ function frame() {
     } catch (e) { console.warn('beach', e); }
   }
   // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
-  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY, occl, displayBeach: BW.raw,
+  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene: people, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY, occl,
     crowd: { cam: crowd.cam, zoom: zoomOf }, pageMode: () => mode === 'page',
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
   setupDecals().catch((e) => console.warn('decals', e));
@@ -2157,7 +2158,7 @@ function frame() {
     }
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
-    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, hdScene, HDU,   // (M47d: hdScene, HDU)
+    captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, peopleScene, hdScene, HDU,   // (M47d: hdScene, HDU)
     setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
     get quickdraw() { return quickdraw; } };   // (OPUS-Q1)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests

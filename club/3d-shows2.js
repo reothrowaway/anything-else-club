@@ -292,6 +292,9 @@ export function makeClubShows(C, H) {
     const W = a.cell_stage_px[0], H = a.cell_stage_px[1], el = document.createElement('div');
     el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:url("${LIFE_B}${a.file}") 0 0/${a.cols * W}px ${a.rows * H}px no-repeat;image-rendering:pixelated;pointer-events:none;z-index:${z}`;
     people.append(el);
+    // Q5C: solid cutouts hide rings drawn later. Reflections, wake and
+    // ground shadows are translucent and must leave the depth underneath.
+    if (['yacht', 'coconut-cart', 'wet-floor-sign'].includes(a.id)) el.dataset.m3dSolid = '1';
     const S = { el, bp: '', tr: '', z,
       frame(col, row) { const bp = `${-col * W}px ${-row * H}px`; if (bp !== S.bp) { S.bp = bp; el.style.backgroundPosition = bp; } },
       at(x, y, z2, anc = a.anchor_stage_px) {

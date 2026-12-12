@@ -2045,7 +2045,7 @@ export function makeBeach(E) {
   // them (the wader's cutout over the back half, a nearer chatter or prop), so they keep their place at the waterline
   const ripGeo = new THREE.PlaneGeometry(1, 1), ripPool = [];
   const HDR = E.hd || null;
-  const ripSpec = (uniforms) => ({ transparent: true, depthWrite: false, depthTest: !HDR, toneMapped: false, side: THREE.DoubleSide, uniforms,
+  const ripSpec = (uniforms) => ({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide, uniforms,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `${HDR ? HDR.glsl : ''}
       uniform float t, rw; uniform vec2 box; varying vec2 vUv;

@@ -11,7 +11,7 @@
 // and anything over the ending's video (outside #ev) are left as they are. `?mirror=0` turns it off.
 import { bgPosition } from './3d-emotes.js';
 
-export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null, displayBeach }) {
+export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null }) {
   const entries = new Map();   // element -> entry
   const bases = new Map();     // picture url / element -> base texture
   // (a picture from another origin, as DGG's emote sheets: through this server's emote proxy, as 3d-emotes.js does, so
@@ -30,14 +30,12 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
     }
     return t;
   }
-  // the beach pieces sit over the beach picture (alpha marker 0.97, which the final pass leaves as it is): they blend
-  // by their own alpha and keep the marker, so their colours come through unchanged
+  // Q5C: club and beach cutouts now blend with the people on the finished
+  // canvas. Neither goes through the native beach plate's raw RGB path.
   // (M47c: they are in the page's people layer: at the page camera covered by the page's walk-behind pieces, 3d-occl.js,
   // against their z-index)
   function material(tex) {
-    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, toneMapped: false,
-      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, toneMapped: false });
     occl?.patch(m);
     return m;
   }
@@ -96,11 +94,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       const zi = depthOf(el, root), op = opacityOf(el, root);
       const r = el.getBoundingClientRect();
       if (zi == null || zi >= 90000 || op <= 0.003 || r.width < 1 || r.height < 1) { if (e.sp) e.sp.visible = false; continue; }
-      // Q5B: club cutouts blend in linear RGB. Only the beach plate and ending use display RGB.
-      // Ground sheets (puddle, cart shadow) use a low stacking index instead of their actual y.
       const gy = zi / 8;
-      const groundY = gy < 1 ? (r.bottom - lr.top) / (fitK * z) : gy;
-      const colorSpace = displayBeach && (root === ov || groundY >= 1080) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       // M48a: a picture swapped for one of another size (the lifeguard's binoculars: left 20x16, right 19x16, front 18x16)
       // gets a new texture: a texture keeps the size it was first stored at, and three r187 re-uploads into it
       // ("GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions", the picture not updated)
@@ -109,6 +103,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         e.tex.dispose();
         e.tex = e.kind === 'canvas' ? new THREE.CanvasTexture(el) : new THREE.Texture(el);
         e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.tex.colorSpace = THREE.SRGBColorSpace;
         e.sp.material.map = e.tex;
       }
       // the texture and its cell
@@ -121,14 +116,15 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         else if (e.kind === 'canvas') e.tex = new THREE.CanvasTexture(el);
         else { if (!e.img.complete || !e.img.naturalWidth) continue; e.tex = baseTex(e.img.src, e.img).clone(); }
         e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.tex.colorSpace = THREE.SRGBColorSpace;
         e.dim = dim;
         e.sp = new THREE.Sprite(material(e.tex)); e.sp.layers.set(2); e.sp.center.set(0.5, 0); scene.add(e.sp);
+        e.sp.material.depthWrite = el.dataset.m3dSolid === '1' || el.classList.contains('beach-limbo');
         // Q5B: draw the spill's light under the opaque sheet and honor its CSS brightness in linear RGB.
-        if (el.style.mixBlendMode === 'screen') { e.sp.renderOrder = -1; e.sp.material.blendDst = THREE.OneFactor; }
+        if (el.style.mixBlendMode === 'screen') { e.sp.renderOrder = -1; e.sp.material.blending = THREE.AdditiveBlending; }
         const brightness = /brightness\(([\d.]+)\)/.exec(el.style.filter);
-        if (brightness && colorSpace === THREE.SRGBColorSpace) e.sp.material.color.setScalar(Number(brightness[1]) ** 2.2);
+        if (brightness) e.sp.material.color.setScalar(Number(brightness[1]) ** 2.2);
       }
-      if (e.tex.colorSpace !== colorSpace) { e.tex.colorSpace = colorSpace; e.tex.needsUpdate = true; }
       if (dim) e.dim = dim;
       if (e.kind === 'canvas' || ((e.kind === 'img' || e.kind === 'bgimg') && frameN % 3 === 0)) e.tex.needsUpdate = true;   // (canvases repaint; animated pictures)
       if (e.kind === 'bg') {   // the visible cell of the background (a sheet cell, an emote's animation frame)

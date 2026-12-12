@@ -460,7 +460,7 @@ export function makeCrowd(E) {
   // 3D: the picture is a cutout texture (3d-emotes.js, animated as on the page); its box height is the page's emH
   function picture(w, e) {
     const was = w.tex;
-    w.tex = animatedEmote(e, w.key, () => {});
+    w.tex = animatedEmote(e, w.key, () => {}, !!w.jan);
     if (was && was !== w.tex) releaseEmote(was);
     w.sprite.material.map = w.tex.tex; w.sprite.material.needsUpdate = true;
     if (w.reflMesh) { w.reflMesh.material.map = w.tex.tex; w.reflMesh.material.needsUpdate = true; }
@@ -493,11 +493,11 @@ export function makeCrowd(E) {
     return (e && onFloor(e.x, e.y)) ? [e.x, e.y] : randPoint();
   }
   const spriteMat = () => {
-    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.5, depthWrite: true });
+    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .004, depthWrite: true, toneMapped: false });
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
-    // chatters carry alpha 0.99 in the picture (M41: the outline pass leaves them as they are); the Dear Leader's face
-    // turns gold (the page's sepia/saturate/hue tint)
+    // Q5C: blend the actual emote coverage over the finished room. Keep depth
+    // for other people and rings. Only Dear Leader gets the page's gold tint.
     // M45: clubCut = the bottom part of the cutout left out (a wader over the ending's video: the page's clip-path at the
     // waterline, beach.js setWade; in the room the sea's own depth hides it)
     mat.onBeforeCompile = (s) => {
@@ -511,7 +511,7 @@ export function makeCrowd(E) {
         #endif`);
       s.fragmentShader = 'uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
-        gl_FragColor.a = .99;\n}`);
+      }`);
     };
     E.occl?.patch(mat);   // M47c: covered by the page's walk-behind pieces at the page camera (3d-occl.js)
     return mat;
@@ -1935,7 +1935,6 @@ export function makeCrowd(E) {
   }
   const hatMaterial = (src) => {   // one per wearer (a sprite's turn is its material's)
     const m = new THREE.SpriteMaterial({ map: hatMat(src), transparent: true, alphaTest: 0.3, depthWrite: true, toneMapped: false });
-    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };
     m.customProgramCacheKey = () => 'club-hat';
     E.occl?.patch(m);
     return m;
@@ -1957,8 +1956,7 @@ export function makeCrowd(E) {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.clubCut = cut;
       sh.vertexShader = 'varying float clubV;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
-      sh.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;')
-        .replace(/}\s*$/, ' gl_FragColor.a = .99;\n}');
+      sh.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;');
     };
     m.customProgramCacheKey = () => 'club-drink-m47d';
     E.occl?.patch(m);
@@ -2003,7 +2001,7 @@ export function makeCrowd(E) {
       s.uniforms.clubCut = cut;
       s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;\n if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;');   // (M45: mirrored with the emote)
       s.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;')
-        .replace(/}\s*$/, ' gl_FragColor = vec4(diffuse * diffuseColor.a * opacity, diffuseColor.a);\n}');
+        .replace(/}\s*$/, ' gl_FragColor = linearToOutputTexel(vec4(diffuse * diffuseColor.a * opacity, diffuseColor.a));\n}');
     };
     E.occl?.patch(m);
     return m;
@@ -2018,7 +2016,7 @@ export function makeCrowd(E) {
   function duelRingHD(col) {
     // (the sRGB values as written: the page's colours, no colour management)
     const toV = (h) => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
-    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide,
+    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide,
       uniforms: { col: { value: toV(col) }, shade: { value: toV('#321732') }, ...E.hd.uniforms, hdWz: { value: 1e9 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `${E.hd.glsl}
@@ -2062,7 +2060,6 @@ export function makeCrowd(E) {
     g.drawImage(r, 0, 0, 48, 18);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, alphaTest: 0.3 });
-    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}'); };   // (the page art's colours: the chatters' marker)
     duelMats.set(col, m);
     return m;
   }
@@ -2157,26 +2154,17 @@ export function makeCrowd(E) {
       }
     }
     if (w.gold && show && !w.aura) {
-      // Q5B: the aura's alpha is coverage. Preserve the beach marker under even the faintest glow.
-      const am = new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false,
-        blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-        blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+      const am = new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false });
       // (11 Dec 2026, last parity check) cut at a wader's waterline like the glow: the page's aura sits in the clipped emote
       const cut = { value: 0 }; am.userData.cut = cut;
       am.onBeforeCompile = (sh) => {
         sh.uniforms.clubCut = cut;
-        sh.uniforms.beachGlow = am.userData.beachGlow;
         sh.vertexShader = 'varying float clubV;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
-        sh.fragmentShader = 'uniform bool beachGlow; uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;')
-          .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n if (beachGlow) gl_FragColor = sRGBTransferOETF(gl_FragColor);');
+        sh.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;');
       };
-      am.userData.beachGlow = { value: false };
       E.occl?.patch(am); w.aura = new THREE.Sprite(am); w.aura.layers.set(2); w.aura.center.set(0.5, 0.5); E.scene3.add(w.aura); }
     if (w.aura) {
       w.aura.visible = !!w.gold && show;
-      const beachGlow = !!E.displayBeach() && w.y >= 1080;
-      w.aura.material.userData.beachGlow.value = beachGlow;
-      w.aura.material.blending = beachGlow ? THREE.CustomBlending : THREE.NormalBlending;
       if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); setWz(w.aura, w.wz8);
         // the waterline (the cutout's cut, a fraction of its height above the feet) in the aura's own picture (centre 0.5)
         const wc = sp.material.userData.cut.value, A = 124 * s * k * pulse;
@@ -2213,7 +2201,7 @@ export function makeCrowd(E) {
     // F1: the reflection on the wet floor (not seated)
     const seated = !!(w.seat && w.seat.kind === 'seat' && w.pause > 0);
     const wantRefl = reflOn() && show && !seated && (E.reflHere?.(w.x, w.y) ?? true) && !E.quickdraw?.moving;   // (OPUS-Q1: the wet-floor copies are a page-camera picture; off in the move)
-    if (wantRefl && !w.reflMesh) { w.reflMesh = new THREE.Mesh(reflGeo, reflMaterial(w)); w.reflMesh.layers.set(2); w.reflMesh.matrixAutoUpdate = false; w.reflMesh.renderOrder = -1; E.scene3.add(w.reflMesh); }
+    if (wantRefl && !w.reflMesh) { w.reflMesh = new THREE.Mesh(reflGeo, reflMaterial(w)); w.reflMesh.layers.set(2); w.reflMesh.matrixAutoUpdate = false; w.reflMesh.renderOrder = -1; E.room.add(w.reflMesh); }
     if (w.reflMesh) {
       w.reflMesh.visible = wantRefl;
       if (wantRefl) {
