@@ -1700,3 +1700,19 @@ The worktrees got copies of the untracked models `club/art/club3d-b/` and `club/
   popped "o7") are no-ops in 3D, and Dear Leader's crowd pops crowns only. Checked with real chat on 18771 (Dear Leader
   and a janny call: only 🧹 and 👑 pop up, zero errors); test3dclub deployed, SHA-256 match. The club's LED screen
   messages stay (owner was asked). Regular club unchanged.
+- 10:40 12 Dec 2026 (ASTRA-Q5B follow-ups, Codex session 01a2696e-12b5-74f0-9200-91ec47e9980c; Claude relayed and checked):
+  owner: 3D emotes look washed out and dithered, "is this intended?". Astra: not intended. Sprites are rasterized at the
+  960x540 scene size (a 60 px emote gets ~30 rows) and blending loses the marker that keeps them out of the room's
+  grade, so colors shift (a red hat pixel 254,13,17 -> 255,60,67), filter off. Owner then asked for a same-emote
+  comparison tool and a 1080p look: `tools/emote-compare.mjs`, `emote-probe.mjs`, `emote-sheets.mjs` (in `wt/q5b`,
+  uncommitted; TEST walkers only through the driver, a bare `?probe=1` does nothing). Average RGB difference to the
+  regular club: 960x540 20.6, 1080p 19.6, 1440p 20.2, prototype "HD people" (walkers drawn at 1920x1080 after the room's
+  effects, room still 960x540) 5.7, better in 40 of 40 pairs. Headless timing too noisy to rank. The prototype still
+  needs occlusion/ordering work (event props, screen, rings, fly view, Quickdraw, trips). Report:
+  `wt/q5b/qa-out/emote-compare.md`. Waiting for the owner's choice.
+- 10:25 12 Dec 2026 (Claude): owner: "let's try keeping it at 1080p as the default ... an option for lower resolution,
+  which will be 960 by 540, and then ... 1440p and 4K". `club/3d-test.js`: default px 1 (1080p); Shift+P cycles 1080p ->
+  1440p -> 4K -> 960x540 (640x360 and 480x270 removed; old ?px=3/4 snap to 960x540); the choice is saved under a new key
+  (`club3d.res`) so browsers that saved the old 960x540 default start at 1080p. Standing rule added to AGENTS.md. The HD
+  people prototype was not chosen. Checked on 18771 with real chat (label and canvas at each step, zero errors);
+  test3dclub deployed.
