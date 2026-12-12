@@ -2,7 +2,10 @@
 # "Anything else?" sign (pack-l, sign box 350,192-761,357): hot-pink tube with a white core, magenta edge and a purple
 # glow, tilted up to the right, with an underline swash. Native club pixels (960x540 grid); the page shows it at 2x
 # with nearest-neighbor scaling. Colors sampled from the sign in pack-l/lit.png.
-# Run: python -I tools/stream-ending-title.py <font.ttf> <out.png> [size] [angle]
+# Run: python -I tools/stream-ending-title.py <font.ttf> <out.png> [size] [angle] [text]
+# The live titles (12 Dec 2026): Segoe Script Bold (C:/Windows/Fonts/segoescb.ttf), size 54, angle 8:
+#   club/assets/stream-ending.png (text 'Stream ending', the default) and club/assets/stream-starting.png
+#   ('Stream starting soon'); the panel picks which one the stream ending shows, or none.
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -10,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 font_path, out = sys.argv[1], sys.argv[2]
 size = int(sys.argv[3]) if len(sys.argv) > 3 else 46
 angle = float(sys.argv[4]) if len(sys.argv) > 4 else 7.0
-TEXT = 'Stream ending'
+TEXT = sys.argv[5] if len(sys.argv) > 5 else 'Stream ending'
 
 DEEP = (120, 30, 170)
 CORE, TUBE, EDGE, GLOW = (255, 244, 255), (255, 188, 255), (255, 62, 228), (181, 53, 223)

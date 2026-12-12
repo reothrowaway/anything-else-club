@@ -104,6 +104,8 @@
         <button data-cmd="club">Back to the club</button><span>The same trip back up; everyone walks back into the club.</span>
         <button data-cmd="ending">End the stream</button><span>Plays the sunset ending at the beach with the chatters in it. From the club it goes to the beach first. "Back to the club" stops it.</span>
       </div>
+      <label>The ending's title <select id="endTitle"><option value="ending">Stream ending</option><option value="soon">Stream starting soon</option><option value="none">Nothing</option></select></label>
+      <p class="help">The neon words at the top left of the ending. Pick before or after pressing End the stream: a title already showing changes at once.</p>
     </fieldset>
   </section>
 
@@ -118,8 +120,7 @@
       <!-- (L5, 11 Dec 2026) the owner's four life picks: index.html (club) and beach.js (beach) -->
       <div class="row"><span class="note">Life:</span><button data-ev="conga">Conga</button><button data-ev="spill">Spill</button><button data-ev="yacht">Yacht</button><button data-ev="cart">Coconut cart</button></div>
       <p class="help">Conga and Spill play in the club, Yacht and Coconut cart at the beach. They also come by themselves: the conga on a dance combo or in the show rotation (at most every 8 minutes), the spill on a chat spike (at most every 6 minutes), the yacht every 6-10 minutes and the cart every 8-12 minutes at the beach.</p>
-      <label><input type="checkbox" id="partyMusic"> Music for the beach dance party</label>
-      <p class="help">The club page plays its own little instrumental during the beach party. Off by default: in OBS it would go into the stream over your own music.</p>
+      <!-- (owner, 12 Dec 2026: "remove the music for the beach dance party ... we don't serve music. That's up to the streamer": the switch is gone) -->
       <p class="help">Playing one by hand works with the switch above off too. Missing roles are filled by chatters in a costume. Any camera button stops a running show.</p>
     </fieldset>
   </section>
@@ -354,9 +355,8 @@
     $('tev').checked = values.timedEvents !== false;
     $('supporters').checked = values.supporters !== false;
     $('armbands').checked = values.armbands !== false;
-    $('partyMusic').checked = values.partyMusic === true;
     for (const f of ['fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
-    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'supMinutes', 'vipMinutes']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
+    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'supMinutes', 'vipMinutes', 'endTitle']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
     $('whoTagRow').hidden = $('whoWalks').value !== 'tag';
     if (editing !== $('names') && values.names) $('names').value = values.names;
     showOutputs();
@@ -437,7 +437,6 @@
   intIn('supMinutes', 1, 120); intIn('vipMinutes', 5, 600);
   $('supporters').onchange = () => save({ supporters: $('supporters').checked });
   $('armbands').onchange = () => save({ armbands: $('armbands').checked });
-  $('partyMusic').onchange = () => save({ partyMusic: $('partyMusic').checked });
   // sliders show their value next to them as you drag
   const OUTS = { zoom: (v) => `${v.toFixed(2)}x`, widezoom: (v) => `${v.toFixed(2)}x`, emoteSize: (v) => `${v}%`, janidle: (v) => `(${v >= 120 ? `${Math.round(v / 6) / 10} min` : `${v} s`})` };
   function showOutputs() { for (const [k, f] of Object.entries(OUTS)) { const v = $(k).valueAsNumber; if (Number.isFinite(v)) $(k + '-v').textContent = f(v); } }
@@ -549,6 +548,7 @@
   $('widezoom').onchange = () => { const v = $('widezoom').valueAsNumber; if (v >= 1 && v <= 1.6) save({ widezoom: Math.round(v * 100) / 100 }); else render(); };
   $('screen1').onchange = () => save({ screen1: $('screen1').value.slice(0, 40) });
   $('screen2').onchange = () => save({ screen2: $('screen2').value.slice(0, 60) });
+  $('endTitle').onchange = () => save({ endTitle: $('endTitle').value });
   $('whoWalks').onchange = () => { $('whoTagRow').hidden = $('whoWalks').value !== 'tag'; save({ whoWalks: $('whoWalks').value }); };
   $('whoTag').onchange = () => { const v = $('whoTag').value.trim(); if (/^[\w-]{0,25}$/.test(v)) save({ whoTag: v }); else toast('Letters, digits, _ and - only', true); };
   $('saygo').onclick = async () => {

@@ -1334,8 +1334,9 @@ export function makeCrowd(E) {
           });
           const caption = beachCaption([c.center[0], c.center[1] - 158], tx('party1', 'DANCE PARTY'), tx('beachParty2', 'THE BONFIRE BEAT'));
           window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'party' } }));
-          // (10 Dec 2026) no sound unless the panel's "Party music" is on
-          return { c, caption, music: ctl.partyMusic === true ? window.BeachShowArt?.partyMusic(BPM) : null };
+          // (owner, 12 Dec 2026: "remove the music for the beach dance party ... we don't serve music. That's up to the
+          // streamer"): the party never plays sound; the panel switch is gone
+          return { c, caption, music: null };
         }
         floorFlash = performance.now() + 20_000;
         screenNote({ big: tx('party1', 'DANCE PARTY'), small: tx('party2', 'THE SHEEP DROPS THE BEAT'), ms: 20_000, cls: 'live' });

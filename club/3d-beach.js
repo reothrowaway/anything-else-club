@@ -496,6 +496,13 @@ export function makeBeach(E) {
     shore.cols = raw.map((_, k) => { const v = raw.slice(Math.max(0, k - 6), k + 7).sort((p, q) => p - q); return v[v.length >> 1]; });
   }
   const isWater = (x, y) => { if (!shore) return false; const k = clamp(Math.round((x - shore.x0) / shore.sx / 4), 0, shore.cols.length - 1); return y >= shore.cols[k] + 4; };
+  // (owner, 12 Dec 2026: waders "half appear covered ... like they're drowning ... it should just be that they go just on
+  // the shore, where the teal or blue part of the water starts ... only 1/4 of their total size gets covered") waders keep
+  // to a band just past the waterline; going further out is for the paddleboarders
+  const SHALLOW = [10, 42];
+  const shoreAt = (x) => { if (!shore) return Infinity; return shore.cols[clamp(Math.round((x - shore.x0) / shore.sx / 4), 0, shore.cols.length - 1)]; };
+  const inShallows = (x, y) => { const s = shoreAt(x); return Number.isFinite(s) && y >= s + SHALLOW[0] && y <= s + SHALLOW[1]; };
+  const toShallows = (x, y) => { const s = shoreAt(x); return Number.isFinite(s) ? clamp(y, s + SHALLOW[0], s + SHALLOW[1]) : y; };
   // onto the sand: from off screen at either end of the beach, or down the timber ladder from the park
   function beachEntry() {
     const r = Math.random(), R = P.s.route;
@@ -585,7 +592,7 @@ export function makeBeach(E) {
     const list = act.length && Math.random() < 0.85 ? act : open;   // mostly something to do, sometimes just standing about
     if (list.length) { const s = list[Math.floor(Math.random() * list.length)]; spotsTaken.set(String(s.i), w); return { ...s, key: String(s.i) }; }
     const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => spotAvailable(key, ...p, not));
-    if (o.length) { const [p, key] = o[Math.floor(Math.random() * o.length)]; spotsTaken.set(key, w); return { key, x: p[0], y: p[1], kind: isWater(p[0], p[1]) ? 'wading' : 'open' }; }
+    if (o.length) { const [p, key] = o[Math.floor(Math.random() * o.length)]; spotsTaken.set(key, w); const wet = isWater(p[0], p[1]); return { key, x: p[0], y: wet ? toShallows(p[0], p[1]) : p[1], kind: wet ? 'wading' : 'open' }; }
     const key = `extra-${Math.random().toString(36).slice(2, 7)}`;
     spotsTaken.set(key, w);
     return { key, x: rnd(280, 715), y: rnd(1990, 2300), kind: 'open' };
@@ -597,6 +604,7 @@ export function makeBeach(E) {
     danceSpots = DANCE_MARKS.filter((s) => dryMark([s.x, s.y]));
     const S = P.s.spots, add = [];
     for (const s of S) if (s.kind === 'open' && isWater(s.x, s.y)) s.kind = 'wading';   // an "open sand" spot in the water
+    for (const s of S) if (s.kind === 'wading') s.y = toShallows(s.x, s.y);   // (12 Dec 2026) only at the water's edge
     const fire = S.filter((s) => s.kind === 'bonfire');
     if (fire.length) {
       const cx = fire.reduce((a, s) => a + s.x, 0) / fire.length, cy = fire.reduce((a, s) => a + s.y, 0) / fire.length;
@@ -604,10 +612,11 @@ export function makeBeach(E) {
     }
     const wade = S.filter((s) => s.kind === 'wading').sort((a, b) => a.x - b.x);
     for (let r = 1; r <= 2; r++) for (let k = 0; k < wade.length - 1; k++) {
-      const a = wade[k], b = wade[k + 1], x = (a.x + b.x) / 2 + (r === 2 ? -20 : 0), y = (a.y + b.y) / 2 + 26 * r;
+      // (12 Dec 2026: no longer two deeper rows: two more along the edge, staggered inside the shallow band)
+      const a = wade[k], b = wade[k + 1], x = (a.x + b.x) / 2 + (r === 2 ? -20 : 0), y = toShallows(x, (a.y + b.y) / 2 + (r === 1 ? 14 : -14));
       add.push({ i: `wade-${r}-${k + 1}`, x, y, kind: 'wading' });
     }
-    for (const s of add) if (inSand(s.x, s.y) && (s.kind !== 'wading' || isWater(s.x, s.y)) && !S.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) S.push(s);
+    for (const s of add) if (inSand(s.x, s.y) && (s.kind !== 'wading' || inShallows(s.x, s.y)) && !S.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) S.push(s);
   }
   // a janny's next patch of sand: a free overflow point (they have keys in the ending's spot table), not in the water
   function rakeSpot(w) {
@@ -626,7 +635,7 @@ export function makeBeach(E) {
     const b = w.beach, [hx, hy] = b.home;
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2, r = rnd(35, 130), x = hx + Math.cos(a) * r, y = hy + Math.sin(a) * r * 0.45;
-      if (Math.hypot(x - w.x, y - w.y) < 30 || !isWater(x, y) || !isWater(x, y - 10)) continue;
+      if (Math.hypot(x - w.x, y - w.y) < 30 || !inShallows(x, y)) continue;   // (12 Dec 2026: along the edge, not out to sea)
       if ([...C.walkers.values()].some((o) => o !== w && Math.hypot(o.x - x, o.y - y) < 34)) continue;
       return [x, y];
     }
@@ -657,8 +666,9 @@ export function makeBeach(E) {
     open: (ph) => (t) => ({ bob: Math.abs(Math.sin(t / 950 + ph)) * 1, tilt: Math.sin(t / 1900 + ph) * 2 }),
     rake: (ph) => (t) => ({ bob: Math.abs(Math.sin(t / 230 + ph)) * 1.5, tilt: Math.sin(t / 230 + ph) * 7 }),
   };
-  // waders (owner, 8 Dec 2026): half under water, standing, a ripple round them; deeper as they walk in
-  const WADE = 0.45;
+  // waders (owner, 8 Dec 2026): standing in the water, a ripple round them; deeper as they walk in. (owner, 12 Dec 2026:
+  // was half under (0.45) and read as drowning: a quarter of their height under water)
+  const WADE = 0.25;
   function wadePose(w) {
     const ph = Math.random() * 6.3;
     return (t) => {
@@ -1961,11 +1971,22 @@ export function makeBeach(E) {
   // "Stream ending" in the club sign's neon script, top left just above the sun (owner, 8 Dec 2026): drawn by the page,
   // not in the video. Native club pixels shown at 2x (tools/stream-ending-title.py); it lights up with a neon flicker
   // once the camera has settled and stays on, softly buzzing, over the loop.
-  const TITLE_SRC = '/club/assets/stream-ending.png', TITLE_AT = [120, 200], TITLE_LEAD_S = 4.5;
+  // (owner, 12 Dec 2026) the panel picks the words: "Stream ending", "Stream starting soon" (stream-starting.png, made by the
+  // same tool) or none (settings.endTitle); a title already up changes or goes at once
+  const TITLE_SRCS = { ending: '/club/assets/stream-ending.png', soon: '/club/assets/stream-starting.png' }, TITLE_AT = [120, 200], TITLE_LEAD_S = 4.5;
+  const titleWant = () => { const v = E.crowd?.ctl?.endTitle; return v === 'none' ? null : TITLE_SRCS[v] || TITLE_SRCS.ending; };
   let title = null;
   function stepTitle() {
+    const want = titleWant();
+    if (title && title.style.display !== 'none') {
+      if (!want) { hideTitle(); return; }
+      if (title.dataset.src !== want) { title.dataset.src = want; title.src = want; title.onload = () => { title.style.width = `${title.naturalWidth * 2}px`; title.style.height = `${title.naturalHeight * 2}px`; }; }
+      return;
+    }
+    if (!want) return;
+    if (title && title.dataset.src !== want) { title.remove(); title = null; }
     if (!title) {
-      title = new Image(); title.src = TITLE_SRC; title.alt = '';
+      title = new Image(); title.src = want; title.dataset.src = want; title.alt = '';
       title.style.cssText = `position:absolute;left:${TITLE_AT[0]}px;top:${TITLE_AT[1]}px;z-index:61;display:none;pointer-events:none;image-rendering:pixelated`;
       document.getElementById('stage').append(title);
     }
