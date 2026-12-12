@@ -6,6 +6,9 @@
 //   and that part of the sheet is drawn into the cutout's canvas texture (only when the frame changes).
 //   Kick and 7TV emotes are animated WebP/GIF: their frames are decoded once (ImageDecoder) and played by their own frame
 //   times and loop count, as an <img> plays them. DGG emotes whose sheet is a GIF use the same decoder.
+//   (12 Dec 2026, owner: FISHIES played as a still: 27 DGG emotes are animated PNGs or AVIFs (AngelThump, catJAM,
+//   DinkDonk, FISHIES, COPIUM, ...), which the browser animates on the page but the cutout drew only the first frame of.
+//   Every DGG sheet now goes through the decoder; the file's type comes from its first bytes, not the server's header.)
 //   One texture per emote, shared by everyone wearing it; a play-once emote gets one per wearer, so it plays when they
 //   put it on (as the real page's element per chatter). Without ImageDecoder the first frame is shown, as before.
 import * as THREE from 'three';
@@ -20,6 +23,15 @@ const pending = { tex: new THREE.Texture(), aspect: 1, pending: true };
 const proxied = (u) => (/^https?:/i.test(u) ? `/dgg/emote-img?u=${encodeURIComponent(u)}` : u);
 const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
 
+// the picture's type from its first bytes (a proxy or CDN may send a wrong or no content-type)
+function sniff(b) {
+  const s = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
+  if (s(0, 4) === 'GIF8') return 'image/gif';
+  if (b[0] === 0x89 && s(1, 3) === 'PNG') return 'image/png';
+  if (s(0, 4) === 'RIFF' && s(8, 4) === 'WEBP') return 'image/webp';
+  if (s(4, 4) === 'ftyp' && /avi[fs]/.test(s(8, 4))) return 'image/avif';
+  return '';
+}
 // all frames of an animated picture: [{ bmp, ms }], total ms, loop count (Infinity = for ever); null if not animated
 async function decodeFrames(url) {
   if (!('ImageDecoder' in window)) return null;
@@ -27,7 +39,7 @@ async function decodeFrames(url) {
     const r = await fetch(url);
     if (!r.ok) return null;
     const buf = await r.arrayBuffer();
-    let type = (r.headers.get('content-type') || '').split(';')[0].trim();
+    let type = sniff(new Uint8Array(buf, 0, Math.min(32, buf.byteLength))) || (r.headers.get('content-type') || '').split(';')[0].trim();
     if (!/^image\//.test(type)) type = /\.gif/i.test(url) ? 'image/gif' : 'image/webp';
     if (!(await ImageDecoder.isTypeSupported(type))) return null;
     const dec = new ImageDecoder({ data: buf, type });
@@ -97,7 +109,7 @@ async function loadDgg(entry, name, onSize) {
   // sb-chain-*; PARDNER widens from 54 to 100 px while it throws. The cutout is as wide as its widest frame and each
   // frame shows the part the element shows then, left-aligned as on the page.)
   const lw = Math.max(parseFloat(cs.width) || SB.emoteSize(name).w, chainWidth(name)), lh = parseFloat(cs.height) || SB.emoteSize(name).h;
-  const [img, anim] = await Promise.all([loadImage(proxied(url)), /\.(gif|webp)(\?|$)/i.test(url) ? decodeFrames(proxied(url)) : null]);
+  const [img, anim] = await Promise.all([loadImage(proxied(url)), decodeFrames(proxied(url))]);
   if (!img) { entry.failed = true; return; }
   entry.img = img; entry.anim = anim; entry.lw = lw; entry.lh = lh; entry.t0 = performance.now();
   // image pixels per CSS pixel of the drawn sheet

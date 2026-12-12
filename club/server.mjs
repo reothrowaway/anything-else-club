@@ -359,7 +359,9 @@ const CTL_DEFS = {
   timedEvents: { def: true, check: (v) => typeof v === 'boolean' },
   // the beach dance party's own instrumental from the page (Astra M34); off by default: in OBS it would play into the
   // stream over the hosts' music (10 Dec 2026)
-  partyMusic: { def: false, check: (v) => typeof v === 'boolean' },
+  partyMusic: { def: false, check: (v) => typeof v === 'boolean' },   // (12 Dec 2026: no longer used; the owner removed the music)
+  // what the stream ending's neon title says (owner, 12 Dec 2026): "Stream ending", "Stream starting soon" or nothing
+  endTitle: { def: 'ending', check: (v) => ['ending', 'soon', 'none'].includes(v) },
   // DinkDonk's general scene settings (owner, 7 Dec 2026: "anything that is not specific to dinkdonk should be also
   // here"; standby/shared/settings.js): bubble look and placement, bubbles on screen, wide shot zoom, janny clock-off,
   // most chatters, who walks in, and the screen text (the club's version of the lobby marquee's letterboard)
