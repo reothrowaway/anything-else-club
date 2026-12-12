@@ -83,3 +83,74 @@ left to right, then top to bottom. Evidence contains public chat and stays local
   Capture cadence varied from 10.6 to 24.2 unique frames/s in the selected clips. Some motion looks choppy,
   especially in the DJ close-up. No consistent action-specific hitch stood out. No performance or OBS pass.
 - The server and guarded browsers were stopped and checked. No deployment, push or merge from this worktree.
+
+## Round 2 · Natural toast and DJ cues
+
+12 Dec 2026 · `astra-l1` · Round 1 above describes `874b9e0`. These changes keep the same poses and switches.
+
+- **Bar toast** (`club/3d-crowd-life.js:17–65`). The 30-second mention window still covers the name-call walk.
+  Any real line from either settled holder can also start a toast with the closest eligible neighbor. Both
+  have to be standing with visible drinks, off the dance floor, within 155 × 48 stage pixels and with a clear
+  gap between them. The next frame rechecks the pair. A casual request expires after half a second and
+  cannot shorten a pending mention. Both paths share a 90-second limit per unordered pair and a 25-second
+  limit across the room. The chat hook excludes panel additions and flagged bots (`club/3d-crowd.js:1733`).
+- **Follow the DJ** (`club/3d-crowd-life.js:79–119,186`). A combo can still cue the DJ after the shared cheer.
+  At startup and after each successful cue, the DJ draws a new wait of 60–120 seconds. Once due, the DJ tries
+  the next 16-beat boundary and retries each phrase until at least two idle real guests are on the floor. A show,
+  a cheer, a beach trip or an empty floor can extend the wait. The DJ leads up to four guests.
+
+### Why the floor can stay empty
+
+The owner reserved the floor for dancing emotes on 6 Dec (`PROGRESS.md:127–128`). I found no clear
+routing bug and left the rule alone. The following references are in `club/3d-crowd.js`.
+
+- `1717–1733` lets everyone enter with `?everyone=1`. The round 1 peak of 87 counted guests including
+  departures. That run only checked positions every 15 seconds and did not log emote choices.
+- `450–452` selects the first eligible emote or image, then falls back to the current, remembered, VIP or
+  pool emote. `358–359` tests the selected name for dance, Pls, JAM and related patterns. None of the 25
+  preferred pool names match (`48–50,2471–2472`). A normal text line rarely creates a new dancer.
+- `366–369,382–386` send dancers to the floor and explicitly reject floor targets for others. A change
+  in dancer status normally retargets a guest unless a group or script has control (`471–478`). Guests
+  have to arrive and pause (`2343–2344`) before they can answer the DJ.
+
+### Ten-minute real-chat soak
+
+The fresh run lasted 600.01 seconds on port 18785 with `?everyone=1&director=0` and all four reactions on.
+The driver requested the beach at 375 seconds and the club at 520 seconds. No forced cues, injected messages,
+guest placement or test hooks. The interrupted run and separate recordings contribute nothing to these totals.
+
+| Reaction | Natural starts | Timing in seconds from start |
+|---|---:|---|
+| Bar toast | 6 | 258.3, 298.5, 324.1, 357.2, 563.5, 597.2 |
+| Follow the DJ | 4 | 138.3, 211.5, 292.9, 561.3 |
+| Volleyball dodge | 9 | 419.8–515.2 |
+| Crossing wave | 1 + 1 answer | 539.6 and 541.4 |
+
+- These are starts. The first toast ended early when a guest moved. The shortest gap between toasts was
+  25.56 seconds. The first DJ cue came 25.39 seconds after the last combo, well beyond its cheer and
+  next-phrase window. The other starts are counted together regardless of trigger.
+- Across the club portions, 37 of 199 distinct active guests wore a matching emote at some point and 31
+  of those were observed settled on the floor. The floor peaked at 17 guests, with a peak of 13 apparently
+  idle. The observer checked positions, pauses and visible activity. The reaction also checks real speaker
+  status, texture readiness and other restrictions (`club/3d-crowd-life.js:9–12`).
+- The 120 five-second samples peaked at 80 active DGG guests, excluding departures. Kick subscribed but
+  no Kick guest appeared in the samples. Live Kick reactions remain unverified.
+- `qa-out/round2/full/evidence.json` holds the event times and census. `samples.jsonl` in the same folder
+  includes recording details. The guarded driver reported zero page errors or warnings (`errors.json` is `[]`).
+
+### Real-time room videos
+
+Both selections come from the uninterrupted run in `qa-out/round2/full/`. The driver used `rec.start()`
+and `rec.stop(name)` on natural starts. Both MP4s decoded at 1920×1080 with real frame timing.
+
+- **Toast** · `toast-room-2.mp4` · 6.03 seconds, 11 captured frames/s. Look just below the bar between
+  the two stair lights in the first second. Passing guests partly obscure the pair. The later wide take
+  `../clear/toast-room-1.mp4` shows another lift there amid confetti, cut short at 1.04 seconds. In that
+  separate run with `bubbles=2`, a holder sent a line without an @ just 1 ms before the start
+  (`../clear/captures.jsonl`). A longer gesture in the next take was near the bottom edge at 1.6× zoom.
+- **DJ** · `djfollow-room-1.mp4` · 6.23 seconds, 17 captured frames/s. Watch the sheep and the two
+  successive leans on the left in the opening two seconds. This was the first, timer-driven cue.
+
+The toast footage looks choppier. No consistent reaction-specific hitch stood out. No performance or OBS
+pass. `node --check club/3d-crowd-life.js` and `git diff --check` passed. The server and guarded Edge
+processes were stopped by PID and checked. All footage and logs stay local.

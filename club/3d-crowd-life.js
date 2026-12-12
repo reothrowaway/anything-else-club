@@ -15,20 +15,33 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
 
   // L1: the existing name call can walk the sender up to a friend. Wait for both to settle.
   const pending = new Map(), cooldown = new Map();
-  let pair = null;
-  function request(a, b) {
+  let pair = null, nextToast = 0;
+  const pairKey = (a, b) => [a.key, b.key].sort().join('|');
+  function request(a, b, nearby = false) {
     if (!toast || !b || b === a || !chatters.has(b) || ctl.drinks === false || window.Beach?.active) return;
-    const key = [a.key, b.key].sort().join('|'), t = performance.now();
-    if (t < cooldown.get(key)) return;
-    pending.set(key, { key, a, b, until: t + 30000 });
+    const key = pairKey(a, b), t = performance.now();
+    if (t < cooldown.get(key) || (nearby && pending.has(key))) return;
+    pending.set(key, { key, a, b, until: t + (nearby ? 500 : 30000) });
   }
   function chat(w, text) {
     chatters.add(w);
-    if (!toast || window.Beach?.active || text.startsWith('!') || ctl.drinks === false) return;
+    if (!toast || window.Beach?.active || ctl.drinks === false) return;
     // Explicit @names may also be common words. Prefer the sender's feed on collisions.
     const name = text.match(/(?:^|[^\w])@([\w-]{1,30})(?![\w-])/)?.[1].toLowerCase();
     const target = name && (C.walkers.get(w.src + ':' + name) || C.walkers.get((w.src === 'd' ? 'k:' : 'd:') + name));
-    request(w, target || picks.named(w, text));
+    if (!text.startsWith('!')) request(w, target || picks.named(w, text));
+
+    // L1 round 2: any live line can toast the nearest settled neighbor. Never queue
+    // a casual toast through the room cooldown or wait for strangers to walk together.
+    const t = performance.now();
+    if (t < nextToast || !holder(w, t)) return;
+    let nearest, distance = Infinity;
+    for (const other of C.walkers.values()) {
+      if (other === w || !room({ a: w, b: other }, t) || t < cooldown.get(pairKey(w, other))) continue;
+      const d = Math.hypot(w.x - other.x, w.y - other.y);
+      if (d < distance) { nearest = other; distance = d; }
+    }
+    if (nearest) request(w, nearest, true);
   }
   const holder = (w, t) => idle(w, t) && w.drink?.visible && w.holds >= 0 && !onDance(w.x, w.y);
   const halfWidth = (w) => C.emHOf(w) * C.scaleAt(w) * (w.tex?.aspect || 1) / 2;
@@ -42,10 +55,11 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
     if (pair && (t >= pair.end || !room(pair, t))) pair = null;
     if (!pair) for (const [key, p] of pending) {
       if (t > p.until || !guest(p.a) || !guest(p.b)) { pending.delete(key); continue; }
-      if (!room(p, t)) continue;
+      if (t < nextToast || !room(p, t)) continue;
       pending.delete(key);
       for (const [k, until] of cooldown) if (t >= until) cooldown.delete(k);
       cooldown.set(key, t + 90000);
+      nextToast = t + 25000; // L1 round 2: one room-wide limit for both triggers
       pair = { ...p, start: t, end: t + 1500 };
       counts.toast++;
       break;
@@ -64,6 +78,9 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
 
   // L1: one 16-beat boundary after the cheer. The sheep leads, then pairs on beats 2 and 3.
   let due = null, cue = null, quiet = 0, next = 0;
+  // L1 round 2: after a random wait, try each phrase until a pair is ready.
+  const nextPhrase = (t) => t + 60000 + Math.random() * 60000;
+  let autoAt = nextPhrase(performance.now());
   function cheer(t, combo) {
     if (!follow) return;
     quiet = t + 3800;
@@ -74,6 +91,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
     if (!l) return;
     const beat = l.beatAt(t);
     if (busy() || window.Beach?.active) due = null;
+    else if (due == null && t >= autoAt && t >= quiet) due = Math.ceil(beat / 16) * 16;
     const ready = (w) => idle(w, t) && onDance(w.x, w.y);
     if (due != null && beat >= due) {
       if (beat - due < 0.5 && t >= quiet && art.sheep) {
@@ -84,6 +102,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
           cue = { beat: due, line };
           l.hooks.sheepCue = due;
           next = t + 45000;
+          autoAt = nextPhrase(t);
           counts.djfollow++;
         }
       }
@@ -164,7 +183,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
   function step(t) {
     poses.clear();
     if (toast && (pending.size || pair)) glasses(t);
-    if (follow && (due != null || cue)) dance(t);
+    if (follow && (due != null || cue || t >= autoAt)) dance(t);
     if (flinch) recoil(t);
     if (wave && (crossing || window.Beach?.mode === 'toClub')) waves(t);
   }
