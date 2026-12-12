@@ -1,3 +1,113 @@
+# ASTRA-L2 · Six additions to the 3D club and beach · 12 Dec 2026
+
+Codex session `01a26bf3-af3e-7a51-8500-9157581073f3` on `astra-l2`, base `13b3754`.
+This section covers the 12 Dec build. The 10 Dec blockouts below are a separate assignment.
+
+## Room-size review
+
+Open `qa-out/l2-sheet.png` at 100%. Each row also has its own `qa-out/l2-<piece>-3up.png` and
+`qa-out/l2-<piece>.mp4`. Columns 1 and 3 are native crops of the room at 1920×1080.
+Column 2 fits the ImageGen study to that crop. The guests, time of day and wind vary between shots.
+The review files stay local. The raw crops, drafts and six prompts are in `qa-out/` as
+`<piece>-orig.png`, `<piece>-draft.png` and `prompts.txt`. No screenshot or generated draft ships in the pack.
+
+| Piece | Real-time MP4 | Editable sources in `qa-out/` | Watch for |
+| --- | ---: | --- | --- |
+| wristband | 4.67 s | wristband.blend | Gold clasp in the claw above the right-hand rope, then the nod |
+| doorbreeze | 5.20 s | Existing room meshes, live vertex motion | Two crowns rise in order and settle as the doors close |
+| rakemarks | 6.67 s | grooves.blend | Short parallel ridges fading behind the penguin |
+| napkin | 5.77 s | napkin.blend, shadow.blend | Pink corner above the awning, second skip, then the cane |
+| crab | 7.43 s | crab.blend, burrow.blend, shadow.blend | Gold crab left of the torch, retreat, eye stalks and return |
+| spill | 16.63 s | coco.blend, pool.blend, rake.blend | Tipped coconut, slide, rake teeth meeting the dark patch |
+
+The nine sheets in `club/art/life-c/` have 83 cells at 1.5 source pixels per stage pixel.
+`qa-out/band.py` uses F2's street scene and cropped reflection. `coast.py` uses the club's 26° orthographic
+view, M15 geometry helpers and F2 palette shading. Both use the local F2 build helpers and Cycles.
+`pack.py` packs the full-size RGBA renders. The manifest records cell sizes, centers and frame counts.
+`checksums.json` covers the manifest and all nine PNGs (221,348 bytes together, 3,441,564 bytes of decoded RGBA).
+The 3D bundle script discovers the literal folder path at `club/deploy/deploy.sh:76`. The Git allow-list
+does not include this new folder. The initial commit stages these eleven files explicitly.
+
+## Behavior and references
+
+- **Wristband** · [Miami entrance](https://www.ebony.com/miami-club-colorism-lawsuit-black-women-entry/) for the entrance check and
+  [event wristbands](https://www.lifestyleguide.nl/blog/polsbandjes-als-slimme-oplossing-voor-evenementen/) for the fastening.
+  `club/3d-crowd.js:1912,2128` triggers once when a real queue head arrives. A settled real second guest has a
+  40% chance to shuffle seven pixels. No change to admission timing or waypoints. `club/3d-life.js:222,447`
+  plays 24 frames in 1.5 s over F2's idle and hides the idle during the check. The draft reached left.
+  The actual first mark is on the right at (1012, 881), so the sleeve reaches right.
+  Checked the rope at 1× (`hands1/band1.mp4`), 1.25× (`hands/band0.mp4`) and zoom (`club/zoom.mp4`, about 2.49× at the still).
+- **Door breeze** · [Areca leaf shape](https://houstoninteriorplants.com/shop-for-plants/areca-palm/).
+  `club/3d-test.js:1758,1781,1826,1848` multiplies the actual hinge aperture by the moving gust at x=815.
+  The first planter responds rapidly, the second follows its previous lift. Only feather vertices on palms 03
+  and 04 move. Squared distance from each leaf base weights the tips. Vertical motion keeps the original
+  horizontal clearance at the jamb and leaves the canes and pots fixed. The draft's larger curl is limited
+  by that clearance. `club/3d-pieces.js:42,97` feeds the same lift to the existing discrete name masks.
+  These approximate the continuous bend. `breeze/data.jsonl` shows lift/follow at 0.949/0.939 and down to
+  0.003/0.009 after the real guest steps away. The contrast is easiest to see in motion.
+- **Rake marks** · [Rake teeth and graded sand](https://www.weekand.com/home-garden/article/way-level-yard-bobcat-18064785.php).
+  `club/3d-life-c.js:112` reuses up to 20 strips. A moving rake janny lays one after at least 17 stage pixels.
+  Center and corners must clear the tide, towels and other exclusions. The heading follows travel.
+  Wind shortens the 4.3 s fade. `club/3d-mirror.js:124,161` keeps the grooves under feet. A departure or
+  ending releases them through `club/3d-shows2.js:928` and `club/3d-shows-beach.js:765`.
+  `sand2/data.jsonl` ends with an empty set of groove elements on departure.
+- **Napkin** · [Miami ventanitas](https://mayorgacoffee.com/blogs/news/miamis-ventanitas) and
+  [folded corner](https://www.geo.de/geolino/basteln/6583-rtkl-basteltipp-servietten-falten).
+  `club/3d-life.js:231,463,708` arms one napkin 1.4 s into a serve and waits for a gust over 0.18 at
+  the cart. Two arcs in 2.8 s end in front of the cane and behind the rail, where it stays for 2.1 s.
+  Ground depth drives the shadow. The flight never changes traffic. An early landing disappeared behind
+  the palm mask. The corrected snag is visible in `paper2/snag1.png` at (561, 841).
+- **Ghost crab** · [Beach emergence](https://www.cbfieldstation.org/blog/ghosts-of-the-beaches-past-present-and-future) and
+  [Atlantic ghost crab anatomy](https://www.inaturalist.org/guide_taxa/255131).
+  `club/3d-life-c.js:145` tracks the wet edge 30 stage pixels landward, with a burrow at x=1227.
+  A real chatter within 93 triggers a sideways dash and dive. The crab peeks after 2.1 s and waits for
+  the entire return path to clear, avoiding repeated dives next to a stationary guest.
+  `club/3d-beach-life.js:616` supplies the flock position. The whole vignette hides during the local pass.
+  Peeks also count reappearances after a flock. The focused run in `proof/data.jsonl` caught one dive,
+  one peek and the return to idle.
+- **Beach spill** · [Coconut drink](https://www.freepik.com/videos/coconut-water-splash),
+  [reflected light on wet sand](https://unsplash.com/es/fotos/un-charco-oscuro-refleja-el-cielo-sobre-el-suelo-arenoso-HqaUKRCW4Yo)
+  and the rake reference above. `club/3d-shows2.js:544–574,890` uses the same detector in both rooms.
+  After at least a minute it takes 15 lines from 8 people in 10 s at 2.5× the rolling rate, with one
+  six-minute cooldown across trips. The manual command bypasses the cooldown as in the club.
+  `club/3d-shows-beach.js:325,780,791` coordinates with shows, yacht and cart. `club/3d-life-c.js:34–110`
+  holds two real guests and a janny near the first cart stop at (863, 2157), favors a nearby spike
+  participant, then releases the cast on completion, departure, timeout or interruption.
+  The janny waits for the slip and rakes the wet sand for 5.4 s. No text overlay.
+  The first capture exposed a moving puddle as it shrank. The corrected transform at line 26 keeps the
+  center within 0.001 stage pixels in `live/data.jsonl`. See `live/spill-slip.png` and `live/spill-rake.png`.
+  Only the two Spill help strings changed in `club/control.html:122,420`.
+
+## Verification and handoff
+
+The isolated server on port 18786 used `qa-out/state`. All captures used the project's guarded headless
+Edge driver with real chat, no demo or synthetic messages. Focused captures used existing guests, fixed room
+framing and, where needed, hidden bubbles and names. The doorway and crab drivers directed real walkers.
+The six MP4s came directly from real-time recorder starts and stops. All decoded cleanly at 1920×1080.
+The recorder's output is 30 fps. Actual acquisition varied from 16.4 to 31.3 frames/s.
+
+`qa-out/check.mjs` ran Node syntax checks on 11 modules and the control inline script, parsed the import map,
+checked the atlas dimensions and verified all ten SHA-256 entries. `proof/data.jsonl` confirms zero new art
+requests and no beach effects with `?life=0`, then with `?wristband=0&doorbreeze=0&rakemarks=0&napkin=0&crab=0&spill=0`.
+The original club spill retains its own switch.
+
+The final `/?everyone=1` run lasted 600.034 s with zero page errors or warnings. The 61 samples in
+`qa-out/verified/samples.jsonl` cover the club, beach and return. Totals were 33 checks, 24 hinge/gust
+episodes, 9 napkin flights, 447 strips, 2 dives, 6 peeks, 1 beach spill, 1 slip and 1 completed cleanup.
+`verified/panel.jsonl` records the accepted Spill commands at 50.060 s in the club and 290.373 s at the
+beach. Both reached playing and finished. Another local driver also sent a club command during the run,
+so club plays should not be counted as spontaneous spikes. `qa-out/verify-run.mjs` checks the log,
+the room transitions and the presence of the evidence files. Server PID 41488 stopped, with no listener
+left on 18786 and no remaining Q1 Edge processes.
+
+**Open for review.** Samples reached 90 DGG walkers and zero Kick walkers. Both feeds use the shared
+real-chatter check at `club/3d-crowd-life.js:192`. A live Kick arrival and a naturally triggered beach
+spike remain unobserved. The departure cleanup was exercised. The ending uses the same reset and was
+checked in code only. Claude's independent read-only Opus 5.5 comparison of columns 3 and 2 is pending.
+No push, merge, hosted changes or progress-log edit in this assignment.
+
+---
+
 # NOTES-L2: blockouts of the owner's four life picks (10 Dec 2026)
 
 Opus 5.5 subagent, brief `briefs/OPUS-L2-life-picks-blockouts.md` (Codex at 90%, so Opus does the work Sol would do).

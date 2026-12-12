@@ -189,6 +189,6 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
     if (flinch) recoil(t);
     if (wave && (crossing || window.Beach?.mode === 'toClub')) waves(t);
   }
-  return { chat, cheer, ball, outside, dodge, step, counts, pose: (w) => poses.get(w),
+  return { chat, cheer, ball, outside, dodge, step, counts, pose: (w) => poses.get(w), real: w => chatters.has(w), // L2
     ...(q.get('l1test') === '1' && { request, cue: () => { if (follow) due = Math.ceil(life().beatAt(performance.now()) / 16) * 16; } }) };
 }

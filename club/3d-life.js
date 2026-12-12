@@ -13,6 +13,7 @@
 //   on the sidewalk, the raccoon server (takes a drink to a table where a chatter has settled).
 // `?life=0` turns it all off.
 import * as THREE from 'three';
+import { enabled, library, root } from './3d-life-c.js'; // L2
 
 // F1: use the same clean silhouettes for the room, sand and their depth masks.
 export const limboImage = id => '/club/assets/limbo-f1-' + id.split('limbo-')[1] + '.png';
@@ -217,6 +218,19 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
         for (const [st, c] of m.states) c.show(st === 'hype');
         m.states.get('hype').frame(Math.floor(cue * 6));
         continue;
+      }
+      if (who === 'bouncer' && check) { // L2: exactly one check, no wait for an idle cycle
+        const f = Math.floor((t - street.checked) * .016);
+        check.show(f >= 0 && f < 24);
+        if (check.sp.visible) {
+          check.frame(f);
+          for (const c of m.states.values()) c.show(false);
+          continue;
+        }
+      }
+      if (who === 'vendor' && m.cur === 'serve' && m.t0 !== street.sale) {
+        street.sale = m.t0;
+        if (vendorOn && !window.Beach?.active && !street.flight) street.sold = t + 1400;
       }
       for (const [st, c] of m.states) {
         const on = st === m.cur;
@@ -430,6 +444,45 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   ]);
   const vIdle = byId.get(manifest.assets.find((a) => a.group === 'mascot.vendor' && a.state === 'idle')?.id);
   const vendorSpot = vIdle ? [vIdle.x + vIdle.w / 2, vIdle.y + vIdle.h] : null;
+  // L2: use the same fixed ray and cropped reflection as F2. The reach needs 16 extra pixels at right.
+  const street = { checked: -Infinity, checks: 0, flights: 0, sold: 0, flight: 0 };
+  const art = enabled('wristband') || enabled('napkin') ? await library() : null;
+  async function piece(id, cut = 0, soft = false) {
+    const a = art?.[id], tex = a && await sheet(root + a.file);
+    return tex && card(tex, a.cols, a.rows, false, cut, soft, !cut);
+  }
+  const check = enabled('wristband') && await piece('wristband', 1 - 44 / 55);
+  if (check) check.place(roomAt(946, 920, -.15), 946, 920, 902, 816, 104, 110);
+  function wristband(t) {
+    if (!check || !mascots.bouncer) return false;
+    street.checked = t; street.checks++;
+    return true;
+  }
+  const paper = enabled('napkin') && await piece('napkin');
+  const shade = paper && await piece('shadow', 0, true);
+  function napkin(t) {
+    if (!paper || !shade) return;
+    if (!vendorOn || window.Beach?.active) street.sold = street.flight = 0;
+    if (street.sold && t > street.sold && !street.flight && hooks.gust?.(t, 461) > .18) {
+      street.flight = t; street.sold = 0; street.flights++;
+    }
+    const age = t - street.flight;
+    if (!street.flight || age > 4900) {
+      street.flight = 0; paper.show(false); shade.show(false); return;
+    }
+    // Two hops over the rail, then fold up against the cane. Keep the shadow on the ground.
+    const u = Math.min(1, age / 2800), first = u < .54;
+    const v = first ? u / .54 : (u - .54) / .46;
+    // At the snag, in front of the cane (905) but still behind the rail (934).
+    const x = 469 + 92 * u, y = first ? 963 - 46 * v : 917 - 8 * v;
+    const h = (first ? 41 * (1 - v) : 68 * v) + (first ? 77 : 51) * Math.sin(Math.PI * v);
+    const z = Math.round(y * 8);
+    paper.place(planeAt(x, y, 0), x, y, x - 13, y - h - 13, 26, 26);
+    paper.wz(z); paper.frame(u < 1 ? Math.round(1.5 - 1.5 * Math.cos(age / 124)) : 0);
+    paper.show(age < 4900);
+    shade.place(planeAt(x, y, 0), x, y, x - 13, y - 7, 26, 14);
+    shade.wz(z - 1); shade.show(true, .52 - Math.min(.38, h / 180));
+  }
   // music-clock and ambient loops on the room's own props (pulled a little toward the viewer, over the model's prop)
   const loops = [];
   for (const [id, ax, ay, back, plane] of [
@@ -615,6 +668,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   function step(t) {
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
     stepMascots(t);
+    napkin(t); // L2
     stepTraffic(t, dt);
     for (const c of loops) {
       const a = c.a, n = a.frames || 1;
@@ -648,7 +702,12 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (c === undefined) { c = all.find((x) => x.a?.id === id && x.a.role !== 'traffic') || null; cardById.set(id, c); }
     return c ? { on: c.sp.visible, f: Math.max(0, c.f) } : null;
   };
-  const trafficBoxes = () => { const out = []; for (const tr of traffic) if (!tr.done) for (const { c } of tr.parts) if (c.box) out.push(c.box); return out; };
-  return { mover, trafficBoxes, holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks,
+  const trafficBoxes = () => {
+    const out = [];
+    for (const tr of traffic) if (!tr.done) for (const { c } of tr.parts) if (c.box) out.push(c.box);
+    if (street.flight) out.push([455, 796, 575, 973, 908]); // L2: keep rail masks active even on an empty sidewalk
+    return out;
+  };
+  return { mover, trafficBoxes, holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks, street, wristband, // L2
     count: () => all.filter((c) => c.sp.visible).length, sprites: all };
 }

@@ -1,5 +1,6 @@
 // Q5A. Beach reactions and life picks from beach.js. The cutouts in C.people
 // go through 3d-mirror just like the volleyball, disc and lifeguard.
+import { makeSandLife } from './3d-life-c.js'; // L2
 export function makeBeachShows(H) {
   const { q, C, B, P, rnd, lerp, clamp, smoother, note, onSand, free, isWater, dryMark, atParty, danceSpots, overlap,
     held, spotsTaken, release, setOff, pickSpot, face, FIRE, rakeSpot, landingCam, landing, props, ball,
@@ -266,7 +267,7 @@ export function makeBeachShows(H) {
   };
 
   // ---------- life picks at the beach (L5; owner, 10-11 Dec 2026: the party yacht and the coconut cart) ----------
-  // (the conga line and the janny spill are the club's: index.html, "life picks in the club (L5)")
+  // L2: the conga stays in the club. The beach shares the club's spill clock.
   //   yacht  ?yacht=0 off. B1 (club/art/life-b, NOTES-L4): the 520x200 party yacht on the lane at waterline y 2625,
   //          either direction, x -300 to 2220 at 65 px/s (~30 s in frame); reflection, wake, hull, riders, cover, the
   //          group bobbing 1 px every 2.4 s. 3-4 real recent chatters ride on deck at the manifest's deck spots (owner):
@@ -321,7 +322,8 @@ export function makeBeachShows(H) {
   // bulwark; the waders' waves are bubble-size plates.
   const YACHT_Y = 2625, YACHT_X0 = -260, YACHT_X1 = 2180, YACHT_V = 65, AFT_LIFT = 14;
   const paddlerOut = () => { const p = window.BeachLife?.debug?.()?.beach?.paddler; return p == null ? null : p !== 'waiting'; };   // null: no paddleboarder
-  const showOn = () => !!(C.events.running || C.events.queue || H.partyMarks || H.limboLane);
+  const sand = B.sand = makeSandLife(H, l5Free); // L2
+  const showOn = () => !!(C.events.running || C.events.queue || H.partyMarks || H.limboLane || sand.phase);
   // a peek the life pick owns (l5: the club's dance zoom leaves it alone); a show running keeps its camera
   function l5Peek(owner, name, x, y, z, ms) {
     const d = C.director;
@@ -760,6 +762,7 @@ export function makeBeachShows(H) {
   }
   function interrupt(why, reset) {
     if (!reset) return;   // Q5B: keep active and queued picks through camera and show commands.
+    sand.clear(why); // L2
     l5.cartWant = null;
     l5Stop(why);
     l5.landed = false;
@@ -774,6 +777,7 @@ export function makeBeachShows(H) {
   l5Load();
   B.l5 = {
     request, interrupt,
+    spill: recent => l5.cart || l5.yacht || showOn() ? 'a show is on' : sand.start(recent), // L2
     chat: cartChat, busy: () => (l5.yacht && l5.yacht.phase !== 'wait' ? 'party yacht' : ''), now: () => [l5.yacht && l5.yacht.phase !== 'wait' ? 'Party yacht' : '', l5.cart ? 'Coconut cart' : ''].filter(Boolean),
     yacht: (dir) => yachtRun(true, dir), cart: () => cartRun(true),   // (test hooks; dir 1 / -1 picks the direction)
     state: () => ({ yacht: l5.yacht ? { phase: l5.yacht.phase, dir: l5.yacht.dir, x: l5.yacht.ts ? Math.round(l5.yacht.x0 + l5.yacht.dir * YACHT_V * (performance.now() - l5.yacht.ts) / 1000) : null, riders: (l5.yacht.riders || []).map((r) => (r.w || r).nick), paddler: paddlerOut() } : null,
@@ -784,6 +788,7 @@ export function makeBeachShows(H) {
     blocked: (key) => l5.blocked.has(key),
     held: (b) => b.l3 || b.l3jan || (l3.talks.length && b.until === Infinity),
     step(t) {
+      sand.step(t); // L2
       if (l3.talks.length || l3.rakes.length) stepL3Calls(t);
       stepL3Ball(t);
       if (l5.yacht || l5.cart || B.mode === 'beach' || l5.landed) stepL5(t);
