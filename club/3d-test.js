@@ -903,7 +903,15 @@ const HD_GLSL = `uniform sampler2D hdDepth, hdPic, hdCover; uniform vec2 hdNativ
     if (!hid && depth) hid = hdLin(d0) < hdLin(gl_FragCoord.z) - (a > .985 && a < .995 ? .004 : .10);
     return hid;
   }`;
-const hdApi = () => (hdScene && haloTarget?.depthTexture ? { scene: hdScene, uniforms: HDU, glsl: HD_GLSL } : null);
+const hdApi = () => (hdScene && haloTarget?.depthTexture ? {
+  scene: hdScene, uniforms: HDU, glsl: HD_GLSL,
+  // F1: these rings draw after the room light pass. Light each fragment at its
+  // own depth, including replacement materials on an existing duel mesh.
+  material(spec) {
+    quickdraw?.lightActor(spec);
+    return new THREE.ShaderMaterial(spec);
+  },
+} : null);
 // M41: pixel-art outlines from the depth buffer (`outline=0` turns them off)
 const OUTLINE = q.get('outline') !== '0';
 // M48a: the room's picture at the size now (px=1: 4x MSAA, as the canvas's antialias did before); setPx makes a new one
@@ -1611,8 +1619,11 @@ function stepDecals() {
     // admission ring stays, at the waterline round the cutout, as the page's (armband.js has no wade rule)
     const wading = (w.wade || 0) > 0.12;
     const WR = w.src === 'k' ? decals.wearK : decals.wearD;
-    if (WR && !seated && !wading) floorQuad(WR, -25 * s, -14 * s, 50 * s, 28 * s, 0, 0, 1, 1);
-    else if (S && !seated && !wading) floorQuad(S, -19 * s, -7 * s, 38 * s, 14 * s, 0, 0, 1, 1);
+    // F1: keep both shadow styles and the ring under the same point on the prone torso.
+    const prone = !ov && w.beach?.there && w.beach.spot?.kind === 'towel' && Math.abs(w.sprite.material.rotation) > 1;
+    const inset = prone ? -Math.sin(w.sprite.material.rotation) * (w.emH || 60) * s * .36 : 0;
+    if (WR && !seated && !wading) floorQuad(WR, inset - 25 * s, -14 * s, 50 * s, 28 * s, 0, 0, 1, 1);
+    else if (S && !seated && !wading) floorQuad(S, inset - 19 * s, -7 * s, 38 * s, 14 * s, 0, 0, 1, 1);
     // the ring (armband.js): no ring for stand-in jannies, show performers and cast
     // (M44: armband.js's own rule: beach walkers wear theirs, and so does a beach show's gathered audience)
     const audience = crowd.events.running?.s?.audience;
@@ -1625,9 +1636,6 @@ function stepDecals() {
     const stump = !!(w.beach?.there && w.beach.spot?.kind === 'bonfire' && !/outer/.test(w.beach.spot.i));   // (M44: on a bonfire stump: the clasp)
     if (cell(seated || stump ? 'clasp' : 'front')) w.banded = true;
     if (!seated && !stump) {
-      // F1: on a towel the sprite pivots at its feet. Follow the actual lean toward the torso.
-      const prone = !ov && w.beach?.there && w.beach.spot?.kind === 'towel' && Math.abs(w.sprite.material.rotation) > 1;
-      const inset = prone ? -Math.sin(w.sprite.material.rotation) * (w.emH || 60) * s * .36 : 0;
       for (const part of ['back', 'front']) {
         const c = cell(part); if (!c) continue;
         const [u0, v0, u1, v1] = uvOf(c);

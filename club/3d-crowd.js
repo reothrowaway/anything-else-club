@@ -509,11 +509,12 @@ export function makeCrowd(E) {
         #ifdef USE_MAP
         if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;
         #endif`);
-      s.fragmentShader = 'uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace('#include <premultiplied_alpha_fragment>', ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
+      // F1: r187's sprite has no premultiplied_alpha_fragment. Tint the output first,
+      // then premultiply once for ONE blending, before Quickdraw applies its gain.
+      s.fragmentShader = 'uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
-      // F1: tint first, then light premultiplied coverage. The alpha test rejects faint fringe before depth.
-      #include <premultiplied_alpha_fragment>
-      `);
+        gl_FragColor.rgb *= gl_FragColor.a;
+      }`);
     };
     E.occl?.patch(mat);   // M47c: covered by the page's walk-behind pieces at the page camera (3d-occl.js)
     return mat;
@@ -2022,7 +2023,7 @@ export function makeCrowd(E) {
   function duelRingHD(col) {
     // (the sRGB values as written: the page's colours, no colour management)
     const toV = (h) => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
-    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide,
+    return E.hd.material({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide,   // F1: lit duel ring
       uniforms: { col: { value: toV(col) }, shade: { value: toV('#321732') }, ...E.hd.uniforms, hdWz: { value: 1e9 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `${E.hd.glsl}

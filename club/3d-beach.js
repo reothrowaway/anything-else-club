@@ -2153,7 +2153,7 @@ export function makeBeach(E) {
       let m = ripPool[n];
       if (!m) {
         // (M47: the full-resolution rings share the room's depth uniforms: a new material each, not a clone, which would copy them)
-        m = new THREE.Mesh(ripGeo, HDR ? new THREE.ShaderMaterial(ripSpec({ ...ripU(), ...HDR.uniforms, hdWz: { value: 1e9 } })) : ripMat.clone());
+        m = new THREE.Mesh(ripGeo, HDR ? HDR.material(ripSpec({ ...ripU(), ...HDR.uniforms, hdWz: { value: 1e9 } })) : ripMat.clone());   // F1: lit HD ripple
         m.layers.set(2); m.matrixAutoUpdate = false; m.renderOrder = 2; (HDR ? HDR.scene : E.scene).add(m); ripPool.push(m);
       }
       n++;
