@@ -1674,3 +1674,25 @@ The worktrees got copies of the untracked models `club/art/club3d-b/` and `club/
 - Shipped: main fast-forwarded to 486c012; deployed to test3dclub (10 files SHA-256 match, hosted page 40 s with real
   chat, no errors) and, for the panel help text in `control.html`, to club and testclub (SHA-256 match; Kick not
   live). Not checked: OBS, a natural (chat-started) conga or spill, Kick lines (none came in).
+
+## 12 Dec 2026 — PARDNER loop, no show texts in 3D, no spotlight over Dear Leader (Claude Opus 5.5)
+
+- **PARDNER "just loops the first few frames"** (owner; 3D club, likely the regular club too). December's DGG PARDNER
+  (theme 2, a 3800 px sheet) plays three animations one after another: draw 1.1 s, pause .3 s, reload .167 s, each once,
+  started by delays. `shared/core.js` makes every emote animation endless, so all three looped at once from the start and
+  the short reload kept overriding the draw. Fix: such a chain (each part once, sequential, at least two moving the
+  sheet) is folded into one keyframes of the whole run (`sb-chain-<name>`), looped; properties a part sets besides the
+  sheet go back to the emote's own value when the next part starts. Only PARDNER matches today. `club/3d-emotes.js`: a
+  chained emote's cutout is as wide as its widest frame (100 px) and each frame is clipped to the element's current
+  width. Checked: the regular page's PARDNER at fixed loop times (draw, snowball, burst, reload) and the 3D cutout over
+  two loops (`logs/pardner/`).
+- **3D: no texts over the shows** (owner: "the only one that should have like an interface or something showing is the
+  quick draw"). The beach captions (dance party, limbo, limbo champion, Dear Leader) are gone in 3D; word pop-ups over
+  the shows became emoji (OOPS -> 😱, OOF -> 💫, ¡OLÉ! -> 🎉, LOL -> 🤣, COCO FRÍO / +1 -> the coconut icon, "janny
+  on duty" / "on call" -> 🧹). The club's big screen keeps its notes; "o7" stays. The regular club is unchanged.
+- **3D: Dear Leader's arrival has no spotlight from above** (owner); the gold glow, salutes and Dear Vice Leader's
+  spotlight stay.
+- Checked on 18771 with real chat (Dear Leader in the club and on the beach, limbo and the cart on the beach: no light,
+  captions or words, zero page errors). Shipped 72dba78: test3dclub, testclub and club deployed (3D files SHA-256 match;
+  `shared/core.js` matches except deploy.sh's intended wss line), hosted Test Club and 3D pages 25 s with real chat: chain
+  present, no errors. Kick not live. Not checked: OBS.
