@@ -338,6 +338,7 @@
     document.getElementById('stage').append(endLayer);
     const sp = (id) => sprite(endLayer, S.byId.get(id), 0, true);
     return {
+      clips: ['E1','E2','E3','E4','E5'].map(id => S.byId.get(id)),
       plane: { s: sp('E1'), go: false, next: 0 },
       pel: { birds: [0, 1, 2, 3].map(() => ({ s: sp('E2') })), go: false, next: 0 },
       dol: { s: sp('E3'), t0: 0, next: 0 },
@@ -345,7 +346,50 @@
       boat: { s: sp('E5') },
     };
   }
+  // Use elapsed time for every approach, flap, bank and fade. A reverse
+  // crossing never rolls a new flock or starts another wall-clock timer.
+  function sunsetLife(E, ending) {
+    const t = ending.seconds - ending.duration;
+    const visible = ending.active && t >= 0;
+    if (visible !== endOn) {
+      endOn = visible;
+      endLayer.style.transition = 'none';
+      endLayer.style.display = visible ? 'block' : 'none';
+    }
+    if (!visible) return;
+    endLayer.style.opacity = String(Math.min(1,t/1.2));
+    const [plane,pel,dol,gull,boat] = E.clips;
+    const frame = (a,s) => Math.floor(s*a.fps);
+    const flight = (a,s,period,glide) => {
+      const m = a.motion, phase = (s+period)%period;
+      if (phase < glide) return m.glideFrames[Math.floor(phase*2)%m.glideFrames.length];
+      return m.flapFrames[frame(a,phase-glide)%m.flapFrames.length];
+    };
+    const cross = (a,x,margin) => clamp(Math.min(x-a.motion.path.x[0],a.motion.path.x[1]-x)/margin,0,1);
+    const p = (t-4)%150, x = plane.motion.path.x[0]+47*p;
+    if (p<0 || x>plane.motion.path.x[1]) show(E.plane.s,false);
+    else put(E.plane.s,plane,frame(plane,p),0,x,110+2*Math.sin(p/1.4),3);
+    const f = (t-8)%62;
+    E.pel.birds.forEach(({s},i) => {
+      const x = pel.motion.path.x[0]+41*f-i*58, opacity = cross(pel,x,40);
+      if (!opacity) show(s,false);
+      else put(s,pel,flight(pel,f-i*.2,5,3.2),0,x,623+5*Math.sin(i*2)+3*Math.sin(f/.7+i),2,opacity);
+    });
+    const jump = (t-15)%75;
+    if (jump<0 || jump>dol.motion.durationSeconds) show(E.dol.s,false);
+    else put(E.dol.s,dol,Math.min(dol.frames-1,frame(dol,jump)),0,602,715,1);
+    E.gulls.forEach((g,i) => {
+      const [a,b] = gull.motion.path.x, s = t+i*1.6;
+      const x = a+(g.x-a+g.v*t)%(b-a);
+      put(g.s,gull,flight(gull,s,6,4.2),0,x,g.y+4*Math.sin(s/1.9),2,cross(gull,x,60),
+        ' rotate('+(6*Math.sin(s/2.3)).toFixed(1)+'deg)');
+    });
+    const c = ending.loopTime, m = boat.motion, {fadeInSeconds:a,fadeOutSeconds:b} = m.visibility;
+    const opacity = clamp(Math.min((c-a[0])/(a[1]-a[0]),(b[1]-c)/(b[1]-b[0])),0,1);
+    put(E.boat.s,boat,frame(boat,c),0,m.path.x[0]+m.speedStagePxPerSecond*c,m.path.y,1,opacity);
+  }
   function stepEnding(E, t, dt) {
+    if (window.Beach?.ending) return sunsetLife(E,window.Beach.ending);
     const want = window.Beach?.mode === 'ended';
     if (want !== endOn) {
       endOn = want; endShown = t;
@@ -406,7 +450,7 @@
     }
     // E5 (the loop video's own clock, so it passes the sun at the same place each loop)
     const a5 = S.byId.get('E5'), M5 = a5.motion, lv = document.querySelector('video[src$="loop.mp4"]');
-    const ct = lv && lv.style.display !== 'none' ? lv.currentTime % M5.periodSeconds : null;
+    const ct = window.Beach?.ending?.loopTime ?? (lv && lv.style.display !== 'none' ? lv.currentTime % M5.periodSeconds : null);
     if (ct == null) show(E.boat.s, false);
     else {
       const vis = clamp(Math.min((ct - M5.visibility.fadeInSeconds[0]) / (M5.visibility.fadeInSeconds[1] - M5.visibility.fadeInSeconds[0]),

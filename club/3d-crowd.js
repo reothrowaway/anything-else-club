@@ -2319,6 +2319,7 @@ export function makeCrowd(E) {
       if (!w.qChecked) { w.qChecked = true; maybeQueue(w); }
       if (w.hold > 0) { w.hold -= dt; continue; }
       soloSpeech(w, dt);
+      if ((w.beach || w.couple) && window.Beach?.ending?.active) continue;
       if ((w.held || (w.l3Held && !w.script && !w.leaving)) && w.pause < 0.5) w.pause = 0.5; // Q5A
       if (w.pause > 0) {
         w.pause -= dt;
@@ -2396,12 +2397,19 @@ export function makeCrowd(E) {
     if (pageMode && E.namePrep && NAMES !== 'never') E.namePrep(holdBoxes());
     for (const w of walkers.values()) {
       if (!w.feet) continue;
-      const p = E.project(w.feet);
+      const ending = window.Beach?.ending;
+      const label = ending?.active && ending.labels.get(w);
+      const p = ending?.active ? label?.xy : E.project(w.feet);
       const on = p && w.shown;
       w.onScreen = !!on;
       // F1: foreground props can hide a name with its owner, never cut individual letters.
-      const showTag = on && !w.hideForMop && w.named && NAMES !== 'never' && !(pageMode && !w.over && E.nameHidden?.(w));
+      const showTag = on && !w.hideForMop && w.named && NAMES !== 'never' && !label?.covered &&
+        !(pageMode && !w.over && !w.couple && E.nameHidden?.(w));
       w.tag.style.display = showTag ? '' : 'none';
+      if (label || w.sunsetLabel) {
+        w.tag.style.opacity = label ? String(label.alpha) : '';
+        w.sunsetLabel = !!label;
+      }
       if (showTag) {
         // M46: the page's box sits 7 px under the feet, 15 px when the admission ring is on (armband.js
         // .has-admission-band .nm); the box's top is 8 px into the .tag (its mask margin)
@@ -2420,11 +2428,11 @@ export function makeCrowd(E) {
         w.duelEl.style.display = '';
         w.duelEl.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${zN.toFixed(3)})`;
       } else if (w.duelEl) { if (w.duel) w.duelEl.style.display = 'none'; else { w.duelEl.remove(); w.duelEl = null; } }
-      const head = E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 10) * E.k));
+      const head = ending?.active ? label?.head : E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 10) * E.k));
       w.head = head ? [head[0], head[1]] : null;
       if (w.floats?.length) {
         w.floats = w.floats.filter((f) => f.el.isConnected);
-        const top = E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 30) * E.k));
+        const top = ending?.active ? label?.head : E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 30) * E.k));
         for (const f of w.floats) {
           if (f.life) { // Q5A: the regular call plate follows the projected head
             const k = Math.min(1, (t - f.at) / 2600);

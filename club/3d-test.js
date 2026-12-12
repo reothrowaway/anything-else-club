@@ -2030,6 +2030,12 @@ function frame() {
   }   // (M44: the club's mirrors wait while only the beach is seen)
   beach?.frame(now);
   try { mirror?.step(); } catch (e) { console.warn('mirror', e); }
+  const sunset = beach?.B.ending;
+  if (sunset?.active && sunset.opacity >= 1) {
+    sunset.present();
+    crowd?.overlay(cam, dt, mode === 'page');
+    return;
+  }
   // M47c: which pieces are drawn now (markHoldouts: the chatters' and the vehicles' boxes) and their cover map
   if (occlNow) {
     try { const tb = life?.trafficBoxes?.(), bx = crowd.holdBoxes(); if (!occl.update(now, tb?.length ? bx.concat(tb) : bx)) occlNow = false; }
@@ -2058,6 +2064,7 @@ function frame() {
     }
   }
   try { quickdraw?.post(cam); } catch (e) { console.warn('quickdraw', e); }   // OPUS-Q1: the dark room, the spotlights
+  if (sunset?.active) sunset.present();
   OCU.on.value = 0; OCU.dec.value = 0;   // (M47c: the mirrors' captures next frame see the room's depth)
   // names, bubbles, floats and the events' layer over the picture
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
@@ -2210,7 +2217,8 @@ function frame() {
   if (BW.ready) {
     try {
       beach = makeBeach({ q, THREE, scene, people, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer, hd: hdApi(), occl, // R2: boards sort with the crowd
-        labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis, resetCamera });
+        labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis, resetCamera,
+        endingEntries: () => mirror?.entries, endingSize: () => nativeSize || { x: W / PX, y: H / PX } });
     } catch (e) { console.warn('beach', e); }
   }
   // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
