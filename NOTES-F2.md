@@ -13,7 +13,7 @@ The camera, color, clothing and pose come from the club. The references below in
 
 The local four-panel camera reference is `qa-out/reference.png`. The built-in ImageGen draft is `qa-out/draft.png` with its exact prompt in `qa-out/prompt.txt`. The draft is a design reference only. Every moving character is a fresh Cycles render of editable geometry.
 
-## Build and integration
+## Initial F2 build and integration
 
 - `qa-out/staff.blend` (9,124,383 bytes) is the M11 white-fleece club with both rigs, keyed actions and markers. `qa-out/detail.py` adapts M11's capture pass. The original camera, counter and console holdouts, sampled worktop reflections, fur edge treatment and fixed pose clock carry over. The first 24-frame groove was viewed in the room and DJ peek before rendering scratch, hype, idle, shake, pour, wipe and cheer.
 - `qa-out/street.blend` (9,432,876 bytes) retains the M15 vendor and alligator phase and state drivers. `qa-out/street.py` uses the room as a holdout so the cards do not include stray changes on the pavement. The 3D page still trims the old reflection area. The idle loops have 32 frames and serve and wave have 24 each. The bouncer's head retraces its turn, with 17 distinct idle poses.
@@ -22,7 +22,7 @@ The local four-panel camera reference is `qa-out/reference.png`. The built-in Im
 - `tools/stream-ending-title.py` accepts a final stage size. With Segoe Script Bold, 54, 8 degrees, use `Stream ending` and `870x248` or `Stream starting soon` and `1220x276`. The masks are generated at four times the original density, preserving fractional coverage and continuous glow. The page fixes both dimensions at (120, 200) and keeps the strike and buzz. Omitting size preserves the legacy generator.
 - Default `/` loads `club/art/club-life-b/`. Use `/?everyone=1&staffart=old` for all original sheets and both original titles. Pack M still supplies clocks, cell grids and state metadata. The 3D life loader falls back to original sheets if a replacement is missing. **Claude must include club-life-b in the deploy script's art copy list when integrating.** This brief excludes deployment, the allow-list, main and PROGRESS.md.
 
-## Size and checks
+## Initial F2 size and checks
 
 | Content | Previous bytes | F2 bytes | Previous decoded RGBA8 | F2 decoded RGBA8 |
 |---|---:|---:|---:|---:|
@@ -34,7 +34,7 @@ Pack total including JSON is 4,813,933 bytes. All loop sheets together cost abou
 
 The packer checked each atlas after saving, each of the 14 separately rendered endpoints against its first frame, and the per-character state handoffs. All 400 frames are present. `qa-out/verify.py` checked cell dimensions and grids, both title sizes, the 17 new hashes and all 895 unchanged pack-m hashes.
 
-## Page evidence and limits
+## Initial F2 page evidence and limits
 
 The local server on port 18786 connected to DGG and subscribed to Kick. The main Q1 driver ran headless Edge through edgeguard with `everyone=1`. No fake chatter or stepped clocks. The harness selected the existing mascot actions using `life.want`. It held the room at 1.25×, used DJ and bar peeks and the full street at 1×. The street has no named peek, so the two close street views used the director's spot at 3×. People and lighting continue moving between exposures.
 
@@ -45,4 +45,27 @@ The local server on port 18786 connected to DGG and subscribed to Kick. The main
 
 Both runtime files passed `node --check`. The Python generator parsed and ran in both modes. The pilot, rollback, first full pass, final motion pass, matched poses and final title run all have empty error and warning logs. The test server was stopped by exact PID. Zero port 18786 listeners or guarded Q1 Edge processes remained. Last weekly reading was 13% used.
 
-Claude owns the independent read-only Opus 5.5 review. No verdict yet. No integrated F1/L1, hosted or OBS test. The sandbox denied creation of the worktree Git index lock. The exact staging commands, including the ignored art files, are in `qa-out/stage-f2.txt`. Nothing was pushed or merged.
+Claude committed the initial pass as `f38baf0`. Independent read-only Opus 5.5 review returned PASS WITH NITS. The section below supersedes the earlier sizes and the raised-arm limitation.
+
+## Fix round 1
+
+12 Dec 2026 · Codex session `01a26b74-9f94-7262-8add-b05d02130c73` · `astra-f2` · pack revision `F2.1`
+
+- In `qa-out/staff.blend` (9,134,613 bytes), both ear shells and pink-gray insets now use opaque shading outside the stippled fleece treatment. Across all 72 sheep frames, 36,365 samples with at least half ear coverage had full alpha and cleared the fur mask. The far ear stays dark against the sign.
+- I bent the elbows and widened the two hype beats. The closest projected arm or hoof vertex stayed 3.856 stage pixels below the estimated trim edge at frames 9 and 15, about 12 display pixels at the 3× 1080p peek. See `qa-out/r1/hype-clearance.json` for both arms through the repeat frame. The 24-frame clock and state name are unchanged.
+- In `qa-out/street.blend` (9,515,914 bytes), the bouncer has separately shaded ivory and lavender sleeves with dark piping, cuff seams and smaller hands. The vendor has a faceted steel-gray pot with a restrained highlight and a deeper pink and turquoise striped canopy. Both keep their original idle and action timing.
+- The editable scenes and capture scripts `fixstaff.py` and `fixstreet.py` are local under `qa-out/`. Original scenes are under `qa-out/r1/before/`. Local Blender renders checked for another Blender process with `nvidia-smi` before each frame.
+
+### Pack and memory
+
+Seven sheets covering 184 frames changed, plus the manifest and checksums. The cat, records, titles, runtime, `pack-m` and `club/assets` are unchanged. The 14 sheets now occupy 3,672,867 bytes. The entire pack including JSON is 4,719,116 bytes, down 94,817 bytes from the first pass.
+
+For the loops, budget **about 70.6 MiB extra in total** over Pack M with no mipmaps. The decoded RGBA8 increase is 42,810,624 − 5,787,200 bytes, or 35.31 MiB. A decoded browser image plus its GPU texture can cost about twice that increase. The full F2 sheets take about 40.83 MiB per copy. This is a memory estimate, not a VRAM measurement. Title costs remain as listed above.
+
+The packer read back all 400 frames and checked loop endpoints and state handoffs. The vendor idle entry differed from its repeat render by one blue level at one pixel with identical alpha. I used the matching repeat render for the first cell so idle and serve meet byte for byte. All 17 replacement hashes and all 895 original Pack M hashes verified, along with grids and title sizes. Both runtime files and the two QA scenarios passed `node --check`.
+
+### Review evidence
+
+- Updated `qa-out/f2-sheep-3up.png`, `qa-out/f2-bouncer-3up.png` and `qa-out/f2-vendor-3up.png` show the original room, draft and revised room. `qa-out/comparisons/` compares Pack M with F2.1. The corresponding pairs under `qa-out/r1/` compare initial F2 with F2.1 at 1080p and 4K.
+- `qa-out/f2-hype-strip.png` samples the rise, two beats and return from the real-time recording `qa-out/r1/page/staff.mp4` (1920 × 1080, 34.6 seconds, 1,048 source frames, 15,146,912 bytes). Both hands stay below the trim. `qa-out/f2-vendor-crop.png` uses the unobstructed serving pose from the second street run. See also `qa-out/r1/wave-page.png` and `qa-out/r1/serve-page.png`.
+- Both runs used the Q1 driver, guarded headless Edge, port 18786 and real DGG and Kick chat with `everyone=1`. Both error logs are empty. The driver requested hype through `life.want`. The integrated L1 `sheepCue` hook, F1 lighting, hosted clubs and OBS were outside this checkout. The server was stopped by exact PID and no listener or guarded driver browser remained. Weekly usage was 15%.
