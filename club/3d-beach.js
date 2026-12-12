@@ -19,6 +19,7 @@
 // placed per frame from its spot table. The lifeguard, the ball and the frisbee stay page pieces in the layer that moves
 // with the page camera (as the events' pictures, M43).
 import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
+import { makeSup } from './3d-sup.js'; // R2
 
 export function makeBeach(E) {
   const { q, THREE } = E;
@@ -268,6 +269,8 @@ export function makeBeach(E) {
       canCast, holdForShow, releaseFromShow, showPoint, walkTo, stageWalk, remove,
       get wanted() { return wanted; }, get pending() { return pending; }, get partyMarks() { return partyMarks; }, get limboLane() { return limboLane; },
     });
+    if (q.get('sup') !== '0') B.sup = makeSup(E, { B, canCast, held: picks.held, walkTo, setOff, unwade,
+      face, isWater, rnd, note, pending: () => pending }); // R2
     // 3D: the whole picture once (at sunset), so free fly over the beach shows it before the first trip
     { const s0 = B.sun; B.sun = 1; full = true; lastDraw = -1e9; draw(performance.now()); full = false; B.sun = s0; }
     B.ready = true;
@@ -426,6 +429,7 @@ export function makeBeach(E) {
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (boxArt && !boxArt.onVideo) ctx.drawImage(boxArt.shadow.im, boxArt.x + boxArt.shadow.offset[0], boxArt.y + boxArt.shadow.offset[1]);
+    B.sup?.paint(ctx, CLUB_H); // R2
     drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1);
     paintBox(t);
     if (plateTex) plateTex.needsUpdate = true;
@@ -721,7 +725,7 @@ export function makeBeach(E) {
   // The beach already scripts each chatter. A show temporarily owns that same walker,
   // with no regular spot reserved, until the regular beach activity takes over again.
   const onSand = (w) => !!w.beach && !w.beach.back && !w.beach.gone && !w.leaving && inSand(w.x, w.y);
-  const canCast = (w) => onSand(w) && free(w) && !w.beach.show && !w.jan && !w.couple && !w.performer;
+  const canCast = (w) => onSand(w) && free(w) && !w.beach.show && !w.beach.paddling && !w.jan && !w.couple && !w.performer; // R2
   // The park pack gives each post, stair and the volleyball net its own convex
   // footprint. A crowd coming from all sides needs to pass around those as well
   // as the two large obstacles in the ordinary beach routes.
@@ -880,7 +884,7 @@ export function makeBeach(E) {
     };
     for (const w of C.walkers.values()) {
       const b = w.beach;
-      if (!b || b.show || b.back || w.couple || lane.checked.get(w) === w.path || !inSand(w.x, w.y)) continue;
+      if (!b || b.show || b.paddling || b.back || w.couple || lane.checked.get(w) === w.path || !inSand(w.x, w.y)) continue; // R2
       const to = [w.tx, w.ty], at = [w.x, w.y];
       if (lane.inside(to)) {
         holdForShow(w);
@@ -1085,7 +1089,7 @@ export function makeBeach(E) {
         continue;
       }
       const b = w.beach;
-      if (!b || b.show || w.couple) continue;   // the show and the ending's couple walk their own paths
+      if (!b || b.show || b.paddling || w.couple) continue;   // R2: riders, shows and the ending's couple walk their own paths
       if (b.gone) { if (w.atMark) { finishExit(w); } continue; }
       if (!picks.held(b) && refreshDance(w)) continue; // Q5A
       if (b.spot && !b.there && w.atMark) arrive(w, t);
@@ -1513,6 +1517,7 @@ export function makeBeach(E) {
     const was = B.mode;
     gen++; pending = null; turn = null;
     if (!C) { remember('club'); return was; }   // (the club isn't up yet: drop a waiting trip and remember the club, so recall() at build() doesn't go back to the beach; review of M48b)
+    B.sup?.clear(); // R2
     stopEnding(); endLimbo(); partyMarks = null; clearBeachShot();
     let back = 0;
     for (const w of [...C.walkers.values()]) {
@@ -1586,6 +1591,7 @@ export function makeBeach(E) {
     else B.sun = 1;
     const cam = C.cam, half = 540 / cam.z;
     B.clubHidden = B.mode !== 'club' && cam.y - half > CLUB_H + 4;   // the club's room isn't on screen: it needn't draw
+    B.sup?.step(t); // R2
     stepWalkers(t);
     if (limboLane) clearLimboLane();
     if (B.mode === 'beach') stepBeachCamera(t, dt);
@@ -1633,6 +1639,7 @@ export function makeBeach(E) {
       try { const r = await fetch(ENDING + 'loop.mp4', { method: 'HEAD', cache: 'no-store' }); if (r.ok) { loopVideo = mkVideo(ENDING + 'loop.mp4', 49); loopVideo.loop = true; } } catch { /* no loop */ }
   })());
   async function playEnding() {
+    B.sup?.clear(); // R2
     C.events.interrupt('ending');
     E.resetCamera();   // Q5B: the movie's anchors assume the landing shot without wheel zoom.
     clearBeachShot();
@@ -2170,6 +2177,7 @@ export function makeBeach(E) {
   }
   function frame(t) {
     if (!C) return;
+    B.sup?.frame(); // R2
     stepRipples(t);
     if (boxArt) {
       const el = boxArt.el;

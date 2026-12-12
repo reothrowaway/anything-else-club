@@ -1,0 +1,50 @@
+{
+  "nativePixelsPerMeter": 19,
+  "cameraDown": 26,
+  "sheets": {
+    "board": {
+      "width": 104,
+      "height": 52,
+      "anchor": [
+        52,
+        26
+      ],
+      "frames": 64,
+      "cols": 8,
+      "sha256": "409c0123808e8578d6595c0260a4e46305a95a72894272cf4ea27e4dbe4d20fa"
+    },
+    "stroke": {
+      "width": 96,
+      "height": 72,
+      "anchor": [
+        48,
+        52
+      ],
+      "frames": 24,
+      "cols": 6,
+      "sha256": "57e70fdead843d06ebfedbd0e8a9de21a5a9a6898700edeccd6916e69679117b"
+    },
+    "wake": {
+      "width": 152,
+      "height": 76,
+      "anchor": [
+        76,
+        38
+      ],
+      "frames": 64,
+      "cols": 8,
+      "sha256": "5d394f786d2c19caf3d649a7a9e4091ecd5a23db3a665e8ecabba2a916e8857b"
+    },
+    "glint": {
+      "width": 96,
+      "height": 48,
+      "anchor": [
+        48,
+        8
+      ],
+      "frames": 12,
+      "cols": 4,
+      "sha256": "1fe8fb2db4072b3e49a0ab380e090bac182b077cd9ab6d33310504757314071b"
+    }
+  }
+}
