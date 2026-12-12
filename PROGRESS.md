@@ -1696,3 +1696,7 @@ The worktrees got copies of the untracked models `club/art/club3d-b/` and `club/
   captions or words, zero page errors). Shipped 72dba78: test3dclub, testclub and club deployed (3D files SHA-256 match;
   `shared/core.js` matches except deploy.sh's intended wss line), hosted Test Club and 3D pages 25 s with real chat: chain
   present, no errors. Kick not live. Not checked: OBS.
+- 10:15 12 Dec 2026 (Claude): owner: remove "o7" in the 3D club. The janny-on-duty and janny-on-call salutes (they only
+  popped "o7") are no-ops in 3D, and Dear Leader's crowd pops crowns only. Checked with real chat on 18771 (Dear Leader
+  and a janny call: only 🧹 and 👑 pop up, zero errors); test3dclub deployed, SHA-256 match. The club's LED screen
+  messages stay (owner was asked). Regular club unchanged.
