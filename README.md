@@ -122,7 +122,8 @@ back.
 
 ```text
 club/
-  index.html        the club page (index-qa.html: the test copy, promoted when checked)
+  3d-test.html      the club page: the 3D club (three.js, 3d-*.js), served at / since 12 Dec 2026
+  index.html        the regular club, kept for reference at /classic.html (index-qa.html: its test copy)
   beach.js          the beach and the stream ending
   server.mjs        the one server: page files, DGG + Kick chat, emotes, panel settings and commands
   control.html      the control panel

@@ -1,0 +1,19 @@
+{
+ "format": "glTF 2.0 binary",
+ "world": "club3d-b (the club model): same axes and origin; one orthographic picture with the club camera (camera.json)",
+ "source": "blender/m17/club-m17-flight.blend (park, beach) + blender/m25/beach-h.blend (sea oats), copies; blender/m44/export_beach.py",
+ "nodes": 1711,
+ "triangles": 88645,
+ "materials": 118,
+ "mesh_compression": null,
+ "files": {
+  "beach.glb": {
+   "bytes": 3984036,
+   "sha256": "39afa22c5ee0896a7411cabf98efc373ffb1d87ceb03d2daeb764ba60f10c027"
+  },
+  "camera.json": {
+   "bytes": 1809,
+   "sha256": "b79c96aed9352552aee3e025bfc88e79b7b2c1559a000436461048e4b6137f97"
+  }
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "format": "glTF 2.0 binary",
+  "camera": "PageCam",
+  "mesh_compression": null,
+  "files": {
+    "club.glb": {
+      "bytes": 38988356,
+      "sha256": "b5a67127bedb098b88786e02c5122d8a825acb5f85e3b3ba7c039271e6800309"
+    },
+    "camera.json": {
+      "bytes": 907,
+      "sha256": "5fa3ca9a6226f87ece7a05bc71308ec127043b06812ce54e57a50c18ccf99361"
+    },
+    "lights.json": {
+      "bytes": 470321,
+      "sha256": "53a105c4b270b6a261536182f6478c7afc54ae98fa29a9d2acc74a82b6fa2afd"
+    }
+  }
+}

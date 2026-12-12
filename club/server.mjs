@@ -1,7 +1,9 @@
 // Anything Else? club: prototype server (6 Dec 2026). Binds 127.0.0.1 only.
 //   node club/server.mjs [port]           default 18772 (Claude's test range 18771-18779)
 // One process does everything the page needs, no relay or packages:
-//   /                      -> club/index.html
+//   /                      -> club/3d-test.html, the 3D club: the default club page (owner, 12 Dec 2026: "from now on,
+//                             the 3D club will be the default one")
+//   /classic.html          -> club/index.html, the regular (2D) club, kept for reference
 //   /club/...              -> club/ (page files, scene data)
 //   /mm/...                -> the project folder (the chosen draft picture)
 //   /shared/...            -> shared/ (the club's own copy of DinkDonk's core.js: DGG chat, emotes, tokens; base.css;
@@ -726,7 +728,8 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = /^\/dgg\/(emotes\.json|emotes\.css|flairs\.json)$/.exec(p))) { const a = await dggAsset(m[1]); send(res, 200, a.type, a.body); return; }
     let file = null;
-    if (p === '/' || p === '/index.html') file = path.join(HERE, 'index.html');
+    if (p === '/' || p === '/index.html') file = path.join(HERE, '3d-test.html');   // the 3D club is the default (owner, 12 Dec 2026)
+    else if (p === '/classic.html') file = path.join(HERE, 'index.html');   // the regular club, kept for reference
     else if (p === '/control.html' || p === '/club/control.html') file = path.join(HERE, 'control.html');
     else if (p.startsWith('/club/shared/')) file = await fileFrom(SHARED, p.slice(13));   // core.js fetches shared/... relative to the page (QA copy lives in /club/)
     else if (p.startsWith('/club/')) file = await fileFrom(HERE, p.slice(6));

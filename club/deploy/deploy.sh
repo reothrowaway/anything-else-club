@@ -5,8 +5,7 @@
 #   Mouton and the owner don't share one room and one panel): https://testclub.<ip>.sslip.io/, its own service
 #   (mrmouton-testclub, port 8082), folder and settings. Same files as the club.
 #   INSTANCE=test3dclub bash mrmouton/club/deploy/deploy.sh    -> the 3D Test Club (owner, 10 Dec 2026: "the url should be
-#   test3dclub"): https://test3dclub.<ip>.sslip.io/ shows the live 3D club page (club/3d-test.html) as its front page;
-#   its own service (mrmouton-test3dclub, port 8083), folder, settings and panel. The panel is /control.html on both,
+#   test3dclub"): https://test3dclub.<ip>.sslip.io/; its own service (mrmouton-test3dclub, port 8083), folder, settings and panel. The panel is /control.html on both,
 #   behind a password again (owner, 10 Dec 2026: "put the password back into the club and testclub"; it had been
 #   removed on 7 Dec). The owner types it into a private file next to the project, never in the repo:
 #     ../club-panel-password.txt   (one line; the same password for both clubs)
@@ -62,10 +61,11 @@ cp "$SHARED/core.js" "$SHARED/base.css" "$SHARED/emote-facing.json" "$SHARED/emo
 # the hosted page is https: chat must use wss:// there (the shared core.js says ws://); checked so a changed line fails the build
 sed -i 's#new WebSocket(`ws://${cfg.relay}/__dgg_chat_ws`)#new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${cfg.relay}/__dgg_chat_ws`)#' "$OUT/shared/core.js"
 grep -q 'location.protocol === "https:" ? "wss" : "ws"' "$OUT/shared/core.js" || { echo "core.js chat line changed: wss patch not applied" >&2; exit 1; }
-# the 3D Test Club: the 3D page (three.js) is its front page; the normal club page stays at /club/index-qa.html
-if [ "$INSTANCE" = test3dclub ]; then
+# the 3D club (three.js) is every club's front page (owner, 12 Dec 2026: "from now on, the 3D club will be the default
+# one"; server.mjs serves / from club/3d-test.html); the regular club is kept for reference at /classic.html
+# (club/index.html) and /club/index-qa.html
+if true; then
   cp "$CLUB"/3d-*.js "$CLUB/3d-test.html" "$OUT/club/"
-  cp "$CLUB/3d-test.html" "$OUT/club/index.html"
   mkdir -p "$OUT/club/vendor" && cp -r "$CLUB/vendor/three" "$OUT/club/vendor/"
   # the model folder the page loads by default (club3d-b on 10 Dec 2026)
   M3D="$(grep -E "q\.get\('model'\) \|\|" "$CLUB/3d-test.js" | grep -oE "/club/art/club3d-[a-z0-9]+/" | head -n 1)"

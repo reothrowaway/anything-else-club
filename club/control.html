@@ -293,7 +293,7 @@
         <button id="resetall" class="danger">Reset all settings</button><span>Every setting on this panel goes back to its default (asks first).</span>
       </div>
     </fieldset>
-    <p class="note"><a href="/" target="_blank">Open the club page</a> · <a href="/club/index-qa.html" target="_blank">QA copy</a></p>
+    <p class="note"><a href="/" target="_blank">Open the club page (3D)</a> · <a href="/classic.html" target="_blank">Regular club (kept for reference)</a> · <a href="/club/index-qa.html" target="_blank">its QA copy</a></p>
   </section>
 
   <section class="logcard">
@@ -578,7 +578,7 @@
         // (Sol QA1 1, 9 Dec 2026: any page can post here, so only numbers go into the markup; text goes in as text)
         const num = (v) => Math.max(0, Math.round(Number(v) || 0));
         d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${num(s.chatters?.dgg)} DGG + ${num(s.chatters?.kick)} Kick chatters, ${num(s.jannies)} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${num(s.fps) ? ` · ${num(s.fps)} fps` : ''}${num(s.age) > 6000 ? ` · last heard ${Math.round(num(s.age) / 1000)} s ago` : ''}`;
-        d.querySelector('b').textContent = s.label || (s.obs ? 'OBS' : s.path === '/club/index-qa.html' ? 'QA page' : 'page');
+        d.querySelector('b').textContent = s.label || (s.obs ? 'OBS' : s.path === '/club/index-qa.html' ? 'QA page' : s.path === '/classic.html' || s.path === '/club/index.html' ? 'regular club' : 'page');
         if (s.scene) d.querySelector('.sc').textContent = s.scene;
         d.querySelector('.c').textContent = s.camera;
         d.querySelector('.l').textContent = look;

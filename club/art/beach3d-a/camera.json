@@ -1,0 +1,66 @@
+{
+ "name": "PageCam (tall)",
+ "type": "ortho",
+ "axes": "glTF right-handed, Y up, camera looks down local -Z; quaternion [x,y,z,w]",
+ "source": "blender/m17/club-m17-flight.blend camera \"Src | Survey | full club to Atlantic\" (the beach pack scroll camera, 960x1344 native)",
+ "position": [
+  0.0,
+  62.24870681762695,
+  127.62875366210938
+ ],
+ "quaternion": [
+  -0.22495104372501373,
+  0.0,
+  0.0,
+  0.9743701219558716
+ ],
+ "ortho_width": 50.52631759643555,
+ "units_per_stage_px": 0.02631579041481018,
+ "stage": [
+  1920,
+  2688
+ ],
+ "native": [
+  960,
+  1344
+ ],
+ "shift_y_blender": -0.41874998807907104,
+ "stage_to_camera": "the club camera (club3d-b camera.json) with the same orientation; stage pixel (x, y) is the club view offset by (x - 960, y - 540) stage px along the camera right/down axes, 1/38 world unit per stage px, so the club and the beach are one orthographic picture: the page camera at stage centre (cx, cy) and zoom z is setViewOffset(1920, 1080, cx - 960/z, cy - 540/z, 1920/z, 1080/z) of the club camera",
+ "views": {
+  "club": {
+   "center": [
+    960,
+    540
+   ],
+   "zoom": "the club wide zoom (panel widezoom, 1.25)"
+  },
+  "monument": {
+   "center": [
+    906,
+    1345
+   ],
+   "zoom": "lerp(club zoom, landing zoom, k) * 1.375, k = (1345 - club y) / (landing y - club y)",
+   "hold_ms": 2000
+  },
+  "landing": {
+   "center": [
+    960,
+    2232
+   ],
+   "zoom": 1.25,
+   "stage_box": [
+    192,
+    1800,
+    1728,
+    2664
+   ],
+   "blender_camera": "Src | M17d | beach landing \u2022 768 x 432",
+   "ortho_width": 40.421051025390625,
+   "shift_y_blender": -1.1015625
+  }
+ },
+ "scroll": "club/beach.js: rest 10 s on the club, leg 1 to the monument (share k of 15 s, smootherstep), 2 s hold, leg 2 to the landing",
+ "near": 0.1,
+ "far": 400.0,
+ "view_transform": "Standard"
+}

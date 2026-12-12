@@ -48,6 +48,10 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
 - **Pixel size 960x540** (owner, 6 Dec 2026): the club's art renders at 960x540 native (2x pixel blocks) and is
   scaled to the 1920x1080 stage with nearest-neighbor only, never smoothed. Render-03 (`drafts/m06/render-03-960.png`)
   is the accepted look the art pack starts from.
+  **The 3D club is the default club page** (owner, 12 Dec 2026: "from now on, the 3D club will be the default one. The
+  other one will just be kept in storage for future reference"): `/` on the local server and on every hosted club (club,
+  testclub, test3dclub) serves `club/3d-test.html`; the regular club (`club/index.html`) stays at `/classic.html` and
+  `/club/index-qa.html` for reference. New club work goes into the 3D page.
   **The 3D club renders at 1080p by default** (owner, 12 Dec 2026: "let's try keeping it at 1080p as the default, and
   then there should be an option for lower resolution, which will be 960 by 540, and then ... 1440p and 4K"): Shift+P
   and `?px=` choose 1080p, 1440p, 4K or 960x540; 640x360 and 480x270 are gone. The art packs stay 960x540.
