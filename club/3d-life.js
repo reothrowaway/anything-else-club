@@ -131,14 +131,24 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const lifeM = await getJson(LIFE + 'manifest.json');
   if (!manifest) return null;
   const byId = new Map(manifest.assets.map((a) => [a.id, a]));
+  // F2 keeps pack-m's frame grid, clocks and masks. Only the vinyl has a tighter stage rectangle.
+  const staffRoot = '/club/art/club-life-b/';
+  const staff = q.get('staffart') === 'old' ? null : await getJson(staffRoot + 'manifest.json');
+  const replacements = new Map(staff?.assets.map((a) => [a.id, a]));
   // a pack-m motion loop as a fixed piece: anchor = the room under (ax, ay), pushed `back`
   const fixed = [];
   async function packPiece(id, ax, ay, back = 0, opts = {}) {
     if (Array.isArray(back)) { opts = { ...opts, at: between(ax, ay, back[0], back[1]) }; back = 0; }
-    const a = byId.get(id);
-    if (!a) return null;
-    const tex = await sheet(opts.image || PACK + a.file);
+    const original = byId.get(id);
+    if (!original) return null;
+    // F1's explicit image (the clean Limbo art) wins; otherwise F2's upgraded staff sheet, else pack-m
+    const entry = opts.image ? null : replacements.get(id);
+    const upgraded = entry && await sheet(staffRoot + entry.file);
+    const tex = opts.image ? await sheet(opts.image) : (upgraded || await sheet(PACK + original.file));
     if (!tex) return null;
+    const a = upgraded && entry.rect ? { ...original, ...entry.rect } : original;
+    // Sample depth at the record, not the wall or speaker inside the old reflection bounds.
+    if (upgraded && entry.rect) { ax = a.x + a.w / 2; ay = a.y + a.h / 2; }
     const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter', opts.cut || 0, !!opts.soft);
     c.a = a;
     c.place(opts.at || (opts.plane != null ? planeAt(ax, ay, opts.plane) : roomAt(ax, ay, back)), ax, ay, a.x, a.y, a.w, a.h);

@@ -2029,18 +2029,24 @@ export function makeBeach(E) {
     }
   }
   // "Stream ending" in the club sign's neon script, top left just above the sun (owner, 8 Dec 2026): drawn by the page,
-  // not in the video. Native club pixels shown at 2x (tools/stream-ending-title.py); it lights up with a neon flicker
+  // not in the video. Fixed stage sizes for both densities (tools/stream-ending-title.py). It lights up with a neon flicker
   // once the camera has settled and stays on, softly buzzing, over the loop.
   // (owner, 12 Dec 2026) the panel picks the words: "Stream ending", "Stream starting soon" (stream-starting.png, made by the
   // same tool) or none (settings.endTitle); a title already up changes or goes at once
-  const TITLE_SRCS = { ending: '/club/assets/stream-ending.png', soon: '/club/assets/stream-starting.png' }, TITLE_AT = [120, 200], TITLE_LEAD_S = 4.5;
+  const titleRoot = q.get('staffart') === 'old' ? '/club/assets/' : '/club/art/club-life-b/';
+  const TITLE_SRCS = { ending: titleRoot + 'stream-ending.png', soon: titleRoot + 'stream-starting.png' }, TITLE_AT = [120, 200], TITLE_LEAD_S = 4.5;
+  function sizeTitle(src) {
+    const soon = src === TITLE_SRCS.soon;
+    title.style.width = soon ? '1220px' : '870px';
+    title.style.height = soon ? '276px' : '248px';
+  }
   const titleWant = () => { const v = E.crowd?.ctl?.endTitle; return v === 'none' ? null : TITLE_SRCS[v] || TITLE_SRCS.ending; };
   let title = null;
   function stepTitle() {
     const want = titleWant();
     if (title && title.style.display !== 'none') {
       if (!want) { hideTitle(); return; }
-      if (title.dataset.src !== want) { title.dataset.src = want; title.src = want; title.onload = () => { title.style.width = `${title.naturalWidth * 2}px`; title.style.height = `${title.naturalHeight * 2}px`; }; }
+      if (title.dataset.src !== want) { title.dataset.src = want; title.onload = () => sizeTitle(want); title.src = want; }
       return;
     }
     if (!want) return;
@@ -2053,7 +2059,7 @@ export function makeBeach(E) {
     if (title.style.display !== 'none' || !title.naturalWidth) return;
     const settled = B.mode === 'ended' || (video && video.duration > 0 && video.currentTime >= video.duration - TITLE_LEAD_S);
     if (!settled) return;
-    title.style.width = `${title.naturalWidth * 2}px`; title.style.height = `${title.naturalHeight * 2}px`;
+    sizeTitle(want);
     title.style.display = 'block';
     title.animate([   // the tube strikes: a few stutters, then on
       { opacity: 0 }, { opacity: 0.9, offset: 0.08 }, { opacity: 0.1, offset: 0.13 }, { opacity: 1, offset: 0.2 },

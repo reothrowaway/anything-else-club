@@ -1,0 +1,181 @@
+{
+  "revision": "F2.1",
+  "assets": [
+    {
+      "id": "loop.deck-1-platter",
+      "file": "deck-1-platter.png",
+      "frames": 24,
+      "cols": 6,
+      "rows": 4,
+      "cell": [
+        54,
+        27
+      ],
+      "rect": {
+        "x": 476,
+        "y": 476,
+        "w": 36,
+        "h": 18
+      }
+    },
+    {
+      "id": "loop.deck-2-platter",
+      "file": "deck-2-platter.png",
+      "frames": 24,
+      "cols": 3,
+      "rows": 8,
+      "cell": [
+        54,
+        27
+      ],
+      "rect": {
+        "x": 564,
+        "y": 462,
+        "w": 36,
+        "h": 18
+      }
+    },
+    {
+      "id": "loop.mascot-sheep-groove",
+      "file": "mascot-sheep-groove.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        171,
+        216
+      ]
+    },
+    {
+      "id": "loop.mascot-sheep-scratch",
+      "file": "mascot-sheep-scratch.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        171,
+        216
+      ]
+    },
+    {
+      "id": "loop.mascot-sheep-hype",
+      "file": "mascot-sheep-hype.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        171,
+        216
+      ]
+    },
+    {
+      "id": "loop.mascot-cat-idle",
+      "file": "mascot-cat-idle.png",
+      "frames": 48,
+      "cols": 8,
+      "rows": 6,
+      "cell": [
+        162,
+        168
+      ]
+    },
+    {
+      "id": "loop.mascot-cat-shake",
+      "file": "mascot-cat-shake.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        162,
+        168
+      ]
+    },
+    {
+      "id": "loop.mascot-cat-pour",
+      "file": "mascot-cat-pour.png",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "cell": [
+        162,
+        168
+      ]
+    },
+    {
+      "id": "loop.mascot-cat-wipe",
+      "file": "mascot-cat-wipe.png",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "cell": [
+        162,
+        168
+      ]
+    },
+    {
+      "id": "loop.mascot-cat-cheer",
+      "file": "mascot-cat-cheer.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        162,
+        168
+      ]
+    },
+    {
+      "id": "loop.mascot-vendor-idle",
+      "file": "mascot-vendor-idle.png",
+      "frames": 32,
+      "cols": 8,
+      "rows": 4,
+      "cell": [
+        168,
+        246
+      ]
+    },
+    {
+      "id": "loop.mascot-vendor-serve",
+      "file": "mascot-vendor-serve.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        168,
+        246
+      ]
+    },
+    {
+      "id": "loop.mascot-bouncer-idle",
+      "file": "mascot-bouncer-idle.png",
+      "frames": 32,
+      "cols": 8,
+      "rows": 4,
+      "cell": [
+        132,
+        147
+      ]
+    },
+    {
+      "id": "loop.mascot-bouncer-wave",
+      "file": "mascot-bouncer-wave.png",
+      "frames": 24,
+      "cols": 8,
+      "rows": 3,
+      "cell": [
+        132,
+        147
+      ]
+    }
+  ],
+  "titleStageSize": {
+    "stream-ending.png": [
+      870,
+      248
+    ],
+    "stream-starting.png": [
+      1220,
+      276
+    ]
+  }
+}
