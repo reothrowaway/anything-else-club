@@ -41,7 +41,7 @@ const PX_SAVED = (() => { try { return Number(localStorage.getItem('club3d.res')
 // M48a: Shift+P changes it live (setPx): the renderer stays, its size and the picture's targets follow, the room runs on
 let PX = PX_OK(q.get('px')) || PX_OK(PX_SAVED) || 1;
 const MAX = Math.max(1, Math.min(150, Number(q.get('max')) || 40));
-const MODEL = q.get('model') || '/club/art/club3d-b/club.glb';
+const MODEL = q.get('model') || '/club/art/club3d-c/club.glb';   // R1
 const DIR = MODEL.slice(0, MODEL.lastIndexOf('/') + 1);
 const SCENE_JSON = q.get('scene') || '/club/art/pack-m/scene.json';
 // the M36 export's lights and emission come out far too bright in three.js (Blender watts as candela, emission x8):
