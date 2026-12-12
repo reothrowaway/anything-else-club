@@ -22,7 +22,7 @@
       ],
       "frames": 24,
       "cols": 6,
-      "sha256": "0c30f11681b9d62c19be9efd8d3dbfbc27ca7782b663da80f64b84b4c934117f"
+      "sha256": "4994a0ce0182bd3c47e0ef0a1c306680c3db981252c12481c084b9e1e4903f70"
     },
     "wake": {
       "width": 152,
@@ -33,7 +33,7 @@
       ],
       "frames": 64,
       "cols": 8,
-      "sha256": "489aa0f005589ef9b80a4c53d937805dd11cba0893df02749c9d819e4cab004f"
+      "sha256": "50fe7567ee1cbce7030b6ff83539fdc67f06c4150f1bc9ac9eba847b0d727291"
     },
     "glint": {
       "width": 96,
@@ -44,7 +44,7 @@
       ],
       "frames": 12,
       "cols": 4,
-      "sha256": "a739994bd0175be71fd8b36be648b1647ce8831c6455031fa40fce3f6e1f929d"
+      "sha256": "76766b801893950617b7eed343ce795c9c451dc20bf51ffebc8fa261612ce11e"
     }
   }
 }

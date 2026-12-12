@@ -101,8 +101,9 @@ export function makeSup(E, H) {
       place('wake', heading, .25, alpha * power * (.74 + .18 * Math.sin(tau * cycle)));
       place('stroke', Math.floor(cycle * art.stroke.frames), .05, alpha * power, dir < 0);
       if (parts.stroke.visible) {
-        const edge = Math.abs(w.sprite.scale.x) / 2 - 33 * E.SR.k;
-        parts.stroke.position.addScaledVector(E.SR.right, dir * Math.max(0, edge));
+        // Keep even the tilted cutout inside the grip throughout the stroke.
+        const edge = Math.abs(w.sprite.scale.x) / 2 + Math.abs(Math.sin(w.sprite.material.rotation) * w.sprite.scale.y);
+        parts.stroke.position.addScaledVector(E.SR.right, dir * edge);
       }
       place('board', heading, .2, alpha);
     }
@@ -180,25 +181,31 @@ export function makeSup(E, H) {
       return;
     }
     if (C.walkers.get(w.key) !== w || !w.beach?.paddling) return drop(r);
-    // On the regular trip back, paddle to the closest shore before joining
-    // the existing route. Never jump from open water onto a towel.
+    // Take the shorter arc of the same deep-water course to the launch gap.
+    // Leave time to dismount even on the shortest eight-second club trip.
     if (B.mode === 'toClub' && r.phase === 'ride') {
-      r.phase = 'return'; r.at = t; r.fromY = r.y; r.fromAngle = r.angle;
-      r.turn = Math.atan2(-Math.cos(r.angle), -Math.sin(r.angle));
+      r.phase = 'return'; r.at = t; r.fromAngle = r.angle;
+      r.backtrack = r.d < path.at(-1).d / 2;
+      r.remaining = r.backtrack ? r.d : path.at(-1).d - r.d;
+      r.seconds = Math.min(5.8, r.remaining / 145 + .45);
       return;
     }
     if (r.phase === 'return') {
-      const k = ease(clamp(age / 3.2));
-      r.y = r.fromY + (shoreAt(r.x) + 30 - r.fromY) * k;
-      r.angle = r.fromAngle + r.turn * ease(clamp(age));
-      r.power = clamp((1 - k) * 5);
-      r.cycle = (age / 1.5) % 1;
-      position(r);
+      if (r.backtrack && age < .55) {
+        r.angle = r.fromAngle + Math.PI * ease(age / .55);
+        position(r);
+        return;
+      }
+      const k = clamp((age - (r.backtrack ? .55 : 0)) / r.seconds);
+      const left = r.remaining * (1 - k);
+      r.power = clamp(left / 55);
+      r.cycle = (age / 1.15) % 1;
+      follow(r, r.backtrack ? left : path.at(-1).d - left);
       if (k === 1) land(r, t);
       return;
     }
     if (r.phase === 'walk') {
-      r.alpha = clamp(1.6 - Math.hypot(w.x - r.x, w.y - r.y) / 75);
+      r.alpha = Math.hypot(w.x - r.x, w.y - r.y) <= 35 ? 1 : 0;
       // Share the board's depth while stepping on and off the near rail.
       // setOff and toClub restore the usual feet-based sort on dry land.
       if (r.alpha > .5) w.zy = r.y;
@@ -210,7 +217,7 @@ export function makeSup(E, H) {
         }
         return;
       }
-      r.phase = 'ride'; r.at = t; position(r);
+      r.phase = 'ride'; r.at = t; r.d = 0; position(r);
       w.pose = () => ({ tilt: r.dir * (2 + 5 * Math.cos(tau * r.cycle)) * r.power });
       return;
     }
@@ -233,11 +240,17 @@ export function makeSup(E, H) {
     r.cycle = phase % 1;
     r.power = ease(clamp(Math.min(age, tail) * 2));
     const d = 107 * (sec + .053 * (1 - Math.cos(tau * phase)) * clamp(tail));
+    follow(r, d);
+  }
+  function follow(r, d) {
+    const { path } = r;
+    r.d = d;
+    while (r.index > 1 && path[r.index - 1].d > d) r.index--;
     while (r.index < path.length - 1 && path[r.index].d < d) r.index++;
     const b = path[r.index], a = path[r.index - 1], k = clamp((d - a.d) / (b.d - a.d));
     r.x = a.x + (b.x - a.x) * k;
-    r.y = a.y + (b.y - a.y) * k + 1.6 * Math.sin(tau * phase) * r.power;
-    r.angle = b.angle;
+    r.y = a.y + (b.y - a.y) * k + 1.6 * Math.sin(tau * r.cycle) * r.power;
+    r.angle = b.angle + (r.backtrack ? Math.PI : 0);
     position(r);
   }
   function step(t) {
