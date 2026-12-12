@@ -198,6 +198,13 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
         const c = m.states.get(m.cur), n = c?.a.frames || 1, f = c ? Math.floor(clockOf(c, t) - m.t0) : 0;
         if (!c || f % n === 0 || f >= n) { m.cur = m.want; m.t0 = clockOf(m.states.get(m.cur), t); if (who === 'cat' && m.cur === 'pour') pressAt.t = t + 250; }
       }
+      // L1: one four-beat hype loop from its first frame, even if a combo already has the sheep hyping.
+      const cue = who === 'sheep' && hooks.sheepCue != null ? beatAt(t) - hooks.sheepCue : -1;
+      if (cue >= 0 && cue < 4 && m.states.has('hype')) {
+        for (const [st, c] of m.states) c.show(st === 'hype');
+        m.states.get('hype').frame(Math.floor(cue * 6));
+        continue;
+      }
       for (const [st, c] of m.states) {
         const on = st === m.cur;
         c.show(on);

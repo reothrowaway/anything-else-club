@@ -595,6 +595,15 @@ export function makeBeach(E) {
   function pickSpot(w, not) {
     const dance = takeDance(w);
     if (dance) return dance;
+    // L1: let arriving spectators use the pack's two open-sand marks beyond the far sideline.
+    if (!not && C.reactions.dodge && !w.jan && !w.performer && held('court-1') && held('court-3')) {
+      for (const n of [18, 16]) {
+        const key = `overflow-${n}`, p = P.s.overflow[n - 1];
+        if (!p || !C.reactions.outside(...p) || !spotAvailable(key, ...p)) continue;
+        spotsTaken.set(key, w);
+        return { key, x: p[0], y: p[1], kind: 'open', facing: n === 18 ? 'right' : 'left' };
+      }
+    }
     const open = P.s.spots.filter((s) => spotAvailable(String(s.i), s.x, s.y, not));
     const act = open.filter((s) => ACTIVE.includes(s.kind));
     const list = act.length && Math.random() < 0.85 ? act : open;   // mostly something to do, sometimes just standing about
@@ -1279,6 +1288,7 @@ export function makeBeach(E) {
       ball.fly = null; [gx, gy] = ball.rest;
     }
     if (!ending) { ball.pos = { x: gx, y: gy, h: hgt }; ball.lastT = t; }
+    if (C.reactions.dodge) C.reactions.ball(ball.fly, gx, gy, hgt, t, picks); // L1: the actual descent
     const f = spin ? Math.floor((t / 1000) * (ball.A.fps || 12)) % (ball.A.frames || 1) : 0;
     const bp = `${-f * ball.A.w}px 0`;
     if (ball.img.style.backgroundPosition !== bp) ball.img.style.backgroundPosition = bp;

@@ -7,6 +7,7 @@
 // the orthographic camera's crop, the same framing as the page's CSS zoom).
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
 import { makeClubShows } from './3d-shows2.js'; // Q5A
+import { makeCrowdLife } from './3d-crowd-life.js'; // L1
 import * as THREE from 'three';
 import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emotes.js';
 
@@ -654,6 +655,7 @@ export function makeCrowd(E) {
     E.labels.append(f);
     w.floats = (w.floats || []).concat({ el: f, at: performance.now() });
     setTimeout(() => f.remove(), 2400);
+    return f; // L1: dismiss the hand when the crossing leaves the shot
   }
   function addJanny(src, nick, color, auto) {
     const key = `${src}:${nick.toLowerCase()}`;
@@ -1642,22 +1644,23 @@ export function makeCrowd(E) {
 
   // ---------- crowd moments: emote combos and support ----------
   const emoteHits = new Map(), cheered = new Map();
-  function noteEmotes(key, tokens) {
+  function noteEmotes(key, tokens, live = true) { // L1
     const now = Date.now();
     for (const n of new Set((tokens || []).filter((t) => t.t === 'emote' || t.t === 'img').map((t) => t.name))) {
       let m = emoteHits.get(n);
       if (!m) emoteHits.set(n, (m = new Map()));
       m.set(key, now);
       for (const [k, at] of m) if (now - at > 10_000) m.delete(k);
-      if (m.size >= 4 && now - (cheered.get(n) || 0) > 30_000) { cheered.set(n, now); cheer(n); }
+      if (m.size >= 4 && now - (cheered.get(n) || 0) > 30_000) { cheered.set(n, now); cheer(n, live); } // L1
     }
     if (emoteHits.size > 400) for (const [n, m] of emoteHits) if (![...m.values()].some((at) => now - at < 10_000)) emoteHits.delete(n);
     if (cheered.size > 200) for (const [n, at] of cheered) if (now - at > 30_000) cheered.delete(n);
     picks.line(key); // Q5A: both feeds, including mod messages, count toward spikes and bursts
   }
   let floorFlash = 0;
-  function cheer(name) {
+  function cheer(name, combo = false) { // L1
     const t = performance.now();
+    reactions.cheer(t, combo); // L1
     for (const w of walkers.values()) if (!w.jan && (w.emote?.name === name || onDance(w.x, w.y) || Math.random() < 0.3)) w.cheerUntil = t + rnd(2400, 3400);
     floorFlash = t + 2500;
     picks.combo(name); // Q5A
@@ -1679,6 +1682,7 @@ export function makeCrowd(E) {
     const t = performance.now();
     for (const w of walkers.values()) if (!w.jan && Math.random() < 0.6) w.cheerUntil = t + rnd(2600, 3800);
     floorFlash = t + 3500;
+    reactions.cheer(t, false); // L1: give the shared support cheer priority
     const what = kind === 'GIFTSUB' || kind === 'MASSGIFT' ? (n > 1 ? `GIFTED ${n} SUBS` : 'GIFTED A SUB') : kind === 'DONATION' ? 'DONATED' : kind === 'KICKS' ? 'SENT KICKS' : 'SUBSCRIBED';
     const where = src === 'k' ? 'KICK' : 'DGG';
     const small = kind === 'KICKS' ? what : what === 'SUBSCRIBED' ? `SUBSCRIBED ${src === 'k' ? 'ON' : 'TO'} ${where}` : `${what} ON ${where}`;
@@ -1706,7 +1710,7 @@ export function makeCrowd(E) {
     }
   }
   SB.on('support', (d) => { celebrate(d.kind, d.nick, d.kind === 'MASSGIFT' ? d.n || 1 : 1, 'd'); addSupport('d', d.nick, supportUnits(d, 'd')); });
-  SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote); } });
+  SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote, true); } }); // L1
 
   // ---------- chat (both crowds) ----------
   const EVERYONE = q.get('everyone') === '1';
@@ -1715,7 +1719,7 @@ export function makeCrowd(E) {
     counts[src]++;
     const qv = E.quickdraw?.vote(src, nick, text, tokens, panelAdd, meta);   // OPUS-Q1: the vote; quiet = only votes (no bubble during it)
     const key = `${src}:${nick.toLowerCase()}`;
-    noteEmotes(key, tokens);
+    noteEmotes(key, tokens, !panelAdd); // L1
     rememberEmote(key, tokens);
     let w = walkers.get(key);
     if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens); return; }
@@ -1726,6 +1730,7 @@ export function makeCrowd(E) {
     vipArrival(w, nick);
     w.last = Date.now();
     if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
+    if (!panelAdd && !meta.bot) reactions.chat(w, text); // L1: before the name-call walk
     if (text.startsWith('!')) return;
     if (!qv?.quiet) queueLine(w, tokens);
     picks.chat(w, text, tokens); // Q5A
@@ -2112,6 +2117,19 @@ export function makeCrowd(E) {
       }
     }
     if (w.pose) { const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = 0; }
+    // L1: a temporary pose at the feet. Leave the walk, facing and dance clock alone.
+    const accent = reactions.pose(w, t);
+    if (accent) {
+      const { amount, angle, hop, look } = accent;
+      tilt += (angle - tilt) * amount;
+      bob += (hop * s - bob) * amount;
+      dx *= 1 - amount;
+      sx += (1 - sx) * amount;
+      if (look) {
+        const facing = SB.emoteFacing(w.emote?.name);
+        if (facing !== 'front' && ((facing === 'right') !== (look > 0)) !== !!w.flip) sx *= -1;
+      }
+    }
     w.seq ??= walkerSeq++;
     const named = NAMES === 'always' || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w));
     // 3D: where the chatter stands, and the cutout
@@ -2196,9 +2214,10 @@ export function makeCrowd(E) {
     if (w.drink) {
       w.drink.visible = wantDrink;
       if (wantDrink) {
-        const side = (w.flip ? -1 : 1) * (sx < 0 ? -1 : 1);
+        const side = accent?.hand || (w.flip ? -1 : 1) * (sx < 0 ? -1 : 1); // L1
         w.drink.scale.set(26 * s * k, 38 * s * k, 1);
         w.drink.position.copy(sp.position).addScaledVector(camRight, side * (wPx * Math.abs(sx) / 2 + 3 * s) * k).addScaledVector(camUp, emH * s * 0.14 * k).addScaledVector(camFwd, -0.02);
+        if (accent?.hand) w.drink.position.addScaledVector(camRight, side * accent.reach * k).addScaledVector(camUp, accent.lift * k); // L1
         setWz(w.drink, w.wz8);   // (the page's .held is in the chatter's emote)
         // M47d: a wader's drink is cut at the waterline with the emote (38 px tall from 14% of the emote up)
         const wc = sp.material.userData.cut.value;
@@ -2326,6 +2345,7 @@ export function makeCrowd(E) {
         else { w.x += (dx / d) * v; w.y += (dy / d) * v; if (Math.abs(dx) > 0.5) face(w, dx); }
       }
     }
+    reactions.step(t); // L1: after routes advance, before either partner is drawn
     for (const w of walkers.values()) {
       pose(w, t, dt, camera);
       // (for the room's life, 3d-life.js: where each chatter is and where they are going)
@@ -2499,6 +2519,7 @@ export function makeCrowd(E) {
     isMod: (n) => seenMods.has('d:' + n.toLowerCase()) || [...serverMods.dgg || [], ...MOD_LIST].some((m) => m.toLowerCase() === n.toLowerCase()),
     clearCue: (ms) => screen()?.clearConga(ms),
   });
+  const reactions = clubApi.reactions = makeCrowdLife(clubApi, { q, ctl, onDance, life, floatAt, picks, art, zoom: E.zoomOf }); // L1
   window.__club = clubApi;
   return {
     clubApi,
