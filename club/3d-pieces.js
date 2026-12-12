@@ -14,7 +14,7 @@
 // The door leaves are not walk-behind pieces on the page (they are drawn in its room picture): open or closed they never
 // hide a name, only the jambs and the fins beside them do. Below the club the beach pack's walk-behind pieces (beach.js:
 // always drawn while the beach shows, the night or sunset set, each at its current frame) hide names the same way.
-// The hidden 2x2 stage-pixel cells of a name's box become one even-odd clip-path polygon, as M46's depth method.
+// F1: sample the body against those pieces. The name is always one unit.
 const ALPHA = 128;   // a piece's pixel covers the name from half opacity up (the clip is all or nothing)
 
 function alphaOf(img, sx = 0, sy = 0, w = img.width, h = img.height) {
@@ -25,6 +25,8 @@ function alphaOf(img, sx = 0, sy = 0, w = img.width, h = img.height) {
   for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
   return a;
 }
+// F1: a reflection cannot hide a walker. Both the holdout and its mover use the clean silhouette.
+import { limboImage } from './3d-life.js';
 const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
 
 export async function makePieces({ manifest, PACK = '/club/art/pack-m/', mover = () => null, palmLean = () => null, musicTick = null }) {
@@ -33,7 +35,8 @@ export async function makePieces({ manifest, PACK = '/club/art/pack-m/', mover =
   const motion = A.filter((a) => role(a) === 'motion' || role(a) === 'motion-shade');
   const holdFor = new Map(motion.filter((a) => a.holdout).map((a) => [a.holdout, a]));
   const hold = A.filter((a) => role(a) === 'walker-holdout');
-  const imgs = await Promise.all(hold.map((a) => loadImage(PACK + a.file)));
+  const source = a => a.id.startsWith('depth.limbo-') || a.group === 'event.limbo' ? limboImage(a.id) : PACK + a.file;
+  const imgs = await Promise.all(hold.map((a) => loadImage(source(a))));
   // index.html: WALK_ON, WALL_NEVER_OVER, the vendor's cart, NO_STRIPS
   const WALK_ON = /bar-stair-[0-9]|Bar stair/i, WALL_NEVER_OVER = /west-return|West return/i, NO_STRIPS = /bar-stair|Bar stair|bartender|mascot|mirror-ball|lantern|lamp/i;
   const INDOOR_WIND = /^loop\.(palm-(0[1-9]|1[0-4])|window-\d+-valance)(\.|$)/;
@@ -78,7 +81,7 @@ export async function makePieces({ manifest, PACK = '/club/art/pack-m/', mover =
     if (s === undefined) {
       s = null; sheets.set(a.id, s);
       const done = (img) => { if (!img) return; const cols = a.cols || 1, rows = a.rows || 1; sheets.set(a.id, { a: alphaOf(img), W: img.width, fw: img.width / cols, fh: img.height / rows, cols }); };
-      if (im) done(im); else loadImage(PACK + a.file).then(done);
+      if (im) done(im); else loadImage(source(a)).then(done);
     }
     return s;
   }
@@ -133,16 +136,15 @@ export async function makePieces({ manifest, PACK = '/club/art/pack-m/', mover =
     if (!P.sheet && a.im) P.sheet = sheetOf(a, a.im);
     return P;
   }
-  const cache = new Map();
-  let hid = new Uint8Array(4096);
   const cand = [], frames = [];
-  function mask(w, fx, fy, T, tagW, tagH, t = performance.now()) {
-    const bw = tagW + 16, bh = tagH + 16, x0 = fx - bw / 2, y0 = fy + T - 8, x1 = x0 + bw, y1 = y0 + bh;
+  function mask(w, fx, fy, width, height, t = performance.now()) {
+    // F1: allow for a tilted cutout in the broad phase.
+    const radius = height + width / 2, x0 = fx - radius, x1 = fx + radius, y0 = fy - radius, y1 = fy + radius;
     // (final check, 11 Dec 2026) the name sits inside the chatter's element on the page, at its full z-index (depth line
     // x 8 + emote priority, the same line M47c covers the cutout by): w.wz8; 1e9 = drawn over the ending video
     const wz = Number.isFinite(w.wz8) ? w.wz8 : Math.round((w.at?.y ?? w.y) * 8);
     // beach.js liftNames: names by the boombox (115 x 58 stage px round it) ride over everything on the page
-    if (w.beach && w.placed && Math.abs(w.x - 1259.2) < 115 && Math.abs(w.y - 2234.4) < 58) return '';
+    if (w.beach && w.placed && Math.abs(w.x - 1259.2) < 115 && Math.abs(w.y - 2234.4) < 58) return false;
     cand.length = 0; frames.length = 0;
     for (const P of club) {
       if (!P.need || wz >= P.z * 8 || P.x >= x1 || P.x + P.w <= x0 || P.y >= y1 || P.y + P.h <= y0) continue;
@@ -160,53 +162,29 @@ export async function makePieces({ manifest, PACK = '/club/art/pack-m/', mover =
       if (wz >= P.z * 8) continue;
       cand.push(P); frames.push(BP.frame(a, t));
     }
-    if (!cand.length) return '';
-    const cols = Math.ceil(bw / 2), rows = Math.ceil(bh / 2);
-    if (hid.length < cols * rows) hid = new Uint8Array(cols * rows * 2);
-    hid.fill(0, 0, cols * rows);
-    let any = false;
-    for (let i = 0; i < cand.length; i++) {
-      const P = cand[i], f = frames[i];
-      const c0 = Math.max(0, Math.floor((P.x - x0 - 1) / 2)), c1 = Math.min(cols, Math.ceil((P.x + P.w - x0) / 2));
-      const r0 = Math.max(0, Math.floor((P.y - y0 - 1) / 2)), r1 = Math.min(rows, Math.ceil((P.y + P.h - y0) / 2));
-      for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
-        const j = r * cols + c;
-        if (!hid[j] && covers(P, x0 + c * 2 + 1, y0 + r * 2 + 1, f)) { hid[j] = 1; any = true; }
-      }
-    }
-    if (!any) return '';
-    // hidden runs per row; a name only touched in its 8 px glow margin stays whole (as M46)
-    const runs = [];
-    let inBox = false, key = '';
-    for (let r = 0; r < rows; r++) {
-      let start = -1;
-      for (let c = 0; c <= cols; c++) {
-        const h = c < cols && hid[r * cols + c] === 1;
-        if (h && r >= 4 && r < rows - 4 && c >= 4 && c < cols - 4) inBox = true;
-        if (h && start < 0) start = c;
-        else if (!h && start >= 0) { runs.push([r, start, c]); key += `${r}:${start}-${c},`; start = -1; }
-      }
-    }
-    if (!inBox) return '';
-    key += `|${bw}x${bh}`;
-    let clip = cache.get(key);
-    if (clip) return clip;
-    const rects = [];
-    for (const [r, a, b] of runs) {
-      const last = rects.find((q) => q.a === a && q.b === b && q.r1 === r);
-      if (last) last.r1 = r + 1; else rects.push({ a, b, r0: r, r1: r + 1 });
-    }
-    const pts = ['0 0', `${bw}px 0`, `${bw}px ${bh}px`, `0 ${bh}px`, '0 0'];
-    for (const q of rects) {
-      const ax = q.a * 2, bx = q.b * 2, ay = q.r0 * 2, by = q.r1 * 2;
-      pts.push(`${ax}px ${ay}px`, `${bx}px ${ay}px`, `${bx}px ${by}px`, `${ax}px ${by}px`, `${ax}px ${ay}px`, '0 0');
-    }
-    clip = `polygon(evenodd, ${pts.join(', ')})`;
-    if (cache.size > 2000) cache.clear();
-    cache.set(key, clip);
-    return clip;
+    if (!cand.length) return false;
+    return bodyHidden(w, fx, fy, width, height, (x, y) => {
+      for (let i = 0; i < cand.length; i++) if (covers(cand[i], x, y, frames[i])) return true;
+      return false;
+    });
   }
   // (debug: the pieces shown now, and which hide a given chatter's name)
   const shown = () => club.filter((P) => P.need).map((P) => P.id);
   return { prep, mask, shown, count: () => club.length, list: () => club, covers, moverFrame, sheetOf };
+}
+
+// F1: a majority of an inset 5x5 sample grid over the visible part of the cutout.
+// Follow its actual pivot, rotation, scale and wading cut. Never sample other names.
+export function bodyHidden(w, x, y, width, height, covered) {
+  const angle = w.sprite.material.rotation, sn = Math.sin(angle), cs = Math.cos(angle);
+  const cut = w.sprite.material.userData.cut.value;
+  let hidden = 0;
+  for (let row = 0; row < 5; row++) {
+    const v = height * (cut + (1 - cut) * (.18 + .16 * row));
+    for (let col = -2; col <= 2; col++) {
+      const u = width * .16 * col;
+      if (covered(x + u * cs - v * sn, y - u * sn - v * cs) && ++hidden >= 13) return true;
+    }
+  }
+  return false;
 }

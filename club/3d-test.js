@@ -11,14 +11,16 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeCrowd } from './3d-crowd.js';
 import { makeScreen } from './3d-screen.js';
-import { makeLife } from './3d-life.js';
+import { makeLife, limboImage } from './3d-life.js';
 import { makeBeach, R3_PACK } from './3d-beach.js';
 import { makeMirror } from './3d-mirror.js';
-import { makePieces } from './3d-pieces.js';
+import { makePieces, bodyHidden } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
 const q = new URLSearchParams(location.search);
+// F1: finer floor cells only. Same world axes, threshold, jitter and gains.
+const fineStreak = q.get('streak') !== 'old';
 // M47c: at the page camera the chatters (and everything else in the page's people layer) are covered by the page's own
 // walk-behind pieces and rules (club/3d-occl.js), not by the room's depth; `occl=depth` keeps the room's depth (M47b)
 const OCCL = q.get('occl') === 'depth' ? 'depth' : 'pieces';
@@ -461,11 +463,11 @@ function prepareWetSurfaces() {
           float col = floor((acrossW + jit) * 3.);
           float colRand = clubHash(col * 1.37 + 3.1);
           float colGain = (.80 + .32 * colRand) * mix(.84, 1., clubHash(row * 5.7 + band * 1.3));` : `
-          float col = floor(acrossW * 9.5);
+          float col = floor(acrossW * ${f.floor && fineStreak ? '15.' : '9.5'});
           float colRand = clubHash(col * 1.37 + 3.1);
           // rows about two native pixels deep, each shifted sideways by its own random amount: the jagged,
           // pixel-stepped edge of a return on wet ground (random per row and streak, so no coherent waves)
-          float row = floor(along * ${f.floor ? '8.' : '4.5'});
+          float row = floor(along * ${f.floor ? (fineStreak ? '13.' : '8.') : '4.5'});
           float jit = (clubHash(row * 3.31 + floor(acrossW * 1.1) * 7.7) - .5) * .55 * ${f.column.toFixed(2)};
           // M41: the club floor's returns are broken into crisp horizontal dashes (dark gaps), like the street's
           float dash = ${f.floor ? 'mix(.10, 1.15, step(.34, clubHash(floor(col * .5) * 7.13 + row * 1.91)))' : 'mix(.80, 1., step(.30, clubHash(col * 7.13 + row * 1.91)))'};
@@ -1003,7 +1005,7 @@ function setupHalo() {
         float crease = (abs(dl + dr - 2. * d0) + abs(du + dd - 2. * d0)) / (1. + .02 * d0);
         float edge = max(sil, .75 * smoothstep(.05, .16, crease));
         float cm = max(c.r, max(c.g, c.b));
-        edge *= (1. - smoothstep(.55, .95, cm)) * (1. - step(.985, base.a) * step(base.a, .995)) * (1. - plate);
+        edge *= (1. - smoothstep(.55, .95, cm)) * (1. - step(.975, base.a) * step(base.a, .995)) * (1. - plate); // F1: shells .98, art .99
         c = mix(c, c * vec3(.22, .16, .30) + vec3(.004, .001, .010), edge * .85);` : ''}
         c += glow*.06;
         ${BLOOM ? 'c += texture2D(bloom, st).rgb * .20;' : ''}
@@ -1040,8 +1042,9 @@ function setupHalo() {
         if (seamK > .5 && viewRect.z > 0.) {
           vec2 sq = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
           float cutout = step(.985, base.a) * step(base.a, .995), band = smoothstep(1032., 1080., sq.y);
+          // F1: lit.png ends with a dark border texel. Extend the adjacent asphalt row over it.
           if (sq.y < 1080. && band > 0. && plate < .5 && cutout < .5)
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(nightTex, vec2(sq.x / 1920., 1. - sq.y / 1080.)).rgb, band);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(nightTex, vec2(sq.x / 1920., max(1.5 / 540., 1. - sq.y / 1080.))).rgb, band);
         }
         if (sunK > .001 && viewRect.z > 0.) {
           vec2 sp = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
@@ -1157,7 +1160,7 @@ function hAt(x, y) {
 // 2x2 stage pixel of the tall stage (club, park and beach), its depth along the page camera and its height, once at
 // load. A name pixel is hidden where that surface is nearer than the chatter's feet and stands above the floor they are
 // on (the floor in front of the feet is nearer as well, but it is floor). `namehide=0` off.
-const OCC = { w: W / 2, h: 1344, t: null, y: null, cache: new Map() };
+const OCC = { w: W / 2, h: 1344, t: null, y: null };
 function buildOccMap() {
   const rt = new THREE.WebGLRenderTarget(OCC.w, OCC.h, { type: THREE.FloatType, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { o0: { value: SR.o0.clone() }, dd: { value: SR.d.clone() } },
@@ -1265,61 +1268,25 @@ function wallPull(pos, x0, y0, x1, y1) {
 // M47: `namehide` = pieces (default: the page's own walk-behind pieces and rules, club/3d-pieces.js), depth (M46) or 0
 const NAMEHIDE = ({ 0: '0', depth: 'depth' })[q.get('namehide')] || 'pieces';
 let pieces = null;
-function pieceMask(w, T) {
-  if (!pieces || !w.feet) return '';
-  const inner = w.tag.firstChild;
-  if (!w.tagW) { w.tagW = inner.offsetWidth; w.tagH = inner.offsetHeight; if (!w.tagW) return ''; }
-  occV.copy(w.feet).sub(SR.o0);   // (the feet on the stage at zoom 1, where the page puts the name)
-  return pieces.mask(w, occV.dot(SR.rx) / SR.rx.lengthSq(), occV.dot(SR.ry) / SR.ry.lengthSq(), T, w.tagW, w.tagH);
-}
-const OCC_RISE = Number(q.get('namerise')) || 0.2;   // m above the chatter's floor that counts as a piece, not floor
+// F1: hide a whole name only when foreground scenery covers most of the sprite.
+const OCC_RISE = Number(q.get('namerise')) || 0.2;
 const occV = new THREE.Vector3();
-function nameMask(w, T) {
-  if (!OCC.t || !w.feet) return '';
-  const inner = w.tag.firstChild;
-  if (!w.tagW) { w.tagW = inner.offsetWidth; w.tagH = inner.offsetHeight; if (!w.tagW) return ''; }
-  // the feet on the stage (zoom 1) and their depth along the page camera
-  occV.copy(w.feet).sub(SR.o0);
-  const fx = occV.dot(SR.rx) / SR.rx.lengthSq(), fy = occV.dot(SR.ry) / SR.ry.lengthSq(), ft = occV.dot(SR.d) - 0.02, fh = (w.fy ?? 0) + OCC_RISE;
-  const bw = w.tagW + 16, bh = w.tagH + 16, x0 = fx - bw / 2, y0 = fy + T - 8;
-  const cols = Math.ceil(bw / 2), rows = Math.ceil(bh / 2);
-  // hidden runs per row (2 x 2 stage px cells over the .tag box, its 8 px glow margin included)
-  const runs = [];
-  let inBox = false, key = '';
-  for (let r = 0; r < rows; r++) {
-    const iy = Math.floor((y0 + r * 2 + 1) / 2);
-    let start = -1;
-    for (let c = 0; c <= cols; c++) {
-      let hid = false;
-      if (c < cols) {
-        const ix = Math.floor((x0 + c * 2 + 1) / 2);
-        if (ix >= 0 && ix < OCC.w && iy >= 0 && iy < OCC.h) { const j = iy * OCC.w + ix; hid = OCC.t[j] < ft && OCC.y[j] > fh; }
-        if (hid && r >= 4 && r < rows - 4 && c >= 4 && c < cols - 4) inBox = true;
-      }
-      if (hid && start < 0) start = c;
-      else if (!hid && start >= 0) { runs.push([r, start, c]); key += `${r}:${start}-${c},`; start = -1; }
-    }
-  }
-  if (!inBox) return '';   // (only the glow margin touches a piece: left whole)
-  let clip = OCC.cache.get(key);
-  if (clip) return clip;
-  // runs with the same columns in consecutive rows become one rectangle
-  const rects = [];
-  for (const [r, a, b] of runs) {
-    const last = rects.find((q) => q.a === a && q.b === b && q.r1 === r);
-    if (last) last.r1 = r + 1; else rects.push({ a, b, r0: r, r1: r + 1 });
-  }
-  // the visible part as one even-odd polygon: the box with each hidden rectangle cut out (joined through its corner)
-  // (M46: a clip-path, not a mask picture: 47 masked names at 20 fps, PNG encode and decode per change)
-  const pts = ['0 0', `${bw}px 0`, `${bw}px ${bh}px`, `0 ${bh}px`, '0 0'];
-  for (const q of rects) {
-    const x1 = q.a * 2, x2 = q.b * 2, y1 = q.r0 * 2, y2 = q.r1 * 2;
-    pts.push(`${x1}px ${y1}px`, `${x2}px ${y1}px`, `${x2}px ${y2}px`, `${x1}px ${y2}px`, `${x1}px ${y1}px`, '0 0');
-  }
-  clip = `polygon(evenodd, ${pts.join(', ')})`;
-  if (OCC.cache.size > 2000) OCC.cache.clear();
-  OCC.cache.set(key, clip);
-  return clip;
+function nameHidden(w) {
+  const depth = NAMEHIDE === 'depth';
+  if (depth ? !OCC.t : !pieces) return false;
+  occV.copy(w.sprite.position).sub(SR.o0);
+  const x = occV.dot(SR.rx) / SR.rx.lengthSq(), y = occV.dot(SR.ry) / SR.ry.lengthSq();
+  const height = w.sprite.scale.y / SR.k;
+  // Some emote sheets carry wide transparent margins, as in Quickdraw's fit.
+  const width = Math.min(1.2 * height, Math.abs(w.sprite.scale.x) / SR.k);
+  if (!depth) return pieces.mask(w, x, y, width, height);
+  const ft = occV.dot(SR.d) - .02, fh = (w.fy ?? 0) + OCC_RISE;
+  return bodyHidden(w, x, y, width, height, (sx, sy) => {
+    const ix = Math.floor(sx / 2), iy = Math.floor(sy / 2);
+    if (ix < 0 || ix >= OCC.w || iy < 0 || iy >= OCC.h) return false;
+    const j = iy * OCC.w + ix;
+    return OCC.t[j] < ft && OCC.y[j] > fh;
+  });
 }
 // the stage camera's rays: orthographic, so a ray's origin moves linearly with the stage pixel and its direction is fixed
 const SR = { o0: new THREE.Vector3(), rx: new THREE.Vector3(), ry: new THREE.Vector3(), d: new THREE.Vector3(), up: new THREE.Vector3(), right: new THREE.Vector3(),
@@ -1484,7 +1451,20 @@ async function crowdArt(m) {
   const P = '/club/art/pack-m/', img = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
   const out = { queue: spaceQueue(m?.queue || null), limbo: m?.limbo || null, drinks: null, holdouts: [], sheep: null, motion: [] };
   // M44: the limbo set's pieces with their pictures (the beach's limbo: club/beach-shows.js draws them on the sand)
-  for (const a of (m?.assets || []).filter((x) => x.group === 'event.limbo')) { const i = await img(P + a.file); if (i) out.motion.push({ ...a, img: i }); }
+  // F1: on sand the stands get two small contact shadows instead of the wet reflection.
+  for (const a of (m?.assets || []).filter((x) => x.group === 'event.limbo')) {
+    const i = await img(limboImage(a.id));
+    if (i) out.motion.push({ ...a, img: i });
+    if (a.id !== 'loop.limbo-set') continue;
+    const shadow = document.createElement('canvas');
+    shadow.width = a.w / 2; shadow.height = a.h / 2;
+    const g = shadow.getContext('2d');
+    g.fillStyle = 'rgba(57,20,60,.42)';
+    for (const [x, y] of [[7, 31], [75, 22]]) {
+      g.beginPath(); g.ellipse(x, y, 8, 3, 0, 0, Math.PI * 2); g.fill();
+    }
+    out.motion.unshift({ ...a, id: 'limbo-shadow', img: shadow });
+  }
   const sheep = (m?.assets || []).find((a) => a.group === 'mascot.sheep' && (a.state === 'groove' || a.state === 'idle'));
   if (sheep) out.sheep = { x: sheep.x, y: sheep.y, w: sheep.w, h: sheep.h };
   for (const a of (m?.assets || []).filter((x) => (x.role || x.kind) === 'walker-holdout' && /west-return|West return/i.test(`${x.id} ${x.name || ''}`))) {
@@ -1645,10 +1625,13 @@ function stepDecals() {
     const stump = !!(w.beach?.there && w.beach.spot?.kind === 'bonfire' && !/outer/.test(w.beach.spot.i));   // (M44: on a bonfire stump: the clasp)
     if (cell(seated || stump ? 'clasp' : 'front')) w.banded = true;
     if (!seated && !stump) {
+      // F1: on a towel the sprite pivots at its feet. Follow the actual lean toward the torso.
+      const prone = !ov && w.beach?.there && w.beach.spot?.kind === 'towel' && Math.abs(w.sprite.material.rotation) > 1;
+      const inset = prone ? -Math.sin(w.sprite.material.rotation) * (w.emH || 60) * s * .36 : 0;
       for (const part of ['back', 'front']) {
         const c = cell(part); if (!c) continue;
         const [u0, v0, u1, v1] = uvOf(c);
-        floorQuad(R, -c.ax * 2 * sc, -c.ay * 2 * sc, c.w * 2 * sc, c.h * 2 * sc, u0, v0, u1, v1, part === 'back' ? 0.02 : -0.02);
+        floorQuad(R, inset - c.ax * 2 * sc, -c.ay * 2 * sc, c.w * 2 * sc, c.h * 2 * sc, u0, v0, u1, v1, part === 'back' ? 0.02 : -0.02);
       }
     } else {   // the clasp alone, upright at the lower left of the seated emote, a little toward the viewer
       const c = cell('clasp'); if (!c) continue;
@@ -1992,6 +1975,7 @@ function frame() {
       renderer.autoClear = false; renderer.render(screen.overlay, cam); renderer.autoClear = true;
     }
     renderer.autoClear = false;
+    quickdraw?.lightRoom(cam);   // F1: dim the room before blending the lit cutouts
     renderer.render(peopleScene, cam);
     renderer.autoClear = true;
     if (hdScene) {   // M47: the ripple and duel rings at full resolution (see hdScene)
@@ -2033,6 +2017,17 @@ function frame() {
   if (useBakedLight && q.get('refl') !== '0') {
     prepareWetSurfaces();
     prepareRoomMaterials();
+  }
+  // F1: skip the two-stage-pixel depth ink on the thin fan shells. Give only
+  // those meshes a marker before batching, preserving the baked shading and grade.
+  if (useBakedLight && OUTLINE) for (const mesh of meshes) {
+    if (!nameOf(mesh).some(n => /^Entrance\.\d+\.Shell$/.test(n))) continue;
+    const base = mesh.material, mat = mesh.material = base.clone();
+    mat.customProgramCacheKey = () => 'fan-' + base.customProgramCacheKey();
+    mat.onBeforeCompile = function (shader, r) {
+      base.onBeforeCompile.call(this, shader, r);
+      shader.fragmentShader = shader.fragmentShader.replace(/}\s*$/, 'gl_FragColor.a = .98; }');
+    };
   }
   if (useBakedLight && q.get('glow') !== '0') setupHalo();
   setupFigures();
@@ -2128,7 +2123,7 @@ function frame() {
     posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
     basis, project, zoomOf, resetCamera, directorKeys: () => mode === 'page' || mode === 'qd',
     // M46: names hidden behind walk-behind pieces; M47: the page's own pieces (3d-pieces.js), `namehide=depth` the M46 way
-    nameMask: NAMEHIDE === '0' ? null : NAMEHIDE === 'depth' ? nameMask : pieceMask,
+    nameHidden: NAMEHIDE === '0' ? null : nameHidden,
     wallPull: WR.t ? wallPull : null,   // M47b: the west wall return and the vendor's cart never in front of a chatter
     namePrep: NAMEHIDE === '0' || NAMEHIDE === 'depth' ? null : (bx) => { if (pieces) { const tb = life?.trafficBoxes?.(); pieces.prep(tb?.length ? bx.concat(tb) : bx); } },
     hd: hdApi(),

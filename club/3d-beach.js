@@ -205,7 +205,9 @@ export function makeBeach(E) {
         for (let i = 0; i < m.assets.length; i += 24) {
           await Promise.all(m.assets.slice(i, i + 24).map(async (a) => { assets.push({ ...a, im: await img(base + a.file) }); }));
         }
-        assets.sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
+        // F1: both road bases share z. Decode completion order must never put night over sunset.
+        const nightBase = a => a.kind === 'base' && a.state === 'night' ? 1 : 0;
+        assets.sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || nightBase(b) - nightBase(a));
         note(`pack ${base}: ${assets.length} assets`);
         return { base, m, s: adaptScene(s), assets };
       } catch (e) { note(`pack ${base}: ${e.message || e}`); }
@@ -424,7 +426,8 @@ export function makeBeach(E) {
     ctx.clearRect(0, cy0, cv.width, cy1 - cy0);
     for (const a of P.assets) {
       if (a.dom || a.draw === 'page' || a.y + a.h <= CLUB_H || !seen(a)) continue;
-      const al = stateAlpha(a);
+      // F1: sunset is source-over. Only its night base must stay opaque throughout the fade.
+      const al = a.kind === 'base' && a.state === 'night' ? 1 : stateAlpha(a);
       if (al <= 0.003) continue;
       ctx.globalAlpha = clamp(al * (a.gain ?? 1), 0, 1);   // (the pack's light circuits carry their own flicker, phase-locked to the loops)
       ctx.globalCompositeOperation = a.kind === 'light' || a.blend === 'lighter' || a.blend === 'add' ? 'lighter' : 'source-over';

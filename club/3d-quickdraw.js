@@ -305,7 +305,7 @@ export function makeQuickdraw(X) {
   // ---------- 3D: the spotlights, their beams and pools (an overlay scene drawn after the final pass), the dark room ----------
   // The room is unlit (MeshBasicMaterial, baked), so the two SpotLights light the floor-pool receiver here (Lambert,
   // added onto the picture) and their cones (position, direction, angle, penumbra) also drive the light pass, which
-  // multiplies the finished picture: dim outside the cones, full and brighter inside. Both read the nearer of the room and people depths.
+  // multiplies the finished picture: dim outside the cones, full and brighter inside. F1: beams and pools still read the nearer depth.
   const ov = new THREE.Scene();
   const DEPTH_GLSL = `uniform sampler2D qDepth, qPeople; uniform vec2 qRes; uniform float qNear, qFar, qPersp, qDec;
     float qRoomLin(vec2 uv) { float d = min(texture2D(qDepth, uv).x, texture2D(qPeople, uv).x); if (qDec > 0. && d < qDec) d /= qDec;
@@ -343,7 +343,23 @@ export function makeQuickdraw(X) {
         gl_FragColor = vec4(qCol * a * vis, 1.); }`,
   });
   const beams = [0, 1].map((i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 40, 1, true), beamMat(i)); m.frustumCulled = false; ov.add(m); return m; });
-  // the light pass: one full-screen quad, out = picture x (rgb + a): rgb = the room's level, a = the spot's extra
+  // F1: apply the same cone function separately to the room and the people.
+  // Never multiply the floor showing through a soft edge by the actor's light.
+  const lightGLSL = `uniform vec2 qRes; uniform float qDec, qDim; uniform mat4 qProjInv, qWorld;
+    uniform vec3 sPos[2]; uniform vec3 sDir[2]; uniform float sCo[2], sCi[2], sK[2], sB[2];
+    float qLight(float d) {
+      if (qDec > 0. && d < qDec) d /= qDec;
+      vec2 uv = gl_FragCoord.xy / qRes;
+      vec4 v = qProjInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); v /= v.w;
+      vec3 wp = (qWorld * vec4(v.xyz, 1.)).xyz;
+      float lit = 0., extra = 0.;
+      for (int i = 0; i < 2; i++) {
+        vec3 L = wp - sPos[i];
+        float k = smoothstep(sCo[i], sCi[i], dot(normalize(L), sDir[i])) * sK[i] * step(.5, length(L));
+        lit = max(lit, k); extra = max(extra, k * sB[i]);
+      }
+      return mix(qDim, 1., lit) + extra;
+    }`;
   const lightMat = new THREE.ShaderMaterial({
     uniforms: { ...DU, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 },
       sPos: { value: [new THREE.Vector3(), new THREE.Vector3()] }, sDir: { value: [new THREE.Vector3(), new THREE.Vector3()] },
@@ -352,22 +368,19 @@ export function makeQuickdraw(X) {
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `uniform sampler2D qDepth, qPeople; uniform vec2 qRes; uniform float qDec, qDim; uniform mat4 qProjInv, qWorld;
-      uniform vec3 sPos[2]; uniform vec3 sDir[2]; uniform float sCo[2], sCi[2], sK[2], sB[2];
+    fragmentShader: lightGLSL + `
+      uniform sampler2D qDepth;
       void main() {
-        vec2 uv = gl_FragCoord.xy / qRes;
-        float d = min(texture2D(qDepth, uv).x, texture2D(qPeople, uv).x); if (qDec > 0. && d < qDec) d /= qDec;
-        vec4 v = qProjInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); v /= v.w;
-        vec3 wp = (qWorld * vec4(v.xyz, 1.)).xyz;
-        float lit = 0., extra = 0.;
-        for (int i = 0; i < 2; i++) {
-          vec3 L = wp - sPos[i];
-          float k = smoothstep(sCo[i], sCi[i], dot(normalize(L), sDir[i])) * sK[i] * step(.5, length(L));
-          lit = max(lit, k); extra = max(extra, k * sB[i]);
-        }
-        gl_FragColor = vec4(vec3(mix(qDim, 1., lit)), extra);
+        float gain = qLight(texture2D(qDepth, gl_FragCoord.xy / qRes).x);
+        gl_FragColor = vec4(vec3(min(1., gain)), max(0., gain - 1.));
       }`,
   });
+  const active = { value: false };
+  function lightActor(shader) {
+    Object.assign(shader.uniforms, lightMat.uniforms, { qLit: active });
+    shader.fragmentShader = lightGLSL + 'uniform bool qLit;\n' +
+      shader.fragmentShader.replace(/}\s*$/, 'if (qLit) gl_FragColor.rgb *= qLight(gl_FragCoord.z); }');
+  }
   const lightQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lightMat); lightQuad.frustumCulled = false;
   const quadCam = new THREE.Camera();
   // ---------- 3D: the move's camera and its props (sorted with the people) ----------
@@ -783,7 +796,7 @@ export function makeQuickdraw(X) {
     pool.position.set(c[0], c[1] + 0.025, c[2]); pool.scale.setScalar(len(sub(g.P, g.Y)) * 0.5 + 3.5);
     pool.visible = st.spot[0] + st.spot[1] > 0.01;
   }
-  // after the final pass: the dark room and the lit cones (one multiply pass), then the beams and pools added on top
+  // F1: the room and people are lit separately, then the beams and pools are added on top
   // (Q1 fix 5) from the lock to the landing only the duel is drawn: other chatters' bubbles and every name box are hidden
   // (chat still counts and still queues), and at HIGH NOON no bubble crosses the HIGH NOON band
   let BUBL = null, bubHid = false;
@@ -800,6 +813,20 @@ export function makeQuickdraw(X) {
       if (b.classList.contains('qd-off') !== off) b.classList.toggle('qd-off', off);
     }
   }
+  // F1: light the finished room before the full-resolution cutouts are blended.
+  function lightRoom(cam) {
+    const halo = X.halo();
+    active.value = !!(S && halo?.depthTexture && (st.dim <= .999 || st.spot[0] >= .002 || st.spot[1] >= .002));
+    if (!active.value) return;
+    const r = X.renderer;
+    r.getDrawingBufferSize(DU.qRes.value);
+    DU.qDepth.value = halo.depthTexture; DU.qNear.value = cam.near; DU.qFar.value = cam.far;
+    DU.qPersp.value = cam.isPerspectiveCamera ? 1 : 0; DU.qDec.value = X.OCU.dec.value;
+    placeSpots();
+    const U = lightMat.uniforms;
+    U.qProjInv.value.copy(cam.projectionMatrixInverse); U.qWorld.value.copy(cam.matrixWorld); U.qDim.value = st.dim;
+    r.render(lightQuad, quadCam);
+  }
   // Q5C: light reconstruction needs the visible surface, including faces.
   // The canvas depth can't be sampled. Only while the lights run, repeat the
   // small cutout draw into a depth texture with the very same alpha/cover tests.
@@ -811,8 +838,7 @@ export function makeQuickdraw(X) {
     bubbleHide(moving, !!(S?.club && S.voteAt && !S.lockAt && performance.now() - S.voteAt >= (VOTE_S - 5) * 1000));
     if (S?.plates) placePlates();
     if (S?.club && S.voteAt && !S.result && st.mode === 'page') leaderPoses(performance.now()); else if (S?.gun) S.gun.style.display = 'none';
-    const halo = X.halo();
-    if (!S || (st.dim > 0.999 && st.spot[0] < 0.002 && st.spot[1] < 0.002) || !halo?.depthTexture) {
+    if (!active.value) {
       if (peopleDepth) { peopleDepth.dispose(); peopleDepth = null; DU.qPeople.value = null; }
       return;
     }
@@ -826,13 +852,7 @@ export function makeQuickdraw(X) {
     r.setRenderTarget(peopleDepth);
     try { r.render(X.people, cam); } finally { r.setRenderTarget(null); }
     DU.qPeople.value = peopleDepth.depthTexture;
-    DU.qDepth.value = halo.depthTexture; DU.qRes.value.copy(size); DU.qNear.value = cam.near; DU.qFar.value = cam.far; DU.qPersp.value = cam.isPerspectiveCamera ? 1 : 0;
-    DU.qDec.value = X.OCU.dec.value;
-    placeSpots();
-    const U = lightMat.uniforms;
-    U.qProjInv.value.copy(cam.projectionMatrixInverse); U.qWorld.value.copy(cam.matrixWorld); U.qDim.value = st.dim;
     const ac = r.autoClear; r.autoClear = false;
-    r.render(lightQuad, quadCam);
     if (st.spot[0] + st.spot[1] > 0.01) r.render(ov, cam);
     r.autoClear = ac;
   }
@@ -1231,5 +1251,20 @@ export function makeQuickdraw(X) {
       X.renderer.compile(lightQuad, quadCam);
     } catch (e) { console.warn('quickdraw warm', e); }
   }
-  return { attach, vote, redirect, camera, frame, post, info, warm, get running() { return !!S; }, get moving() { return !!S?.rig && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
+  // F1: keep rings, held props and other people in the same light as the cast.
+  // Patch once on insertion, before warm-up. The flash remains in the overlay.
+  if (X.halo()) {
+    const patched = new WeakSet();
+    function patch(o) {
+      const m = o.material;
+      if (!m || patched.has(m) || !(m.isSpriteMaterial || m.isMeshBasicMaterial)) return;
+      patched.add(m);
+      const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.customProgramCacheKey = () => key + '|qd-light';
+      m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); lightActor(shader); };
+    }
+    X.people.traverse(patch);
+    X.people.addEventListener('childadded', e => e.child.traverse(patch));
+  }
+  return { attach, vote, redirect, camera, frame, lightRoom, post, info, warm, get running() { return !!S; }, get moving() { return !!S?.rig && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
 }

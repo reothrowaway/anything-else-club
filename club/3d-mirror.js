@@ -120,6 +120,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         e.dim = dim;
         e.sp = new THREE.Sprite(material(e.tex)); e.sp.layers.set(2); e.sp.center.set(0.5, 0); scene.add(e.sp);
         e.sp.material.depthWrite = el.dataset.m3dSolid === '1' || el.classList.contains('beach-limbo');
+        if (el.classList.contains('limbo-shadow')) e.sp.renderOrder = -1; // F1: below feet and both stands
         // Q5B: draw the spill's light under the opaque sheet and honor its CSS brightness in linear RGB.
         if (el.style.mixBlendMode === 'screen') { e.sp.renderOrder = -1; e.sp.material.blending = THREE.AdditiveBlending; }
         const brightness = /brightness\(([\d.]+)\)/.exec(el.style.filter);

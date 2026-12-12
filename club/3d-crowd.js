@@ -493,7 +493,7 @@ export function makeCrowd(E) {
     return (e && onFloor(e.x, e.y)) ? [e.x, e.y] : randPoint();
   }
   const spriteMat = () => {
-    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .004, depthWrite: true, toneMapped: false });
+    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .06, premultipliedAlpha: true, depthWrite: true, toneMapped: false });
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
     // Q5C: blend the actual emote coverage over the finished room. Keep depth
@@ -509,9 +509,11 @@ export function makeCrowd(E) {
         #ifdef USE_MAP
         if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;
         #endif`);
-      s.fragmentShader = 'uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
+      s.fragmentShader = 'uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace('#include <premultiplied_alpha_fragment>', ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
-      }`);
+      // F1: tint first, then light premultiplied coverage. The alpha test rejects faint fringe before depth.
+      #include <premultiplied_alpha_fragment>
+      `);
     };
     E.occl?.patch(mat);   // M47c: covered by the page's walk-behind pieces at the page camera (3d-occl.js)
     return mat;
@@ -1100,7 +1102,7 @@ export function makeCrowd(E) {
   function crowdReady(s, t) {
     return !s.audience || t - s.start > 6500 || s.audience.filter((w) => w.atMark).length >= Math.ceil(s.audience.length / 2);
   }
-  // 3D: the event's pictures (dust cloud, banners, spotlight, the sheep's bubble) sit in a layer over the 3D picture
+  // 3D: the event's pictures (dust cloud, Quickdraw banners, spotlight) sit in a layer over the 3D picture
   // that moves and zooms with the page camera, in stage px as on the page (they can't be hidden by the room)
   const evLayer = E.evLayer;
   function evEl(cls, html, x, y, z = 95000) {
@@ -1202,7 +1204,7 @@ export function makeCrowd(E) {
         if (!a.atMark || !b.atMark || !crowdReady(s, t)) return t - s.start < 45_000 ? 'wait' : 'end';
         if (!s.t0) { s.t0 = t; face(a, 1); face(b, -1); }
         const e = t - s.t0, ARGUE = 1800, CLOUD = 5800;
-        if (e < ARGUE) { if (!s.k || e > s.k * 450) { s.k = (s.k || 0) + 1; floatAt(s.k % 2 ? a : b, ['😠', '#@!%', '😤', '💢'][s.k % 4], '#ff8a7a'); } return 'play'; }
+        if (e < ARGUE) { if (!s.k || e > s.k * 450) { s.k = (s.k || 0) + 1; floatAt(s.k % 2 ? a : b, ['😠', '🤬', '😤', '💢'][s.k % 4], '#ff8a7a'); } return 'play'; }
         if (e < ARGUE + CLOUD) {
           if (!s.cloud) {
             s.cloud = evEl('scuffle', '<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>', near[0], near[1] - personH(near[1]) * 0.45, Math.round(near[1]) + 5);
@@ -1213,7 +1215,7 @@ export function makeCrowd(E) {
           s.cloud.style.transform = `translate(${(near[0] + Math.sin(tc * 5.1) * 9 + Math.sin(tc * 13.7) * 3).toFixed(1)}px, ${(near[1] - personH(near[1]) * 0.45 + Math.cos(tc * 4.3) * 4).toFixed(1)}px) translate(-50%, -50%)`;
           if (!s.bit || t - s.bit > 130) {
             s.bit = t;
-            const d = evEl('fightbit', ['👊', '🦶', '⭐', '💥', '💢', '✨', '#!@'][Math.floor(Math.random() * 7)], near[0], near[1] - 40, Math.round(near[1]) + 6);
+            const d = evEl('fightbit', ['👊', '🦶', '⭐', '💥', '💢', '✨', '😵'][Math.floor(Math.random() * 7)], near[0], near[1] - 40, Math.round(near[1]) + 6);
             d.animate([{ transform: d.style.transform, opacity: 1 }, { transform: `translate(${near[0] + rnd(-90, 90)}px, ${near[1] - rnd(60, 150)}px) translate(-50%, -50%) rotate(${rnd(-200, 200)}deg)`, opacity: 0 }], { duration: 650, easing: 'ease-out' });
             setTimeout(() => d.remove(), 640);
           }
@@ -1223,8 +1225,7 @@ export function makeCrowd(E) {
           s.cloud?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
           a.hidden = b.hidden = false;
           const yeeWins = Math.random() < 0.5, win = yeeWins ? a : b; s.lose = yeeWins ? b : a;
-          s.result = evEl(`fightwin ${yeeWins ? 'yee' : 'pepe'}`, yeeWins ? 'YEE WINS!' : 'PEPE WINS!', near[0], near[1] - personH(near[1]) * 2.1, 99999);
-          s.result.animate([{ opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1.1, offset: 0.08 }, { opacity: 1, scale: 1, offset: 0.85 }, { opacity: 0, scale: 1 }], { duration: 5500, fill: 'forwards' });
+          s.result = true;   // F1: one reveal, with the result on the LED board only
           floatAt(win, '💪', '#ffe27a'); win.cheerUntil = t + 2000;
           s.lose.pose = () => ({ tilt: 90, bob: -4 });
           screenNote({ big: yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small: yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT'), ms: 9000, cls: 'live' });
@@ -1234,7 +1235,7 @@ export function makeCrowd(E) {
         if (tr >= 3000 && s.lose.pose) { s.lose.pose = null; floatAt(s.lose, '😳', '#ffb3c8'); }
         return tr > 5500 ? 'end' : 'play';
       },
-      end(s) { s.cloud?.remove(); s.result?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
+      end(s) { s.cloud?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
     },
     quickdraw: {
       automatic: true, small: true,
@@ -1305,13 +1306,12 @@ export function makeCrowd(E) {
           s.pop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' });
           const pep = SB.emotes.names.has('PEPE') ? 'PEPE' : null;
           if (pep) { w.costume = null; w.emote = null; setEmote(w, { t: 'emote', name: pep }); }
-          s.ban = evEl('fightwin pepe', 'PEPE WINS', w.x, w.y - personH(w.y) * 2.1, 99999);
-          s.ban.animate([{ opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1.1, offset: 0.1 }, { opacity: 1, scale: 1, offset: 0.85 }, { opacity: 0 }], { duration: 5000, fill: 'forwards' });
+          // F1: the new costume and cheer are the reveal.
           w.cheerUntil = t + 2500;
         }
         return e > 9500 ? 'end' : 'play';
       },
-      end(s) { s.pop?.remove(); s.ban?.remove(); showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
+      end(s) { s.pop?.remove(); showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
     },
     party: {
       automatic: true, small: false,
@@ -1396,6 +1396,8 @@ export function makeCrowd(E) {
           showCast(c.w, c.marks.from);
           const p = c.marks.under;
           const pieces = window.BeachShowArt ? window.BeachShowArt.limbo(art, p, E.evLayer) : [];
+          // F1: the sand contact layer is first and never occludes a participant.
+          if (art.motion[0]?.id === 'limbo-shadow' && pieces.length) pieces[0].className = 'limbo-shadow';
           const caption = beachCaption([p[0], p[1] - 132], tx('limbo1', 'LIMBO!'), tx('limbo2', 'HOW LOW CAN YOU GO?'));
           return { c, phase: 0, pieces, caption };
         }
@@ -1465,10 +1467,7 @@ export function makeCrowd(E) {
         floorFlash = t + 3000;
         const light = evEl('vicelight', '<b></b>', feet[0], feet[1], Math.round(feet[1]) + 2);
         light.style.transform = `translate(${feet[0].toFixed(1)}px, ${feet[1].toFixed(1)}px) translate(-50%, -88%)`;
-        const sayEl = evEl('sheepsay', '', head[0], head[1] - 34, 99999);
-        const sharedWelcome = tx('sheepWelcome', 'WELCOME TO THE CLUB!');
-        sayEl.textContent = c.tower ? tx('beachWelcome', sharedWelcome === 'WELCOME TO THE CLUB!' ? 'WELCOME TO THE BEACH!' : sharedWelcome) : sharedWelcome;
-        sayEl.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.08, offset: 0.06 }, { opacity: 1, scale: 1, offset: 0.12 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: 8000, fill: 'forwards' });
+        // F1: keep the welcome spotlight and reactions without a speech card.
         let n = 0;
         for (const o of walkers.values()) {
           if (o.jan || Math.hypot(o.x - feet[0], o.y - feet[1]) > personH(feet[1]) * 8) continue;
@@ -1479,13 +1478,13 @@ export function makeCrowd(E) {
           }
         }
         window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'welcome' } }));
-        return { c, head, light, say: sayEl };
+        return { c, head, light };
       },
       step(s, t) {
         events.camera = { x: s.head[0], y: s.head[1] + 40, z: clamp(director.zoom * 1.1, 1.4, 3) };
         return t - s.start > 8500 ? 'end' : 'play';
       },
-      end(s) { s.light?.remove(); s.say?.remove(); },
+      end(s) { s.light?.remove(); },
     },
     leader: {
       automatic: false, small: false,
@@ -2368,7 +2367,8 @@ export function makeCrowd(E) {
       const p = E.project(w.feet);
       const on = p && w.shown;
       w.onScreen = !!on;
-      const showTag = on && !w.hideForMop && w.named && NAMES !== 'never';
+      // F1: foreground props can hide a name with its owner, never cut individual letters.
+      const showTag = on && !w.hideForMop && w.named && NAMES !== 'never' && !(pageMode && !w.over && E.nameHidden?.(w));
       w.tag.style.display = showTag ? '' : 'none';
       if (showTag) {
         // M46: the page's box sits 7 px under the feet, 15 px when the admission ring is on (armband.js
@@ -2377,13 +2377,10 @@ export function makeCrowd(E) {
         w.tag.style.left = `${p[0].toFixed(1)}px`; w.tag.style.top = `${(p[1] + T * zN - 8).toFixed(1)}px`;
         if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
         if (!!w.gold !== !!w.tagGold) { w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold); }   // (the page's .w.gold .nm)
-        // M46: hidden behind the room's walk-behind pieces as on the page (the truss, the posts, the bar). M47: by the page's
-        // own pieces and rules (3d-pieces.js); `namehide=depth` the M46 way (the room's depth)
-        const m = pageMode && !w.over && E.nameMask ? E.nameMask(w, T) : '';
-        if (m !== (w.tagMask || '')) { w.tagMask = m; w.tag.style.clipPath = m; }
       }
       // M45: the duel's marks (the page's .w[data-duel]: a ring at the feet and the role under the name, beach duels)
-      if (w.duel && on) {
+      // F1: both beach duels keep their rings. Only Quickdraw gets text.
+      if (w.duel && on && events.running?.kind === 'quickdraw') {
         if (!w.duelEl) { w.duelEl = document.createElement('div'); w.duelEl.innerHTML = '<b></b>'; E.labels.append(w.duelEl); }   // (M46: the ring is in the 3D picture, pose())
         const cls = `duel${/^(PEPE|YEEHAW)$/.test(w.duel) ? ' pd' : ''}${w.named && NAMES !== 'never' ? '' : ' noname'}`;
         if (w.duelEl.className !== cls) w.duelEl.className = cls;
