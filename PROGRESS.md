@@ -1637,3 +1637,40 @@ Owner idea: Quickdraw becomes a chat vote (every PARDNER/YEEHAW typed counts, 10
   Not committed, not deployed.
 - 22:55 11 Dec 2026 (Claude): owner: "Merge yeah". **Quickdraw vote merged into the real 3D page** after the independent review's PASS (round 2): `club/3d-test.html`, `3d-test.js`, `3d-crowd.js` = the reviewed QA copies with the names switched back (the real files were still at base 9688ea7, so no 3-way merge was needed), plus `club/3d-quickdraw.js`. Backups `drafts/q1/backup-pre-merge/`; the QA copies moved to `drafts/q1/qa-copies/` (deploy.sh ships every `club/3d-*.js`). Checked on 18772 with real chat + `?qdtest=1&qdlean=p`: full event in 57 s, PARDNER won 218/131 (128 voters), room back to the page camera, no page errors (`drafts/q1/merge/`). Open: each page counts on its own, Kick lines have no id, no OBS check yet.
 - 22:55 11 Dec 2026 (Claude): Quickdraw merge **pushed (a26307e) and test3dclub deployed** (Kick not live): 3d-quickdraw.js, 3d-test.js, 3d-crowd.js hosted = commit by SHA-256, the QA copies not served (404); hosted page 40 s with real chat (39 chatters), Quickdraw module idle and ready, no page errors. The other clubs do not carry the 3D page.
+- 23:10 11 Dec 2026 (Claude): owner asked for a GPT-6.3 Astra (high, normal priority) review of the 3D club and beach: compare with the regular club (what is lacking), then the 3D version on its own (what it lacks, inconsistencies, improvements, additions to look better). **ASTRA-QA4** (`briefs/ASTRA-QA4-3d-club-review.md`, report only, writes `qa/astra-4/`, ports 18780-18789; log `logs/astra-qa4/astra-run.log`), Codex session 01a26757-7036-71c3-86e4-e5dc505babf9. Codex CLI updated 0.172 -> 0.177.1 (0.172 refused gpt-6.3-astra on a ChatGPT account). Codex weekly 90.0% at start; owner: "Run Astra anyway" (past the 90% stop for this job; the brief stops it cleanly at 98%).
+- 23:26 11 Dec 2026 (ASTRA-QA4, Codex session 01a26757-7036-71c3-86e4-e5dc505babf9): Compared the 3D club and beach with the regular club at e1cdb53 for stream readiness. Report only in `qa/astra-4/REPORT.md` with paired frames, eight ranked findings and six improvements. The first ending lost its background twice across fresh loads. 3D rejected Conga, Spill, Yacht and Coconut cart and lacks three chat interactions. All 11 shows were requested locally during a 15-minute real-chat run. No genuine Kick messages or nonzero Quickdraw votes arrived. Hosted checks were read-only. Verified QA process and port cleanup. No club changes or deployment.
+- 23:35 11 Dec 2026 (Claude): **ASTRA-QA4 checked** (`qa/astra-4/REPORT.md`; 22 min, Codex 90 -> 91%). Verified against the code: #1 first ending fades over an un-uploaded video texture (three.js VideoTexture waits for requestVideoFrameCallback; frames confirm wash-out -> black -> movie), #2 conga/spill/yacht/cart are not in the 3D SHOWS (`3d-crowd.js:1824` replies "unknown show"; the 11 Dec life picks were 2D only) and named talks / janny calls / crowd ball have no 3D hook, #3 wheel zoom (director off only) stacks on the view offset, #4 restartScene resets only the crowd camera (fly/orbit/wheel zoom stay), #6 boardIcons() only called in the club branch, #8 D in the Quickdraw move only interrupts. #5 (beach colors/halo) and #7 (palm specks) taken as reported (visual evidence). Nothing fixed yet; waiting for the owner's pick.
+
+## 12 Dec 2026 — ASTRA-Q5A + Q5B started: fix all QA4 findings in the 3D club (Claude Opus 5.5, orchestrating)
+
+Owner, 12 Dec 2026: "All" (fix every QA4 finding). Codex weekly usage reset to 1% (19 Dec reset), so the work went back
+to GPT-6.3 Astra (high, normal speed) as two parallel jobs in their own worktrees, merged by Claude afterwards:
+- **Q5A** (`briefs/ASTRA-Q5A-3d-missing-events.md`): conga, janny spill, party yacht, coconut cart, named walk-over
+  talks, janny calls and the beach crowd ball ported to 3D; panel help for the Quickdraw vote. Worktree `wt/q5a`,
+  branch `astra-q5a`, ports 18780-18784. Codex session `01a2696e-125c-7902-9f24-02f55c6a500f`.
+- **Q5B** (`briefs/ASTRA-Q5B-3d-bug-fixes.md`): findings 1 and 3-8 (first ending, wheel zoom, restart camera, beach
+  colors and halo, beach Quickdraw portraits, palm specks, D/F/R during the Quickdraw move). Worktree `wt/q5b`, branch
+  `astra-q5b`, ports 18785-18789. Codex session `01a2696e-12b5-74f0-9200-91ec47e9980c`.
+The worktrees got copies of the untracked models `club/art/club3d-b/` and `club/art/beach3d-a/`. Logs in
+`logs/astra-q5a/`, `logs/astra-q5b/`.
+
+## 12 Dec 2026 — ASTRA-Q5A + Q5B done, reviewed and shipped: all QA4 findings fixed in the 3D club (Claude Opus 5.5)
+
+- **Q5A** (GPT-6.3 Astra, commit 3b68076): conga, janny spill, party yacht, coconut cart, named walk-over talks, janny
+  calls and the beach crowd ball ported from the regular club into `club/3d-shows2.js` and `club/3d-shows-beach.js`
+  (hooks tagged Q5A); panel help explains the 3D Quickdraw vote. Notes: `NOTES-Q5A.md`.
+- **Q5B** (GPT-6.3 Astra, commit c5cf8b3): findings 1, 3-8 (clean first ending, bounded wheel zoom, full camera reset on
+  Restart and catch-up, beach colors and soft Dear Leader glow, centered beach Quickdraw portraits, no palm specks,
+  D/F/R act once during the Quickdraw move). Notes: `NOTES-Q5B.md`. Dear Leader's beach face is still a little paler
+  gold than on the regular page.
+- Merged without conflicts (ec46131). Claude's merged check (port 18771, real chat, Astra's Q5A scenario plus one
+  beach ending): all eleven panel shows, calls, crowd ball, Restart cleanups, a clean cross-fade into the movie,
+  zero page errors.
+- Independent read-only Opus 5.5 review: FIX (camera keys and panel camera commands ended the spill, yacht and cart;
+  the merged mirror change washed out the club spill's puddle and sign). Astra fixed both in the same Q5B session
+  (486c012); the re-review passed. Nits left: the 3D spill sheen glows a bit stronger; wheel zoom survives D.
+- The sandbox refused Astra's git commits (`index.lock` in the main `.git`); Claude committed its work. Worktrees
+  `wt/q5a`, `wt/q5b` stay local (ignored).
+- Shipped: main fast-forwarded to 486c012; deployed to test3dclub (10 files SHA-256 match, hosted page 40 s with real
+  chat, no errors) and, for the panel help text in `control.html`, to club and testclub (SHA-256 match; Kick not
+  live). Not checked: OBS, a natural (chat-started) conga or spill, Kick lines (none came in).
