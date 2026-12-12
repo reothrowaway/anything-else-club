@@ -14,6 +14,9 @@
 // `?life=0` turns it all off.
 import * as THREE from 'three';
 
+// F1: use the same clean silhouettes for the room, sand and their depth masks.
+export const limboImage = id => '/club/assets/limbo-f1-' + id.split('limbo-')[1] + '.png';
+
 const PACK = '/club/art/pack-m/', LIFE = '/club/art/club-life-a/';
 const q = new URLSearchParams(location.search);
 const BPM = 118;
@@ -134,7 +137,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (Array.isArray(back)) { opts = { ...opts, at: between(ax, ay, back[0], back[1]) }; back = 0; }
     const a = byId.get(id);
     if (!a) return null;
-    const tex = await sheet(PACK + a.file);
+    const tex = await sheet(opts.image || PACK + a.file);
     if (!tex) return null;
     const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter', opts.cut || 0, !!opts.soft);
     c.a = a;
@@ -478,9 +481,19 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   // see-through overlays, here soft cards standing in the room at the drain and over the middle of the dance floor, so
   // nearer chatters are in front of them and the room behind is hazed)
   const limboSet = [];
+  // F1: the reflection belongs to the wet floor. It never writes depth or contributes to a holdout.
+  const bar = byId.get('loop.limbo-crossbar');
+  if (bar) {
+    const reflection = await packPiece(bar.id, bar.x + bar.w / 2, bar.y + bar.h - 2, -0.1,
+      { image: limboImage('limbo-reflection'), soft: true });
+    if (reflection) {
+      reflection.a = { ...bar, id: 'limbo-reflection' }; reflection.level = 0; reflection.sp.renderOrder = -1;
+      limboSet.push(reflection);
+    }
+  }
   for (const id of ['loop.limbo-set', 'loop.limbo-crossbar', 'loop.limbo-near-stand']) {
     const a = byId.get(id); if (!a) continue;
-    const c = await packPiece(id, a.x + a.w / 2, a.y + a.h - 2, -0.1);
+    const c = await packPiece(id, a.x + a.w / 2, a.y + a.h - 2, -0.1, { image: limboImage(id) });
     if (c) { c.level = 0; limboSet.push(c); }
   }
   let limboOn = false;
