@@ -18,8 +18,9 @@ fits. Ship everywhere as usual.
 8. **Seated chat rings**: club seats and bonfire stumps get the flat ring at the feet like everyone else, not the
    armband-like clasp (owner: "should always be ring at the feet", read from speech-to-text).
 9. **Dear Leader arrives**: same golden emote; the name box says "Destiny" (the panel test's stand-in too, not "Dear
-   Leader"), with a small subtitle in North Korean state-media style (e.g. "Glorious Dear Leader · Brilliant Sun of
-   the Stream"). Triggered when Destiny types; his message shows as his bubble.
+   Leader"), with a small subtitle in North Korean state-media style. Owner: "pick something like that, but not what you just
+   said ... you can always use the internet." Picked from Kim Jong Il's real honorifics (Wikipedia, "List of Kim Jong Il's
+   titles"): **"Invincible and Triumphant General · Guiding Star of the 21st Century"**. Triggered when Destiny types; his message shows as his bubble.
 10. **Supporters' name tags always visible** (subs, gift subs, donations: they already get enlarged emotes).
 11. **Party lights button (Astra designs it)**: a big, noticeable control-panel button ("Activate dance floor" / "Lights
     on"), on until pressed again; really cool dance-floor effects (floor, club lights, mirror ball flashing and
