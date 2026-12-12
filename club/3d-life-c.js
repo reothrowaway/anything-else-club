@@ -8,10 +8,10 @@ const unit = x => Math.min(1, Math.max(0, x));
 const ease = x => unit(x) ** 2 * (3 - 2 * unit(x));
 
 // L2 · One reservation per participant, borrowed through the beach show's cast API.
-export function makeSandLife(H, eligible) {
+export function makeSandLife(H, eligible, peek, unpeek) {
   const { B, C, P, dryMark, shoreAt, windAt, holdForShow, releaseFromShow, stageWalk, face } = H;
   const grooves = enabled('rakemarks'), crab = enabled('crab'), spill = enabled('spill');
-  const counts = { strips: 0, dives: 0, peeks: 0, spills: 0, slips: 0, cleaned: 0 };
+  const counts = { strips: 0, dives: 0, peeks: 0, spills: 0, slips: 0, cleaned: 0, laughs: 0, pickups: 0 };
   let art, S, last = 0, next = 0, pool = [], track = new Map(), animal;
   if (grooves || crab || spill) library().then(a => { art = a; });
   function sprite(id) {
@@ -32,7 +32,8 @@ export function makeSandLife(H, eligible) {
   // The cart's first pitch. Stand on the fire side of the towel patch and below the net.
   const X = 863, Y = 2157;
   function start(recent) {
-    if (!spill || !art || B.mode !== 'beach' || H.pending) return 'beach not ready';
+    if (!spill) return q.get('spill') === '0' ? 'off (?spill=0)' : 'off (?life=0)';
+    if (!art || B.mode !== 'beach' || H.pending) return 'beach not ready';
     if (S) return 'one is on already';
     const dist = w => Math.hypot(w.x - X, w.y - Y);
     const near = [...C.walkers.values()].sort((a, b) => dist(a) - dist(b));
@@ -46,9 +47,9 @@ export function makeSandLife(H, eligible) {
     S.t0 = S.at;
     for (const actor of S.cast) holdForShow(actor);
     j.l5spill = true;
-    stageWalk(w, [X - 30, Y], 1.25);
-    stageWalk(other, [X - 96, Y + 10], 1.25);
-    stageWalk(j, [X + 83, Y - 23], 1.15);
+    stageWalk(w, [X - 48, Y - 2], 1.25);
+    stageWalk(other, [X - 115, Y - 7], 1.25);
+    stageWalk(j, [X + 105, Y - 62], 1.15);
     C.lifeStatus('Beach spill', 'playing');
     counts.spills++;
     return 'started';
@@ -56,13 +57,26 @@ export function makeSandLife(H, eligible) {
   function finish(reason) {
     if (!S) return;
     S.j.l5spill = false;
-    for (const actor of S.cast) if (actor.beach?.show && C.walkers.get(actor.key) === actor) {
+    unpeek(S);
+    for (const actor of S.cast) if (C.walkers.get(actor.key) === actor) {
       actor.pose = null;
-      releaseFromShow(actor);
+      if (actor.beach?.show) releaseFromShow(actor);
     }
     for (const s of [S.pool, S.cup, S.tool]) s.remove();
     C.lifeStatus('Beach spill', reason, S.t0);
     S = null;
+  }
+  // L2: stagger the same reactions as the club. Never borrow a stand-in or a departing guest.
+  function laugh(s) {
+    const dist = w => Math.hypot(w.x - X, w.y - Y);
+    const nearby = w => !s.cast.includes(w) && !w.jan && !w.standIn && H.onSand(w) && C.reactions.real(w) && dist(w) < 280;
+    [...C.walkers.values()].filter(nearby).sort((a, b) => dist(a) - dist(b)).slice(0, 3).forEach((w, i) => {
+      setTimeout(() => {
+        if (S !== s || C.walkers.get(w.key) !== w || !nearby(w)) return;
+        C.floatAt(w, ['😂', '🤣', '😮'][i], '#ffe9a8');
+        counts.laughs++;
+      }, 420 + i * 220);
+    });
   }
   function advance(t) {
     const { w, other, j, phase, at } = S;
@@ -70,33 +84,51 @@ export function makeSandLife(H, eligible) {
     if (t - S.t0 > 42000) return finish('timed out');
     const go = phase => { S.phase = phase; S.at = t; };
     const age = t - at;
-    if (phase === 'walk') {
-      S.cup.put(w.x + 19, w.y - 27, 0, 1, w.wz8 + 2);
-      if (w.atMark && other.atMark) { face(w, 1); face(other, 1); go('drop'); }
+    if (phase === 'walk' || phase === 'hold') {
+      S.cup.put(w.x + 24, w.y - 28, 0, 1, w.wz8 + 2);
+      if (phase === 'walk' && w.atMark && other.atMark) {
+        face(w, 1); face(other, 1);
+        peek(S, 'beach spill', X, Y - 40, H.clamp(C.director.zoom * .85, 1.8, 2.4), 30_000);
+        go('hold'); // L2: let the camera settle on the drink in hand before it falls
+      } else if (phase === 'hold' && age >= 1400) go('drop');
+      return;
+    }
+    if (phase === 'collect') {
+      S.cup.put(X - 35, Y + 3, 7, 1, 4);
+      if (j.atMark) {
+        face(j, -1); go('pickup');
+        j.pose = tt => ({ tilt: -30 * Math.sin(Math.PI * unit((tt - t) / 800)) });
+      }
+      return;
+    }
+    if (phase === 'pickup') {
+      const up = ease((age - 300) / 480);
+      S.cup.put(X - 35 + 8 * up, Y + 3 - 32 * up, Math.round(7 * (1 - up)), 1, j.wz8 + 2);
+      if (age >= 1350) { counts.pickups++; counts.cleaned++; finish('finished'); }
       return;
     }
     const fall = phase === 'drop' ? unit(age / 570) : 1;
     const clean = phase === 'rake' ? unit(age / 5400) : 0;
     if (phase === 'drop' && fall >= .8 && !S.dropAt) S.dropAt = t;
     const wet = ease((t - (S.dropAt || t)) / 650) * (1 - ease(clean));
-    if (S.dropAt && wet > 0) S.pool.put(X, Y, Math.floor(t / 120) % 8, unit(wet * 4), 2, wet);
-    S.cup.put(X - 11 - fall * 12, Y - 27 + 23 * fall * fall - 5 * Math.sin(fall * Math.PI),
-      Math.round(fall * 7), 1 - ease((clean - .24) * 4), fall < 1 ? w.wz8 + 2 : 4);
+    if (S.dropAt) S.pool.put(X, Y, Math.floor(t / 120) % 8, unit(wet * 4), 2, 1.15 * wet);
+    S.cup.put(X - 24 - fall * 11, Y - 30 + 33 * fall * fall - 5 * Math.sin(fall * Math.PI),
+      Math.round(fall * 7), 1, fall < 1 ? w.wz8 + 2 : 4);
     if (phase === 'drop' && age > 870) {
-      stageWalk(w, [X - 50, Y - 40], 1);
-      stageWalk(other, [X, Y + 4], 1.25);
+      stageWalk(w, [X - 75, Y - 52], 1);
+      stageWalk(other, [X + 12, Y - 6], 1.25);
       go('pass');
     } else if (phase === 'pass' && other.atMark) {
-      go('slip'); counts.slips++;
+      go('slip'); counts.slips++; laugh(S);
       other.pose = tt => {
         const d = tt - t, sit = ease(d / 310) * (1 - ease((d - 1450) / 600));
-        return { tilt: -sit * (76 - 44 * ease((d - 380) / 370)), bob: -7 * sit };
+        return { tilt: sit * (76 - 44 * ease((d - 380) / 370)), bob: -7 * sit };
       };
     } else if (phase === 'slip') {
-      other.x = other.tx = X + 23 * ease(age / 370);
+      other.x = other.tx = X + 12 + 39 * ease(age / 370);
       if (age > 2200) {
         other.pose = null;
-        stageWalk(other, [X + 86, Y + 27], 1.2);
+        stageWalk(other, [X + 127, Y + 14], 1.2);
         stageWalk(j, [X + 40, Y + 10], 1.3);
         go('approach');
       }
@@ -105,7 +137,11 @@ export function makeSandLife(H, eligible) {
       j.pose = tt => ({ tilt: -9 + Math.cos((tt - t) / 143) * 9, bob: Math.sin((tt - t) / 143) * 2 });
     } else if (phase === 'rake') {
       S.tool.put(j.x - 20, j.y - 20, Math.floor(age / 75) % 12, 1, j.wz8 + 2);
-      if (clean === 1) { counts.cleaned++; finish('finished'); }
+      if (clean === 1) {
+        j.pose = null; S.tool.el.style.display = 'none';
+        stageWalk(j, [X - 8, Y + 10], 1.1);
+        go('collect');
+      }
     }
   }
 
@@ -118,7 +154,7 @@ export function makeSandLife(H, eligible) {
       s.left -= dt * (1 + windAt(t, s.x));
       if (s.left <= 0 || !s.owner.beach || s.owner.leaving || s.owner.beach.gone || C.walkers.get(s.owner.key) !== s.owner) {
         s.el.style.display = 'none'; s.owner = null;
-      } else s.el.style.opacity = String(.65 * ease(s.left / 3900));
+      } else s.el.style.opacity = String(.4 * ease(s.left / 3900));
     }
     if (t < next) return;
     next = t + 115;
@@ -128,15 +164,17 @@ export function makeSandLife(H, eligible) {
       const old = track.get(w);
       seen.set(w, [w.x, w.y]);
       if (!old || Math.hypot(w.x - old[0], w.y - old[1]) > 50) continue;
-      if (Math.hypot(w.x - old[0], w.y - old[1]) < 17) { seen.set(w, old); continue; }
+      if (Math.hypot(w.x - old[0], w.y - old[1]) < 28) { seen.set(w, old); continue; }
       const [x, y] = old;
       if (!dry(x, y) || ![-16, 16].every(dx => [-16, 16].every(dy => dry(x + dx, y + dy)))) continue;
-      let s = pool.find(p => !p.owner);
+      // L2: recycle this janny's oldest cut before the trail can turn into a ribbon.
+      const own = pool.filter(p => p.owner === w);
+      let s = own.length >= 4 ? own.reduce((a, b) => a.left < b.left ? a : b) : pool.find(p => !p.owner);
       if (!s && pool.length < 20) pool.push(s = sprite('grooves'));
       if (!s) s = pool.reduce((a, b) => a.left < b.left ? a : b);
       s.owner = w; s.left = 4300; s.x = x;
       s.el.dataset.rakeAngle = Math.atan2(y - w.y, w.x - x);
-      s.put(x, y, 0, .65);
+      s.put(x, y, 0, .4);
       counts.strips++;
     }
     track = seen;

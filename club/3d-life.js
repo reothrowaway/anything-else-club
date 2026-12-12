@@ -230,7 +230,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
       }
       if (who === 'vendor' && m.cur === 'serve' && m.t0 !== street.sale) {
         street.sale = m.t0;
-        if (vendorOn && !window.Beach?.active && !street.flight) street.sold = t + 1400;
+        if (paper && vendorOn && !window.Beach?.active && !street.flight && t >= street.nextFlight) street.sold = t + 1400;
       }
       for (const [st, c] of m.states) {
         const on = st === m.cur;
@@ -445,7 +445,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const vIdle = byId.get(manifest.assets.find((a) => a.group === 'mascot.vendor' && a.state === 'idle')?.id);
   const vendorSpot = vIdle ? [vIdle.x + vIdle.w / 2, vIdle.y + vIdle.h] : null;
   // L2: use the same fixed ray and cropped reflection as F2. The reach needs 16 extra pixels at right.
-  const street = { checked: -Infinity, checks: 0, flights: 0, sold: 0, flight: 0 };
+  const street = { checked: -Infinity, checks: 0, flights: 0, sold: 0, flight: 0, nextFlight: 0 };
   const art = enabled('wristband') || enabled('napkin') ? await library() : null;
   async function piece(id, cut = 0, soft = false) {
     const a = art?.[id], tex = a && await sheet(root + a.file);
@@ -465,6 +465,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (!vendorOn || window.Beach?.active) street.sold = street.flight = 0;
     if (street.sold && t > street.sold && !street.flight && hooks.gust?.(t, 461) > .18) {
       street.flight = t; street.sold = 0; street.flights++;
+      street.nextFlight = t + 180_000 + Math.random() * 120_000; // L2: only a new sale after 3–5 min can arm another
     }
     const age = t - street.flight;
     if (!street.flight || age > 4900) {

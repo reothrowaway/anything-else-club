@@ -322,7 +322,7 @@ export function makeBeachShows(H) {
   // bulwark; the waders' waves are bubble-size plates.
   const YACHT_Y = 2625, YACHT_X0 = -260, YACHT_X1 = 2180, YACHT_V = 65, AFT_LIFT = 14;
   const paddlerOut = () => { const p = window.BeachLife?.debug?.()?.beach?.paddler; return p == null ? null : p !== 'waiting'; };   // null: no paddleboarder
-  const sand = B.sand = makeSandLife(H, l5Free); // L2
+  const sand = B.sand = makeSandLife(H, l5Free, l5Peek, l5Unpeek); // L2
   const showOn = () => !!(C.events.running || C.events.queue || H.partyMarks || H.limboLane || sand.phase);
   // a peek the life pick owns (l5: the club's dance zoom leaves it alone); a show running keeps its camera
   function l5Peek(owner, name, x, y, z, ms) {

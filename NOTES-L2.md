@@ -3,7 +3,69 @@
 Codex session `01a26bf3-af3e-7a51-8500-9157581073f3` on `astra-l2`, base `13b3754`.
 This section covers the 12 Dec build. The 10 Dec blockouts below are a separate assignment.
 
-## Room-size review
+## Fix round 1
+
+12 Dec 2026 · Follow-up to `fbebd00` after the independent Opus 5.5 review marked the spill's
+readability as a blocker. Same Codex session and worktree. This section supersedes the original
+spill, groove and napkin behavior below. The artwork and original draft studies are unchanged.
+
+### Watch at stream size
+
+- `qa-out/l2-spill.mp4` starts wide, follows the automatic peek and returns to the room view.
+  The driver captured 635 frames in 21.8 s (29.1 frames/s). `l2-spill-full.png` shows the fall at
+  1920×1080. `l2-spill-rake-full.png` shows the cleanup at the same resolution. See also
+  `round1/laugh.png` and `round1/spill-pickup.png`. The two top-level full frames are uncropped.
+- `qa-out/l2-spill-3up.png` uses the camera peek for the third column. `l2-rakemarks-3up.png`
+  shows two short strips at the wide camera. Both are native pixel crops in `l2-sheet.png`.
+  `l2-rakemarks.mp4` shows the cap and fade during the outbound pass (212 frames in 7.2 s).
+  The comparison still is from the return pass. Previous comparisons and clips are in `pre-fix-1/`.
+- The isolated 18786 server used `qa-out/state`. Both videos are direct real-time recordings
+  from the guarded Edge driver. Focused captures hid names and bubbles. The spill used the
+  existing event hook with real guests and the regular director. The rake driver guided a
+  working janny across a clear patch of sand. No walkers or chat messages were added.
+
+### Changes and checks
+
+- `club/3d-shows-beach.js:325–338` passes the beach's existing camera helpers to the spill.
+  `club/3d-life-c.js:81–145` shows the drink in the guest's hand on approach, then holds it
+  for 1.4 s while the director moves in. The peek respects director-off and uses 85% of the
+  selected zoom bounded to 1.8–2.4×. The puddle is 15% larger. The coconut falls to its left,
+  the slipper rolls to its right and the janny lifts the coconut after raking. The location
+  remains the sand by the cart's first stop. The cart and spill still take turns.
+- `club/3d-life-c.js:70–80` staggers emoji reactions from up to three real bystanders within
+  280 stage pixels. Each callback rechecks the guest and event. The clip recorded three pops,
+  2.12× at the slip and 1.28× back toward the 1.25× room view after release.
+- `club/3d-life-c.js:57–68` releases only this event's peek and clears the pose of every
+  surviving cast member. Only guests still held by the show go through the release helper.
+  `round1-interrupt/data.jsonl` records two forced losses of show ownership on real actors,
+  first during the slip and then during raking. Both dropped the pose and peek, with no held
+  cast, puddle or janny flag left behind. `round1-switch/data.jsonl` confirms that the direct
+  start and panel route both report `off (?spill=0)` at the beach.
+- `club/3d-life-c.js:152–179` spaces cuts by at least 28 stage pixels and recycles the oldest
+  of four per janny. Peak opacity is 0.4. `round1-rake/data.jsonl` confirms a maximum of
+  four on one janny's pass. `club/3d-life.js:233,448,468` starts a random 3–5 minute cooldown
+  at takeoff. Sales during cooldown do not queue another flight. A fresh sale and gust are required.
+- `.gitignore` now allows `club/art/life-c/` next to `life-b/`. An untracked probe path passed
+  `git check-ignore --no-index` as unignored. No other allow-list changes.
+
+### Round 1 real-chat run
+
+`qa-out/round1-soak/samples.jsonl` contains 61 samples from 600.035 s on `/?everyone=1`.
+The page reported zero errors or warnings. The driver counted 30 wristband checks, 21 door gusts,
+2 napkin flights, 263 rake strips, 2 crab dives and 2 peeks. The two flights were first observed
+at 40 s and 551 s, separated by the beach trip. The original run recorded 9 flights and 447 strips.
+Crowd paths and weather differed across runs.
+
+Both panel Spill commands in `round1-soak/panel.jsonl` completed, one in the club at 50 s and one
+on the beach at 290 s. The beach event reached 2.125× and recorded one slip, three reactions,
+one coconut pickup and one cleanup. The peek released before the next sample. Peak counts were
+90 DGG and zero Kick walkers. Live Kick participation and a spontaneous beach spike remain unverified.
+
+`qa-out/verify-fix1.mjs`, `qa-out/check.mjs`, Node syntax checks, both video decodes and
+`git diff --check` passed. Server PID 39464 stopped. No listener remained on 18786 and no guarded
+Q1 Edge processes remained. The review fixes are ready for Claude's next visual pass.
+
+## Original room-size review
 
 Open `qa-out/l2-sheet.png` at 100%. Each row also has its own `qa-out/l2-<piece>-3up.png` and
 `qa-out/l2-<piece>.mp4`. Columns 1 and 3 are native crops of the room at 1920×1080.
@@ -15,18 +77,17 @@ The review files stay local. The raw crops, drafts and six prompts are in `qa-ou
 | --- | ---: | --- | --- |
 | wristband | 4.67 s | wristband.blend | Gold clasp in the claw above the right-hand rope, then the nod |
 | doorbreeze | 5.20 s | Existing room meshes, live vertex motion | Two crowns rise in order and settle as the doors close |
-| rakemarks | 6.67 s | grooves.blend | Short parallel ridges fading behind the penguin |
+| rakemarks | 7.2 s | grooves.blend | Short parallel ridges fading behind the penguin |
 | napkin | 5.77 s | napkin.blend, shadow.blend | Pink corner above the awning, second skip, then the cane |
 | crab | 7.43 s | crab.blend, burrow.blend, shadow.blend | Gold crab left of the torch, retreat, eye stalks and return |
-| spill | 16.63 s | coco.blend, pool.blend, rake.blend | Tipped coconut, slide, rake teeth meeting the dark patch |
+| spill | 21.8 s | coco.blend, pool.blend, rake.blend | Held drink, slide, cleanup and coconut pickup |
 
 The nine sheets in `club/art/life-c/` have 83 cells at 1.5 source pixels per stage pixel.
 `qa-out/band.py` uses F2's street scene and cropped reflection. `coast.py` uses the club's 26° orthographic
 view, M15 geometry helpers and F2 palette shading. Both use the local F2 build helpers and Cycles.
 `pack.py` packs the full-size RGBA renders. The manifest records cell sizes, centers and frame counts.
 `checksums.json` covers the manifest and all nine PNGs (221,348 bytes together, 3,441,564 bytes of decoded RGBA).
-The 3D bundle script discovers the literal folder path at `club/deploy/deploy.sh:76`. The Git allow-list
-does not include this new folder. The initial commit stages these eleven files explicitly.
+The 3D bundle script discovers the literal folder path at `club/deploy/deploy.sh:76`. The initial commit staged these eleven files explicitly.
 
 ## Behavior and references
 
@@ -103,7 +164,7 @@ left on 18786 and no remaining Q1 Edge processes.
 **Open for review.** Samples reached 90 DGG walkers and zero Kick walkers. Both feeds use the shared
 real-chatter check at `club/3d-crowd-life.js:192`. A live Kick arrival and a naturally triggered beach
 spike remain unobserved. The departure cleanup was exercised. The ending uses the same reset and was
-checked in code only. Claude's independent read-only Opus 5.5 comparison of columns 3 and 2 is pending.
+checked in code only. See Fix round 1 above for the outcome of the independent Opus 5.5 comparison.
 No push, merge, hosted changes or progress-log edit in this assignment.
 
 ---
