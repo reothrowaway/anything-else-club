@@ -109,7 +109,7 @@
 
   <section class="events">
     <h2>Shows <span class="tag both">Club + beach</span></h2>
-    <p class="lead">Little shows the chatters act out, in the club or at the beach (each show has a beach version: the party is round the bonfire, the welcome comes from the lifeguard tower).</p>
+    <p class="lead">Most shows play in both places. At the beach the party moves to the bonfire and the welcome comes from the lifeguard tower. In 3D, chat votes on Quickdraw for 30 seconds.</p>
     <fieldset id="eset" disabled>
       <label><input type="checkbox" id="tev"> Play shows by themselves</label>
       <p class="help">A small show every 3-6 minutes and a dance party every 12-20 minutes. A show only starts by itself when its cast is there (a PEPE and a YEE wearer for the fight, for example).</p>
@@ -405,12 +405,12 @@
   $('secs').onchange = () => { const v = $('secs').valueAsNumber; if (Number.isInteger(v) && v >= 5 && v <= 600) save({ filterSeconds: v }); else render(); };
   $('showers').onchange = () => save({ showers: $('showers').checked });
   $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
-  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep / lifeguard welcome', leader: 'Dear Leader arrives', limbo: 'Limbo',
+  const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw (3D chat vote)', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep / lifeguard welcome', leader: 'Dear Leader arrives', limbo: 'Limbo',
     conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart' };   // (L5: the last four)
   for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
   const EVHELP = {
     fight: 'A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner and the loser sees stars.',
-    quickdraw: 'Two cowboys (PARDNER and YEEHAW) face off at high noon, a tumbleweed rolls by, DRAW!, and the slower one spins down.',
+    quickdraw: 'In 3D, chat has 30 seconds to vote for PARDNER or YEEHAW. Every emote counts, including repeats. A coin flip breaks a tie. The regular club plays the scripted duel.',
     reeducate: 'A YEE wearer bursts into a PEPE: "PEPE WINS".',
     party: 'The sheep drops the beat: the floor flashes and people pile onto the dance floor and dance. At the beach: up to twelve dance round the bonfire ("THE BONFIRE BEAT"). Also plays by itself every 12-20 minutes.',
     vice: 'The DJ sheep hypes at the decks under a spotlight and says "WELCOME TO THE CLUB!" (the line is under The big screen). At the beach the lifeguard calls "WELCOME TO THE BEACH!" from the tower. Plays by itself when MrMouton chats, at most once per 30 minutes.',

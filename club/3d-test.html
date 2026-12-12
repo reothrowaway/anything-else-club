@@ -216,6 +216,13 @@
   #help { position: absolute; left: 16px; bottom: 50px; font: 500 15px/1.4 system-ui, sans-serif; color: #e8e2ff;
     background: rgba(10, 6, 20, 0.7); padding: 8px 12px; border-radius: 8px; white-space: pre; }
   #help.off { display: none; }
+  /* Q5A: call plates, positioned by the crowd overlay. */
+  .l5f { position: absolute; left: 0; top: 0; z-index: 150001; pointer-events: none; white-space: nowrap;
+    font: 700 19px/1.2 Verdana, Tahoma, 'Segoe UI', sans-serif; padding: 3px 9px 4px; border-radius: 8px;
+    background: rgba(10, 9, 22, .9); border: 2px solid currentColor; box-shadow: 2px 2px 0 rgba(0, 0, 0, .55);
+    transition: opacity .5s ease-in 2.3s; }
+  .l5f.emo { font-size: 24px; padding: 1px 6px 2px; }
+  .l5f img { height: 24px; width: auto; vertical-align: -5px; image-rendering: pixelated; margin-left: 3px; }
   .float { position: absolute; transform: translate(-50%, -100%); font: 700 15px/1 Verdana, sans-serif; white-space: nowrap;
     pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
   #msg { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font: 600 26px system-ui, sans-serif;
