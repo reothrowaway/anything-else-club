@@ -1719,7 +1719,7 @@ export function makeCrowd(E) {
     counts[src]++;
     const qv = E.quickdraw?.vote(src, nick, text, tokens, panelAdd, meta);   // OPUS-Q1: the vote; quiet = only votes (no bubble during it)
     const key = `${src}:${nick.toLowerCase()}`;
-    noteEmotes(key, tokens, !panelAdd); // L1
+    noteEmotes(key, tokens, !panelAdd && !meta.bot); // L1 (review: bot lines don't count toward combos)
     rememberEmote(key, tokens);
     let w = walkers.get(key);
     if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens); return; }
@@ -2125,7 +2125,7 @@ export function makeCrowd(E) {
       bob += (hop * s - bob) * amount;
       dx *= 1 - amount;
       sx += (1 - sx) * amount;
-      if (look) {
+      if (look && amount > 0.15) { // L1 review: no instant turn at the very start and end
         const facing = SB.emoteFacing(w.emote?.name);
         if (facing !== 'front' && ((facing === 'right') !== (look > 0)) !== !!w.flip) sx *= -1;
       }

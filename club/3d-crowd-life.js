@@ -18,7 +18,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
   let pair = null, nextToast = 0;
   const pairKey = (a, b) => [a.key, b.key].sort().join('|');
   function request(a, b, nearby = false) {
-    if (!toast || !b || b === a || !chatters.has(b) || ctl.drinks === false || window.Beach?.active) return;
+    if (!toast || !b || b === a || !chatters.has(b) || ctl.drinks === false || window.Beach?.active || busy()) return; // L1 review: no toasts during a show
     const key = pairKey(a, b), t = performance.now();
     if (t < cooldown.get(key) || (nearby && pending.has(key))) return;
     pending.set(key, { key, a, b, until: t + (nearby ? 500 : 30000) });
@@ -51,7 +51,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
     return space >= 18 * Math.max(C.scaleAt(a), C.scaleAt(b));
   }
   function glasses(t) {
-    if (ctl.drinks === false || window.Beach?.active) { pending.clear(); pair = null; return; }
+    if (ctl.drinks === false || window.Beach?.active || busy()) { pending.clear(); pair = null; return; }
     if (pair && (t >= pair.end || !room(pair, t))) pair = null;
     if (!pair) for (const [key, p] of pending) {
       if (t > p.until || !guest(p.a) || !guest(p.b)) { pending.delete(key); continue; }
@@ -126,7 +126,8 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
     !w.beach.paddling && !w.beach.show && !w.beach.wet && !w.wade && outside(w.x, w.y) &&
     (w.x + halfWidth(w) < 475 || w.x - halfWidth(w) > 550);
   function ball(f, x, y, height, t, beachShows) {
-    if (window.Beach.mode !== 'beach' || busy() || !f) { flinch = null; return; }
+    if (window.Beach.mode !== 'beach' || busy()) { flinch = null; return; }
+    if (!f) return; // L1 review: a gap in the rally lets a running flinch finish (recoil times itself)
     if (flinch && (!watching(flinch.w) || beachShows.held(flinch.w.beach) || (flinch.f !== f && t < flinch.land))) flinch = null;
     if (f === lastShot || t < dodgeAfter || height > 90 || t < f.t0 + f.dur / 2 ||
         Math.hypot(f.a[0] - f.to.x, f.a[1] - f.to.y) < 235) return;
@@ -164,8 +165,9 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
       if (!w.beach?.back || !guest(w)) continue;
       if (w.y > 1030) trip.road.add(w);
       if (trip.n >= 2 || !trip.road.has(w) || !sidewalk(w) || !seen(w)) continue;
+      // L1 review: stay in line until the wave is placed, so an answer can come after the 1.25 s gap
+      if (t < trip.after || (!trip.n && trip.road.size < 2)) continue;
       trip.road.delete(w);
-      if (t < trip.after || (!trip.n && trip.road.size < 1)) continue;
       const el = floatAt(w, '👋', '#ffe59a');
       el.style.fontSize = '26px';
       trip.hands.push({ w, el, at: t, dir: trip.n ? 1 : -1 });
@@ -176,7 +178,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
       if (!guest(w) || !sidewalk(w) || !seen(w) || t - at > 1480) { el.remove(); return false; }
       const age = t - at;
       el.style.rotate = (Math.sin(age / 78) * 17) + 'deg';
-      poses.set(w, { look: dir, amount: pulse(age, 200, 720, 1140), angle: dir * 13, hop: 14 * Math.sin(Math.min(1, age / 530) * Math.PI) });
+      poses.set(w, { look: w.pause > 0 ? dir : 0, amount: pulse(age, 200, 720, 1140), angle: dir * 13, hop: 14 * Math.sin(Math.min(1, age / 530) * Math.PI) });
       return true;
     });
   }

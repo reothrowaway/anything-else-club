@@ -154,3 +154,11 @@ and `rec.stop(name)` on natural starts. Both MP4s decoded at 1920×1080 with rea
 The toast footage looks choppier. No consistent reaction-specific hitch stood out. No performance or OBS
 pass. `node --check club/3d-crowd-life.js` and `git diff --check` passed. The server and guarded Edge
 processes were stopped by PID and checked. All footage and logs stay local.
+
+## Review fixes (Claude, 12 Dec 2026)
+
+Independent Opus review: PASS WITH NITS. Claude fixed five nits: no toasts while a show runs (`request`, `glasses` check `busy()`);
+the facing flip only applies while a pose is more than 15% in, and a walking waver keeps facing where it walks; a guest who reaches the
+sidewalk within 1.25 s of the first wave stays in line and can still answer; a one-frame gap in the rally no longer drops a running
+flinch; bot lines no longer count toward combos. Left as is: the dodge's overflow spots 18/16 are preferred while `balldodge` is on and
+the far-stripe test is tied to beach-j (no dodge on the beach-i rollback).
