@@ -2263,6 +2263,8 @@ export function makeCrowd(E) {
     }
   }
 
+  // R3: the return camera estimates walking time with the same pace as the walkers.
+  const walkSpeed = (y, scripted) => personH(y) * 0.55 * (scripted ? 1.8 : 1);
   // ---------- the frame ----------
   function step(t, dt, camera) {
     E.basis(camera, camRight, camUp, camFwd);
@@ -2288,7 +2290,7 @@ export function makeCrowd(E) {
         if (w.pause <= 0 && !(w.jan || w.leaving) && hangOut(w)) { /* off to talk */ }
         else if (w.pause <= 0) go(w, w.jan ? janTarget(w) : newTarget(w));
       } else {
-        const v = personH(w.y) * 0.55 * dt * (w.script ? 1.8 : 1) * (w.slow || 1) * (w.mopping ? 0.42 : 1);
+        const v = walkSpeed(w.y, w.script) * dt * (w.slow || 1) * (w.mopping ? 0.42 : 1);
         if (w.path?.length) {
           const [px, py] = w.path[0], pdx = px - w.x, pdy = py - w.y, pd = Math.hypot(pdx, pdy);
           if (pd <= v) { w.x = px; w.y = py; w.path.shift(); }
@@ -2478,6 +2480,7 @@ export function makeCrowd(E) {
   // M44: what club/3d-beach.js drives (the club page's window.__club for club/beach.js)
   const beatAt = (t) => (t / 60000) * BPM;
   const clubApi = { walkers, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
+    walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
   // Q5A. Bind after buildNav so a spill blocks the same mask and grid go() uses.

@@ -20,6 +20,8 @@
 // with the page camera (as the events' pictures, M43).
 import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
 
+export const R3_PACK = '/club/art/beach-j/r3/';
+
 export function makeBeach(E) {
   const { q, THREE } = E;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -39,7 +41,8 @@ export function makeBeach(E) {
   // bonfire's reflection broken up by the waves instead of a hard column; beach-g rollback
   // beach-i (Astra M29, 10 Dec 2026) = beach-h byte for byte + the sea oats at the park's sand edge swaying (4 dune clumps
   // seen at the monument stop: animated walk-behind pieces and 8 sway loops; tools/make-beach-i.mjs); beach-h rollback
-  const PACKS = [q.get('beachpack'), '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean);   // (older packs: build PC only)
+  // R3: the clean crossing shares unchanged sprites with beach-j, which remains selectable for rollback.
+  const PACKS = [q.get('beachpack'), R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean);
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // first group of walkers sets off during this window
@@ -238,7 +241,7 @@ export function makeBeach(E) {
     const H = (P.m.stage?.[1] || 2688) - CLUB_H;
     cv = document.createElement('canvas'); cv.width = 960; cv.height = Math.round(H / 2);
     ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
-    plateTex = E.setBeachPlate(cv);
+    plateTex = E.setBeachPlate(cv, P.base);
     // walk-behind pieces, as the club's holdouts: each is a small canvas in the walkers' layer at its depth (1/8 px
     // layers), cut every frame from the composed picture below the club with the piece's own shape, so a palm that
     // sways or a flame that flickers stays the same in front of a walker as behind
@@ -448,13 +451,14 @@ export function makeBeach(E) {
   // towels and in the water and move between them now and then, the quietest walk off the beach when it is full,
   // waders stand waist-deep with a ripple, and only the panel's number of jannies rake the sand, walking about)
   const free = (w) => !w.leaving && C.walkers.get(w.key) === w && !(w.hold > 0);
-  // (Terra QA2, 9 Dec 2026: nine returning chatters stacked on the one exit point) with a lane, everyone steps in on
-  // their own side of the door and a little way into the room
-  function clubExit(lane) {
-    const r = P.s.route[0];
-    if (!r) return [560, 1000];
-    const y = Math.min(r[1], CLUB_H - 20);
-    return C.nearestClear(lane === undefined ? [r[0], y] : [r[0] + lane * 60 + rnd(-12, 12), y - rnd(0, 60)]);
+  // R3: [404,972] is the old crossing cap against the cart, not a way through
+  // the railing. Turn at the curb, pass between the cart and lamp, then follow
+  // the sidewalk past the planter to the gap between posts at x 741 and 893.
+  const clubExit = (lane = 0) => [810 + lane * 82, rnd(754, 810)];
+  function tripRoute(lane) {
+    return [[812 + lane * 32, 854], [812 + lane * 32, 901], [753, 932 + lane * 4],
+      [633, 949 + lane * 4], [518 + lane * 8, 974 + lane * 3], [507 + lane * 5, 1004],
+      [502 + lane * 6, 1029], ...spread(P.s.route, lane).slice(1)];
   }
   function inPoly(x, y, poly) {
     let c = false;
@@ -956,12 +960,13 @@ export function makeBeach(E) {
       if (spot.kind === 'wading') w.pose = wadePose(w);
       arrive(w); return;
     }
-    const route = spread(P.s.route, w.lane);
+    const route = tripRoute(w.lane);
     let via;
     if (inClub(w)) {
-      const exit = clubExit();
-      C.cast(w, exit);
-      via = [...w.path, exit, ...route];
+      // R3: the club grid routes people already on the sidewalk to the same turn.
+      const start = C.inClubFloor(w.x, w.y) ? 0 : 4;
+      C.cast(w, route[start]);
+      via = [...w.path, ...route.slice(start)];
     } else {
       C.cast(w, [w.x, w.y]);
       via = route.slice(routeSegment(w, route) + 1);
@@ -1011,8 +1016,8 @@ export function makeBeach(E) {
     if (w.beach.spot) release(w.beach.spot.key, w);
     unwade(w); w.zy = undefined;
     w.pose = null; w.atMark = false; w.pause = 0;
-    if (inClub(w)) { w.beach = null; w.slow = 1; w.path = []; w.tx = w.x; w.ty = w.y; C.release(w); return; }   // never left
-    const lane = w.lane ??= rnd(-1, 1), route = spread(P.s.route, lane);
+    if (C.inClubFloor(w.x, w.y)) { w.beach = null; w.slow = 1; w.path = []; w.tx = w.x; w.ty = w.y; C.release(w); return; }   // never left
+    const lane = w.lane ??= rnd(-1, 1), route = tripRoute(lane);
     const via = route.slice(0, routeSegment(w, route) + 1).reverse();
     const exit = clubExit(lane);
     w.path = via.length ? [...detour(w.x, w.y, ...via[0]), ...via] : [];
@@ -1155,9 +1160,9 @@ export function makeBeach(E) {
     const d = document.createElement('div');
     d.className = 'beach-lifeguard';
     d.dataset.m3dFeet = '1';   // 3D (M45, 3d-mirror.js): stands at its feet on the deck (its z-index only sorts it on the page)
-    // on the deck: in front of the cabin, behind the front railing (the pack's tower pieces), else just below the anchor
+    // R3: both the lookout and binoculars clear the rail's cover line. Keep it for people on the sand.
     const cabin = P.assets.find((x) => /tower-cabin/.test(x.id)), rail = P.assets.find((x) => /tower-rail/.test(x.id));
-    const zy = cabin && rail ? (cabin.base_y + rail.base_y) / 2 : cabin ? cabin.base_y + 4 : a[1] + 44;
+    const zy = (rail?.base_y ?? cabin?.base_y ?? a[1] + 43) + 1;
     d.style.cssText = `position:absolute;left:${a[0]}px;top:${a[1]}px;width:0;height:0;pointer-events:none;z-index:${Math.round(zy * 8)}`;
     const em = C.SB.emoteEl(name, h);
     em.style.position = 'absolute'; em.style.left = `${-Number(em.dataset.w || h) / 2}px`; em.style.top = `${-h}px`;
@@ -1353,6 +1358,19 @@ export function makeBeach(E) {
   }
   let gen = 0;   // each command starts a new generation; a slower step of an older one (the ending's fade) stops itself
   let turn = null;
+  // R3: estimate when four out of five walkers will clear the gate. Use the
+  // scripted walk speed from 3d-crowd and each actual start delay, once per trip.
+  let returnMs = SCROLL_MS;
+  function gateETA(w) {
+    const route = tripRoute(w.lane ??= rnd(-1, 1));
+    let ms = w.upAt - t0, x = w.x, y = w.y;
+    for (let i = routeSegment(w, route); i >= 0; i--) {
+      const [px, py] = route[i];
+      ms += 1000 * Math.hypot(px - x, py - y) / (C.walkSpeed(y, true) * TRIP);
+      x = px; y = py;
+    }
+    return ms;
+  }
   const clubCam = () => ({ x: 960, y: 540, z: C.WIDE_Z });
   function beginTrip(toBeach) {
     const now = performance.now(), reversing = B.mode === 'toClub' || B.mode === 'toBeach';
@@ -1400,7 +1418,19 @@ export function makeBeach(E) {
       B.mode = 'toClub';
       // they set off up over ~6 s, not all in one frame (8 Dec 2026: that frame took ~0.1 s); the walkers off the end
       // of the beach go at once
-      for (const w of C.walkers.values()) { w.departAt = null; if (w.beach?.gone) toClub(w); else if (w.beach && !w.beach.back) w.upAt = t0 + rnd(0, 6000); }
+      const arrivals = [];
+      for (const w of C.walkers.values()) {
+        w.departAt = null;
+        if (w.beach?.gone) toClub(w);
+        else if (w.beach && !w.beach.back) {
+          w.upAt = t0 + rnd(0, 6000);
+          if (!w.jan && !w.leaving && !inClub(w)) arrivals.push(gateETA(w));
+        }
+      }
+      arrivals.sort((a, b) => a - b);
+      // Allow a second for sand detours and stepping through the waypoints.
+      returnMs = clamp((arrivals[Math.ceil(arrivals.length * 0.8) - 1] || 0) + 1000, SCROLL_MS, 40_000); // R3: bound slow walks
+      if (turn && arrivals.length) turn.duration = Math.max(turn.duration, returnMs);
       note('back to the club');
     } else if (mode === 'ending') {
       if (B.mode === 'ending') return;   // already playing
@@ -1563,13 +1593,23 @@ export function makeBeach(E) {
     const e = smoother(t / d2);
     return { x: lerp(S.x, L.x, e), y: lerp(S.y, L.y, e), z: lerp(S.z, L.z, e), done: t >= d2 };
   }
+  // R3: integrate a smoothstep speed ramp at each end. Cruise between the
+  // ramps, with continuous speed and acceleration and no hold on the beach.
+  function returnProgress(ms) {
+    const ramp = Math.min(3000, returnMs / 5);
+    const rampDistance = (u) => ramp * u ** 3 * (1 - 0.5 * u);
+    const t = clamp(ms, 0, returnMs), distance = returnMs - ramp;
+    if (t < ramp) return rampDistance(t / ramp) / distance;
+    if (t > returnMs - ramp) return 1 - rampDistance((returnMs - t) / ramp) / distance;
+    return (t - ramp / 2) / distance;
+  }
   B.camAt = (now) => {
     if (B.mode === 'club' || !landing) return null;
     const L = landingCam();
     if (turn && (B.mode === 'toClub' || B.mode === 'toBeach')) return turnCam(now);
     if (B.mode === 'toBeach') { const c = downCam(now, L); return { x: c.x, y: c.y, z: c.z }; }
     if (B.mode === 'toClub') {
-      const e = smoother(clamp((now - t0) / SCROLL_MS, 0, 1)), to = { x: 960, y: 540, z: C.WIDE_Z };
+      const e = returnProgress(now - t0), to = clubCam();
       return { x: lerp(camFrom.x, to.x, e), y: lerp(camFrom.y, to.y, e), z: lerp(camFrom.z, to.z, e) };
     }
     if (B.mode === 'ending' && endingLanding) {
@@ -1582,7 +1622,7 @@ export function makeBeach(E) {
     if (!C) return;
     if (B.mode === 'club') { settleReturns(t); if (P) stepCrossing(); return; }
     const rest = B.mode === 'toBeach' && !turn ? CAM_HOLD_MS : 0;
-    const f = clamp((t - t0 - rest) / (turn?.duration ?? SCROLL_MS), 0, 1);
+    const f = clamp((t - t0 - rest) / (turn?.duration ?? (B.mode === 'toClub' ? returnMs : SCROLL_MS)), 0, 1);
     if (B.mode === 'toBeach') {
       B.sun = turn ? lerp(turn.sun, 1, smoother(f)) : Math.max(B.sun, band(0.12, 0.5, f));
       if (turn ? f >= 1 : landing && downCam(t, landingCam()).done) {

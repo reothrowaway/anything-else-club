@@ -85,25 +85,24 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
 
-  // the quad: the four corners (stage px) found on the screen surface by the page camera's rays
+  // R3: the rounded stage corners hit the bevel, sometimes on different faces. Project
+  // all four rays onto the actual display plane sampled well inside its frame.
   const ray = new THREE.Raycaster(), pts = [];
   const surf = meshes.filter((m) => /^Screen • dark display surface/.test(m.userData.name || m.parent?.userData.name || ''));
-  let normal = null;
+  ray.setFromCamera(new THREE.Vector2((c[0][0] + c[2][0]) / W - 1, 1 - (c[0][1] + c[2][1]) / H), pageCam);
+  const hit = ray.intersectObjects(surf, false)[0];
+  const panel = hit && new THREE.Plane().setFromNormalAndCoplanarPoint(
+    hit.face.normal.clone().transformDirection(hit.object.matrixWorld), hit.point);
   for (const [x, y] of c) {
     ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), pageCam);
-    let h = ray.intersectObjects(surf, false)[0] || ray.intersectObjects(meshes, false)[0];
-    if (!h) return null;
-    pts.push(h.point.clone());
-    if (!normal && h.face) normal = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+    const p = panel ? ray.ray.intersectPlane(panel, new THREE.Vector3()) : ray.intersectObjects(meshes, false)[0]?.point;
+    if (!p) return null;
+    pts.push(p);
   }
-  // lifted off the surface a little toward the viewer (no z-fighting)
-  const toCam = pageCam.getWorldDirection(new THREE.Vector3()).negate();
-  // (M42: 10 cm straight toward the page camera: the three corners' plane leans a little off the panel's surface, which
-  // hid the right end of the lines at px=1; along the view the picture keeps its exact place)
-  const lift = toCam.clone().multiplyScalar(0.10);
+  // R3: without a display plane the four mesh hits need not be coplanar.
+  if (!panel) pts[2] = pts[1].clone().add(pts[3]).sub(pts[0]);
+  const lift = pageCam.getWorldDirection(new THREE.Vector3()).multiplyScalar(-0.02);
   const geo = new THREE.BufferGeometry();
-  // M42: one affine map like the club page's (corners 0, 1 and 3; the fourth follows), so the text rows stay parallel
-  pts[2] = pts[1].clone().add(pts[3]).sub(pts[0]);
   const P = pts.map((p) => p.add(lift));
   geo.setAttribute('position', new THREE.Float32BufferAttribute([...P[0].toArray(), ...P[1].toArray(), ...P[2].toArray(), ...P[3].toArray()], 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));

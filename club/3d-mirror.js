@@ -1,7 +1,7 @@
 // M45 (11 Dec 2026, parity fix 9): the beach's page pieces in depth. On the club page the beach's own pieces (the
 // lifeguard, the volleyball and its shadow, the frisbee, beach-life's gulls, flock, flag, embers, paddleboarder and
 // splash, the limbo set of club/beach-shows.js) are elements in its people layer with a depth (z-index = ground y x 8),
-// so a chatter in front of one covers it and the tower's front rail covers the lifeguard. The 3D page runs the same
+// so a chatter in front of one covers it. The 3D page runs the same
 // code, but its people layer (#ev) lies over the whole 3D picture. Here each such picture (an <img>, a <canvas>, or an
 // element whose background is a picture: a sheet cell, a DGG emote) is drawn in the 3D room instead: an upright cutout
 // covering exactly the element's rectangle from the page camera, standing at the depth of its ground point (the z-index's
@@ -11,7 +11,7 @@
 // and anything over the ending's video (outside #ev) are left as they are. `?mirror=0` turns it off.
 import { bgPosition } from './3d-emotes.js';
 
-export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null }) {
+export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, stageRight, viewDir, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null }) {
   const entries = new Map();   // element -> entry
   const bases = new Map();     // picture url / element -> base texture
   // (a picture from another origin, as DGG's emote sheets: through this server's emote proxy, as 3d-emotes.js does, so
@@ -148,11 +148,13 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       // where it is on the stage (zoom 1) and how big
       const x0 = (r.left - lr.left) / (fitK * z), y0 = (r.top - lr.top) / (fitK * z), W = r.width / (fitK * z), H = r.height / (fitK * z);
       const xc = x0 + W / 2, bottom = y0 + H;
-      // (a piece reaching below its ground point stands at its bottom edge; one marked m3dFeet, the lifeguard, at its feet)
-      const feet = e.feet ??= !!el.closest('[data-m3d-feet]');
-      const ry = feet ? bottom - FEET_UP : Math.max(gy, bottom - 1);
-      const hh = hAt(xc, ry);
-      posAt(xc, ry, hh ?? seaY ?? 0, P);
+      // R3: sample the deck once at the lookout's anchor. The bottom of the binocular
+      // sprite is up by the face, so sampling there put the lenses behind the emote.
+      const feet = e.feet ??= el.closest('[data-m3d-feet]') || false;
+      const rx = feet ? parseFloat(feet.style.left) : xc;
+      const ry = feet ? parseFloat(feet.style.top) - FEET_UP : Math.max(gy, bottom - 1);
+      posAt(rx, ry, hAt(rx, ry) ?? seaY ?? 0, P);
+      if (feet) P.addScaledVector(stageRight, (xc - rx) * k).addScaledVector(viewDir, el === feet.lastElementChild ? -0.02 : 0);
       e.sp.position.copy(P).addScaledVector(up, (ry - bottom) * k);
       e.sp.scale.set(W * k, H * k, 1);
       e.sp.material.opacity = op;
