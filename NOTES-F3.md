@@ -8,8 +8,8 @@ The 3D page selects [club3d-d](club/art/club3d-d/manifest.json) and
 Either query override also works alone. Keep C, R3 and the shared beach-j files when packaging.
 The two movie files remain unchanged. The editable corrections are local.
 
-**Current revision** · See [Fix round 1](#fix-round-1) for the revised defaults, storage,
-beach timing and review results. The first-pass implementation and timing notes below
+**Current revision** · See [Fix round 2](#fix-round-2) for the outbound warm-up and timing.
+[Fix round 1](#fix-round-1) covers the atlas, candle and globe changes. The first-pass notes below
 record the version reviewed at `65c4c74`.
 
 ## Review sheet
@@ -350,3 +350,132 @@ The updated sheet includes the two first-F3 comparisons with the candle active a
 the globe lit. The room, outbound trip and beach loaded at 1080p, 1440p and 4K.
 The 1440p run also used `rain=1` to exercise rain over the new tiles. Full captures
 and traces remain local. The current pack checks are in `qa-out/verify-fix.txt`.
+
+## Fix round 2
+
+12 Dec 2026 · `astra-f3` after the fast-forward to `828fdb330c23ece1d81dd8415aa5c383780d5147`.
+
+### First outbound frames
+
+Claude's `drafts/f1l1` runs put the second R4 interval at 97.0 and 98.8 ms. The latter
+run also had a 276.3 ms fourth interval. R3 had a 94.0 ms twelfth interval in its first
+run. The camera was still holding on the room. All four traces showed constant texture
+versions throughout those first 12 intervals.
+
+The existing full sunset paint already populated all seven detail tiles during pack
+setup. In a separate pre-change diagnostic the R4 shader was present before departure.
+The 13,907,816-byte `anchors.json` request for the ending started 11 ms before the
+first outbound sample and finished downloading 241 ms after it. A 67 ms main-thread
+task started at +242 ms, and the JSON promise resolved at +316 ms. That overlapped
+the 90.9 ms eighth interval. A second guarded browser was active during that diagnostic.
+It is a clue about scheduling, excluded from the A/B results. It cannot establish the
+cause of every recorded hitch.
+
+The R4 load path now explicitly uploads the painted 960 × 804 plate and 480 × 306
+atlas, then draws the beach mesh with the actual `F3_TILES` material into a temporary
+64 × 36 target before marking the pack ready. It uses a cloned camera aimed at the
+beach and restores the previous render target. Both packs start the shared anchor
+request at pack load. Previously its four-second delay allowed a beach command to
+start the JSON work during the trip.
+
+### Isolating the remaining hitch
+
+The first four runs with those changes still showed a long second interval on R4
+(93.6 and 72.8 ms). R3 also had a 90.5 ms first interval in run B. No browser long
+task was reported in the first 600 ms of any of the four. The local traces and full
+statistics for this intermediate build are under `qa-out/round2/trip-*` and
+`qa-out/round2/summary.json`. These include a 522.2 ms R4B return outlier.
+
+Separate short R4 probes under `qa-out/round2/` narrowed it down.
+
+| Probe | Observation |
+|---|---|
+| `proof` | Both canvas uploads completed before readiness, then one draw with seven tiles. The separate 4096 × 3872 walker mask first uploaded on departure. Interval 2 took 81.5 ms. |
+| `proof-mask` | Warming that mask too left a 376.6 ms second interval. The mask code stays unchanged. |
+| `proof-video` | With video preloading disabled just for this diagnostic, the first 12 intervals were 27.7–34.6 ms. |
+| `proof-warm` | With the final preload schedule they were 28.4–45.2 ms. Both canvas textures were at version 2. One offscreen draw and one compiled `F3_TILES` program were observed before departure. |
+
+Both packs now request the existing players' metadata at pack load. The trip still
+sets `preload="auto"`. This avoids starting both media players on the same frame as
+the first departure. In `proof-warm`, Edge had buffered 0.549 s of the 32 s movie and
+0.699 s of the 11 s loop before the command. Both were paused. Preload hints leave
+transfer size up to the browser. The cost is earlier network, decoder and GPU work
+even if nobody visits the beach. The temporary target is disposed after one draw.
+There is no new per-frame pass. Pack readiness does not wait for media or anchors,
+so a slow connection or an immediate command could still overlap their setup.
+No movie, art, camera animation or playback sequence changed.
+
+### Timing method
+
+The final four full runs used the local server on 18786, the guarded Q1 driver and
+`blender-f3/trip.mjs`, identical to the copy in `drafts/f1l1`. Each opened a fresh
+headless Edge with the normal browser frame limiter, a 1920 × 1080 drawing buffer and
+`everyone=1&fps=30&beachpack=/club/art/beach-j/r3/&beachsecs=8` or the R4 path.
+The isolated room restarted between runs. Real chat remained on. No recording or
+screenshots ran during timing.
+
+`blender-f3/round2-stats.mjs` uses the same interval selection and percentile indices
+as `drafts/f1l1/stats.mjs`. Outbound includes the ten-second room hold this time.
+The first interval goes from the first completed `toBeach` frame to the second.
+Only adjacent frames within the same phase count. All outliers remain in the data.
+The local traces are in `qa-out/round2/final/trip-{r3a,r4a,r3b,r4b}/` and the combined
+results are in `qa-out/round2/final/summary.json`.
+
+### First 12 outbound intervals in milliseconds
+
+| Run | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| R3A | 30.0 | 31.3 | 36.0 | 31.0 | 33.6 | 32.8 | 34.0 | 98.7 | 17.3 | 33.4 | 34.5 | 31.7 |
+| R4A | 30.8 | 32.2 | 34.1 | 32.0 | 33.5 | 33.7 | 33.6 | 32.6 | 33.7 | 33.8 | 32.4 | 33.8 |
+| R3B | 31.2 | 32.0 | 35.0 | 32.4 | 32.8 | 33.1 | 33.2 | 33.3 | 33.2 | 33.3 | 33.2 | 35.1 |
+| R4B | 31.4 | 29.4 | 38.9 | 29.0 | 39.0 | 27.7 | 39.0 | 28.3 | 39.4 | 28.9 | 29.3 | 39.3 |
+
+### Phase results
+
+| Run | Phase | Intervals | Mean ms | Median ms | p95 ms | Worst ms | Over 50 ms | Walkers |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| R3A | Outbound | 594 | 33.62 | 33.4 | 34.9 | 170.2 | 3 | 5–22 |
+| R4A | Outbound | 598 | 33.41 | 33.3 | 35.6 | 97.1 | 3 | 4–16 |
+| R3B | Outbound | 599 | 33.33 | 33.4 | 35.0 | 52.9 | 1 | 15–29 |
+| R4B | Outbound | 599 | 33.32 | 30.3 | 40.6 | 67.0 | 2 | 8–30 |
+| R3A | Beach | 360 | 33.33 | 33.3 | 34.3 | 84.1 | 1 | 22–25 |
+| R4A | Beach | 362 | 33.33 | 33.3 | 34.8 | 42.3 | 0 | 17–25 |
+| R3B | Beach | 361 | 33.33 | 33.3 | 34.7 | 77.0 | 1 | 29–38 |
+| R4B | Beach | 366 | 33.42 | 30.3 | 40.4 | 85.3 | 2 | 30–37 |
+| R3A | Return | 1029 | 33.34 | 33.3 | 35.7 | 49.5 | 0 | 25–35 |
+| R4A | Return | 926 | 33.34 | 33.3 | 35.4 | 84.6 | 2 | 25–53 |
+| R3B | Return | 1038 | 33.87 | 32.0 | 40.8 | 607.9 | 2 | 38–58 |
+| R4B | Return | 1040 | 33.33 | 30.5 | 40.8 | 48.1 | 0 | 37–59 |
+
+### Decision and limits
+
+R4 is now the default. The first 12 intervals totaled 396.2 and 399.6 ms on R4,
+compared with 444.3 and 397.8 ms on R3. R4's second intervals fell to 32.2 and
+29.4 ms. Its longest interval in either opening sample was 39.4 ms. The R4A
+97.1 ms maximum came 6.26 seconds into the hold. R4B had more variable pacing
+throughout the trip, including a 40.4 ms beach p95 versus 34.7 ms on R3B.
+Both packs still had later spikes, including a 607.9 ms R3B return interval.
+Two runs per pack with varying real crowds cannot establish smoothness under all
+loads. Both final pairs used DGG traffic. No Kick messages arrived in those runs.
+
+The original `drafts/f1l1/stats.mjs` reproduced every phase result. All four runs
+had zero page warnings, page errors and GL errors. `nvidia-smi` and process checks
+found no Blender job or other Q1 timing browser at launch. GPU sampling reported
+no Blender process during any trip.
+
+The temporary `?beach4` switch is gone. An explicit `?beachpack=/club/art/beach-j/r3/`
+still selects R3. The default fallback order is R4, R3, beach-j, beach-i. Keep
+R3 in the distribution because R4 references its shared assets.
+
+### Checks after changing the default
+
+With no pack override, `blender-f3/ready.mjs` verified the room, departure and beach
+at 1080p, 1440p and 4K. In all three traces, both textures uploaded and the seven-tile
+draw ran before readiness. With the R3 override the detail texture was absent and
+the number of compiled tile programs was zero. All four checks had zero page
+warnings, page errors and GL errors. See `qa-out/round2/default-*` and `rollback/`.
+
+The 1080p run also played the existing 32 s movie through the transition to the
+loop and returned to the live beach. Edge kept only 0.549 s of the main movie
+buffered at landing despite the `auto` hint. At 2.1 s of playback it had 18.0 s
+buffered. This passed on localhost. Slow hosted playback remains unverified.
