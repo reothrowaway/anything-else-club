@@ -307,7 +307,7 @@
     const a = S.byId.get('B8-paddleboarder'), M = a.motion, path = M.examplePathStage, y = path[0][1];
     const x0 = path[0][0], x1 = path[path.length - 1][0];
     if (!P.go) {
-      if (t < P.next) { show(P.s, false); return; }
+      if (t < P.next || window.Beach?.sup?.holdBackground(t)) { show(P.s, false); return; } // R2: alternate with riders and yacht
       P.go = true; P.dir = Math.random() < 0.5 ? 1 : -1; P.x = P.dir > 0 ? x0 : x1; P.v = rnd(M.speedStagePerSecond[0], M.speedStagePerSecond[1]); P.t0 = t;
     }
     P.x += P.dir * P.v * dt;

@@ -347,7 +347,8 @@ export function makeBeachShows(H) {
     const t = performance.now();
     l5.yacht = { id: ++l5.seq, phase: 'wait', manual, t0: t, check: 0, padSeen: false, riders: [], waves: 0, want: dir === 1 || dir === -1 ? dir : 0 };
     if (manual) C.lifeStatus('Party yacht', 'waiting for its turn with the paddleboarder');
-    return l5.cart ? 'waiting for the coconut cart' : paddlerOut() ? 'waiting for the paddleboarder to finish (up to 90 s)' : showOn() ? 'waiting for the show to end' : 'setting off';
+    return l5.cart ? 'waiting for the coconut cart' : B.sup?.busy ? 'waiting for the paddleboarders to return' :
+      paddlerOut() ? 'waiting for the paddleboarder to finish (up to 90 s)' : showOn() ? 'waiting for the show to end' : 'setting off';
   }
   function yachtBoard(Y, t) {
     Y.phase = 'board'; Y.tb = t; Y.dir = Y.want || (Math.random() < 0.5 ? 1 : -1);
@@ -426,6 +427,9 @@ export function makeBeachShows(H) {
     if (B.mode !== 'beach') { yachtEnd(Y, `gone (${B.mode === 'toClub' ? 'the trip back' : B.mode})`); return; }
     if (Y.phase === 'wait') {
       if (H.pending === 'ending') { yachtEnd(Y, 'not now (the ending was asked for)'); return; }
+      // R2: a chatter's lap counts as a pass. Take the next turn on the
+      // landing frame, before the background paddler can reclaim the lane.
+      if (B.sup?.busy) { Y.padSeen = true; return; }
       if (t < Y.check) return;
       Y.check = t + 1000;
       const out = paddlerOut();
