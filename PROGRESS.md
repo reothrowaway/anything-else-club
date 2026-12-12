@@ -1716,3 +1716,13 @@ The worktrees got copies of the untracked models `club/art/club3d-b/` and `club/
   (`club3d.res`) so browsers that saved the old 960x540 default start at 1080p. Standing rule added to AGENTS.md. The HD
   people prototype was not chosen. Checked on 18771 with real chat (label and canvas at each step, zero errors);
   test3dclub deployed.
+- 11:10 12 Dec 2026 (ASTRA-Q5C, Codex session 01a2696e-12b5-74f0-9200-91ec47e9980c; Claude checked and shipped):
+  owner "Yes, build it": HD people. The chatters' cutouts and the jannies are drawn after the room's effects at full
+  output resolution (the room keeps its look; depth from the room's final pass keeps them behind pieces, the screen,
+  rings and event props). Comparison on the real page, 40 of 40 pairs closer to the regular club: 960x540 -72%,
+  1080p -71%, 1440p -66%, 4K -65% (`wt/q5b/qa-out/hd-people/`, nine motion videos). Tools `tools/emote-*.mjs`
+  committed (TEST walkers only through the driver). Independent Opus review: PASS with nits; Claude fixed the
+  tone-mapping one (dc2f956). Open nits: a faint dark rim on soft emote edges at close-ups (straight alpha), supporter
+  glow slightly bright at its edge, a possible first-frame hitch when Quickdraw's lights first come up, cost at 4K and
+  in OBS unmeasured. Shipped: main at dc2f956, test3dclub deployed (8 files SHA-256 match), hosted page with real chat,
+  no errors.
