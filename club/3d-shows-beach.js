@@ -114,7 +114,7 @@ export function makeBeachShows(H) {
       if (!ok || (!c.end && t > c.deadline) || (c.end && t > c.end)) { l3EndRake(c); continue; }
       if (!c.end && j.beach.there) {
         c.end = t + c.dur; c.half = t + c.dur * rnd(0.4, 0.55);
-        if (C.floatAt) { C.floatAt(j, '🧹 on call', '#7ff7f0'); l3Salute(c.c); }
+        if (C.floatAt) { C.floatAt(j, '🧹', '#7ff7f0'); l3Salute(c.c); }
       } else if (c.half && t > c.half && j.beach.there) {   // then the other side of the caller
         c.half = 0;
         const other = l3Beside(c.c, [c.c.x - c.side * 100, c.c.y], 64);
@@ -619,7 +619,7 @@ export function makeBeachShows(H) {
   function cartStop(c, which, t) {
     c.stop = which; c.moving = false; c.face = 'east'; c.stopAt = t; c.lastAct = t; c.callUntil = t + 30_000; c.fillAt = t + 20_000; c.servedHere = 0; c.showSeen = false;
     cartBlock(c, true);
-    C.l5Float(c.vendor, 'COCO FRÍO! {coco}', '#9dff7a');
+    C.l5Float(c.vendor, '{coco}', '#9dff7a');   // (no words over the shows in 3D: owner, 12 Dec 2026)
     const d = C.director;
     l5Peek(c, 'coconut cart', c.pin[0] + 10, c.pin[1] - 42, clamp(d.zoom * 0.72, 1.6, 2.4), 10_000);
     l5note(`coconut cart: stop ${which} (${Math.round(c.pin[0])}, ${Math.round(c.pin[1])}): COCO FRÍO!`);
@@ -719,7 +719,7 @@ export function makeBeachShows(H) {
     }
     if (c.serving) {
       const sv = c.serving, e = t - sv.t0;
-      if (!sv.handed && e > 2000) { sv.handed = true; C.l5Float(sv.w, '+1 {coco}', '#9dff7a'); sv.w.cheerUntil = t + 600; }
+      if (!sv.handed && e > 2000) { sv.handed = true; C.l5Float(sv.w, '{coco}', '#9dff7a'); sv.w.cheerUntil = t + 600; }
       if (e > 4000) {
         c.serving = null; c.servedHere++; c.servedAll = (c.servedAll || 0) + 1; c.lastAct = t;
         c.queue.shift(); cartLeave(c, sv.w);

@@ -74,6 +74,16 @@ function resize(entry, w, h) {
   entry.tex.needsUpdate = true;
 }
 
+// the widest width an emote's folded chain gives it (0: no chain)
+function chainWidth(name) {
+  let w = 0;
+  try {
+    for (const r of document.getElementById('sb-emote-loop')?.sheet?.cssRules || []) {
+      if (r.name === `sb-chain-${name}`) for (const f of r.cssRules) w = Math.max(w, parseFloat(f.style.width) || 0);
+    }
+  } catch { /* not readable */ }
+  return w;
+}
 // a DGG emote: the parked element runs DGG's animation; its computed background says which part of the sheet shows
 async function loadDgg(entry, name, onSize) {
   const el = SB.emoteEl(name, 32);
@@ -83,7 +93,10 @@ async function loadDgg(entry, name, onSize) {
   const cs = getComputedStyle(inner);
   const url = cs.backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1] || SB.emotes.imageUrls?.get(name);
   if (!url) return;
-  const lw = parseFloat(cs.width) || SB.emoteSize(name).w, lh = parseFloat(cs.height) || SB.emoteSize(name).h;
+  // (PARDNER, 12 Dec 2026: an emote whose animations play one after another loops as one chain, shared/core.js
+  // sb-chain-*; PARDNER widens from 54 to 100 px while it throws. The cutout is as wide as its widest frame and each
+  // frame shows the part the element shows then, left-aligned as on the page.)
+  const lw = Math.max(parseFloat(cs.width) || SB.emoteSize(name).w, chainWidth(name)), lh = parseFloat(cs.height) || SB.emoteSize(name).h;
   const [img, anim] = await Promise.all([loadImage(proxied(url)), /\.(gif|webp)(\?|$)/i.test(url) ? decodeFrames(proxied(url)) : null]);
   if (!img) { entry.failed = true; return; }
   entry.img = img; entry.anim = anim; entry.lw = lw; entry.lh = lh; entry.t0 = performance.now();
@@ -129,16 +142,19 @@ function drawDgg(entry, first) {
   const src = fi == null ? img : anim.frames[fi].bmp;
   const r = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight), dw = r[2], dh = r[3];
   const [x, y] = /calc\(/i.test(cs.backgroundPosition) || !Number.isFinite(r[0]) || !Number.isFinite(r[1]) ? bgPosition(cs, lw, lh, dw, dh) : r;
-  const key = `${x.toFixed(1)},${y.toFixed(1)},${dw},${dh},${fi}`;
+  const cw = Math.min(lw, parseFloat(cs.width) || lw);   // (the width the element shows now: narrower than lw mid-chain)
+  const key = `${x.toFixed(1)},${y.toFixed(1)},${dw},${dh},${fi},${cw}`;
   if (!first && key === entry.drawn) return false;
   entry.drawn = key;
   const g = entry.g, rep = !/no-repeat/.test(cs.backgroundRepeat) && /repeat/.test(cs.backgroundRepeat);
   g.clearRect(0, 0, entry.cv.width, entry.cv.height);
   g.imageSmoothingEnabled = false;
+  g.save(); g.beginPath(); g.rect(0, 0, cw * S, lh * S); g.clip();
   if (rep && dw > 0) {
     let x0 = x % dw; if (x0 > 0) x0 -= dw;
-    for (let xx = x0; xx < lw; xx += dw) g.drawImage(src, xx * S, y * S, dw * S, dh * S);
+    for (let xx = x0; xx < cw; xx += dw) g.drawImage(src, xx * S, y * S, dw * S, dh * S);
   } else g.drawImage(src, x * S, y * S, dw * S, dh * S);
+  g.restore();
   entry.tex.needsUpdate = true;
   return true;
 }

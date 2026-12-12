@@ -161,7 +161,7 @@ export function makeClubShows(C, H) {
       const k = n++;
       setTimeout(() => j.l3Call?.c === c && walkers.get(w.key) === w && floatAt(w, 'o7', '#cfe8ff'), 200 + k * 140);
     }
-    floatAt(j, '🧹 on call', '#7ff7f0');
+    floatAt(j, '🧹', '#7ff7f0');   // (no words over the shows in 3D: owner, 12 Dec 2026)
   }
   // a patch of club floor by the caller (not the dance floor, not right on top of them)
   // (a route is searched for at most three of them: a chat line mustn't cost a frame)
@@ -459,7 +459,7 @@ export function makeClubShows(C, H) {
         if (k >= 1) {
           s.phase = 'kick'; s.kickAt = t;
           for (const m of s.spread) if (m.w.emote?.name) face(m.w, m.to[0] < CONGA_KICK[0] ? -1 : 1);
-          l5Float(lead, '¡OLÉ!', '#ffe27a');
+          l5Float(lead, '🎉', '#ffe27a', { emoji: true });
           s.spread.forEach((m, i) => { if (i % 3 === 2) setTimeout(() => events.running?.s === s && l5Float(m.w, '🎉', '#ffe9a8', { emoji: true }), 200 + i * 110); });
           cheer('__conga');
         }
@@ -662,7 +662,7 @@ export function makeClubShows(C, H) {
       if (o.emote?.name) face(o, w.x - o.x);
       if (n < 3) {
         const i = ++n;
-        setTimeout(() => l5.sp === S && walkers.get(o.key) === o && floatAt(o, ['😂', 'LOL', '😮'][i % 3], '#ffe9a8'), 500 + i * 220);
+        setTimeout(() => l5.sp === S && walkers.get(o.key) === o && floatAt(o, ['😂', '🤣', '😮'][i % 3], '#ffe9a8'), 500 + i * 220);
       }
     }
     l5note(`spill: ${w.nick} slipped${w === S.w ? ' (the spiller)' : ''}`);
@@ -742,7 +742,7 @@ export function makeClubShows(C, H) {
       S.phase = 'wet'; S.tw = t; W.holds = -1;
       S.puddle = l5Sprite(l5.art.puddle, 2); S.puddle.at(S.p[0], S.p[1]); S.puddle.frame(0, 0);
       spillSheen(S);
-      l5Float(W, ['OOPS!', 'NOOO', 'OOPS!'][Math.floor(Math.random() * 3)], '#ffb3c8');
+      l5Float(W, '😱', '#ffb3c8', { emoji: true });
       const back = nearestClear([S.p[0] - S.dir * 66, S.p[1] - 30]);   // a step back and away (L5b: out of the slip lane, behind it from the camera)
       W.atMark = false; W.pause = 0; go(W, back);
     }
@@ -774,7 +774,7 @@ export function makeClubShows(C, H) {
       const w = sl.w, e = (t - sl.t0) / 1000;
       if (!here(w) || !w.script) { sl.done = true; continue; }
       if (e < 0.35) { w.x = sl.x0 + sl.dir * 18 * Math.sin((Math.PI / 2) * (e / 0.35)); w.tx = w.x; }
-      else if (!sl.oof) { sl.oof = true; w.x = w.tx = sl.x0 + sl.dir * 18; l5Float(w, ['OOF', 'OOF!', 'OUCH'][Math.floor(Math.random() * 3)], '#ffe27a'); }
+      else if (!sl.oof) { sl.oof = true; w.x = w.tx = sl.x0 + sl.dir * 18; l5Float(w, '💫', '#ffe27a', { emoji: true }); }
       if (e >= 2.05) { sl.done = true; w.pose = null; release(w); if (w === W) S.wHeld = false; w.cheerUntil = t + 600; }
     }
     // the spiller walks on 2.5 s after someone else slipped

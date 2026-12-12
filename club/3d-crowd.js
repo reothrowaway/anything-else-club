@@ -663,7 +663,7 @@ export function makeCrowd(E) {
     w.dancer = false;
     walkers.set(key, w);
     go(w, janTarget(w));
-    setTimeout(() => { if (walkers.get(key) === w) { floatAt(w, '🧹 janny on duty', '#7ff7f0'); salute(w); } }, 600);
+    setTimeout(() => { if (walkers.get(key) === w) { floatAt(w, '🧹', '#7ff7f0'); salute(w); } }, 600);
     return w;
   }
   function salute(j) {
@@ -1154,12 +1154,9 @@ export function makeCrowd(E) {
     }
     return held;
   }
-  function beachCaption(p, big, small) {
-    const el = evEl('thanks', '', p[0], p[1]);
-    el.textContent = big;
-    const detail = document.createElement('small'); detail.textContent = small; el.append(detail);
-    return el;
-  }
+  // (owner, 12 Dec 2026: "the only one that should have like an interface or something showing is the quick draw":
+  // the 3D club shows no captions over the beach shows; a detached element keeps the shows' own code unchanged)
+  function beachCaption() { return document.createElement('div'); }
   function wear(w, name) { if (!SB.emotes.names.has(name) || w.emote?.name === name) return; w.costume = w.emote; setEmote(w, { t: 'emote', name }); }
   function unwear(w) { if (w.costume) { const c = w.costume; w.costume = null; w.emote = null; setEmote(w, c); } }
   function fillRole(test, costume, taken, near) {
@@ -1530,8 +1527,9 @@ export function makeCrowd(E) {
         gildLeader(w, true);
         events.camera = { x: w.x, y: w.y - 50, z: clamp(director.zoom * 1.1, 1.4, 3) };
         if (s.caption) s.caption.style.transform = `translate(${w.x}px, ${w.y - 140}px) translate(-50%, -50%)`;
-        if (!s.light) s.light = evEl('vicelight', '<b></b>', w.x, w.y, Math.round(w.y) - 1);
-        s.light.style.transform = `translate(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px) translate(-50%, -88%)`;
+        // (owner, 12 Dec 2026: Dear Leader's arrival "shouldn't have like a spotlight shining from above")
+        if (!s.light && s.c.title !== 'DEAR LEADER') s.light = evEl('vicelight', '<b></b>', w.x, w.y, Math.round(w.y) - 1);
+        if (s.light) s.light.style.transform = `translate(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px) translate(-50%, -88%)`;
         if (!s.hailed && (w.atMark || (!s.beach && e > 6000))) {
           s.hailed = t;
           let n = 0;

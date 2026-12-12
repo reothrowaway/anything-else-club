@@ -243,6 +243,61 @@
       if (m && (r.style?.animationName || '').split(',').some((n) => posAnims.has(n.trim()))) sheets.add(m[1]);
     }
     for (const n of sheets) out.push(`.sb-emote > .emote.${n} { background-repeat: repeat !important; }`);
+    // Emotes that play a few animations one after another (owner, 12 Dec 2026: PARDNER "just loops the first few frames").
+    // December's PARDNER draws (1.1 s), pauses (.3 s) and reloads (.167 s): three animations, each once, started by delays.
+    // Made endless by the rule above, all three ran at once from the start and the short reload kept overriding the draw.
+    // A chain like that (every part once, each starting after the one before, at least two moving the sheet) is folded
+    // here into one keyframes of the whole run, and that loops. Properties a part sets besides the sheet (PARDNER widens
+    // to 100 px while it draws) go back to the emote's own value when the next part starts, as in DGG's chat.
+    const kfs = new Map(rules.filter((kf) => kf.type === 7).map((kf) => [kf.name, kf]));
+    const secs = (v) => { const n = parseFloat(v) || 0; return /ms$/.test(v) ? n / 1000 : n; };
+    const splitList = (v) => (v || '').split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
+    for (const r of rules) {
+      const m = /^\.emote\.([A-Za-z0-9_-]+)$/.exec(r.selectorText || '');
+      if (!m || PLAY_ONCE.includes(m[1]) || !r.style?.animationName) continue;
+      const st = r.style, names = splitList(st.animationName);
+      if (names.length < 2 || names.some((n) => !kfs.has(n))) continue;
+      const list = (v, d) => { const a = splitList(v); return names.map((_, i) => (a.length ? a[i % a.length] : d)); };
+      const durs = list(st.animationDuration, '0s').map(secs), dels = list(st.animationDelay, '0s').map(secs);
+      const counts = list(st.animationIterationCount, '1'), tfs = list(st.animationTimingFunction, 'ease');
+      if (counts.some((c) => c !== '1')) continue;
+      let ok = true, moves = 0;
+      names.forEach((n, i) => {
+        if (i && dels[i] < dels[i - 1] + durs[i - 1] - 0.01) ok = false;
+        if ([...kfs.get(n).cssRules].some((fr) => fr.style.backgroundPosition || fr.style.backgroundPositionX)) moves++;
+      });
+      const T = Math.max(...names.map((_, i) => dels[i] + durs[i]));
+      if (!ok || moves < 2 || !(T > 0)) continue;
+      // the emote's own values (no animation) for the properties a part sets besides the sheet
+      const probe = document.createElement('span');
+      probe.className = `emote ${m[1]}`;
+      probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;animation:none';
+      document.body.append(probe);
+      const base = getComputedStyle(probe);
+      const keys = [];   // [time s, css]
+      let carried = new Set();
+      names.forEach((n, i) => {
+        const frs = [...kfs.get(n).cssRules];
+        const own = new Set(frs.flatMap((fr) => [...fr.style]));
+        const back = [...carried].filter((p) => !own.has(p) && !/^background/.test(p)).map((p) => `${p}: ${base.getPropertyValue(p)};`).join(' ');
+        frs.forEach((fr, j) => {
+          for (let k of fr.keyText.split(',')) {
+            k = k.trim();
+            const pc = k === 'from' ? 0 : k === 'to' ? 100 : parseFloat(k);
+            if (!Number.isFinite(pc)) continue;
+            const css = fr.style.cssText.replace(/(^|;)\s*animation-timing-function\s*:[^;]*;?/g, '$1').trim();
+            const tf = pc >= 100 ? 'step-end' : (fr.style.animationTimingFunction || tfs[i]);   // (a part's end holds until the next)
+            keys.push([dels[i] + durs[i] * pc / 100, `${pc <= 0 ? back : ''} ${css} animation-timing-function: ${tf};`]);
+          }
+        });
+        own.forEach((p) => carried.add(p));
+      });
+      probe.remove();
+      keys.sort((a, b) => a[0] - b[0]);
+      const kname = `sb-chain-${m[1]}`;
+      out.push(`@keyframes ${kname} { ${keys.map(([t, css]) => `${(Math.min(100, t / T * 100)).toFixed(3)}% { ${css} }`).join(' ')} }`);
+      out.push(`.sb-emote > .emote.${m[1]} { animation: ${kname} ${T}s linear infinite !important; }`);
+    }
     for (const n of PLAY_ONCE) out.push(`.sb-emote > .emote.${n}, .sb-emote > .emote.${n}::before, .sb-emote > .emote.${n}::after { animation-iteration-count: 1 !important; }`);
     let st = document.getElementById('sb-emote-loop');
     if (!st) { st = document.createElement('style'); st.id = 'sb-emote-loop'; }
