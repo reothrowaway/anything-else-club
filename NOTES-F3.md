@@ -8,17 +8,25 @@ The 3D page selects [club3d-d](club/art/club3d-d/manifest.json) and
 Either query override also works alone. Keep C, R3 and the shared beach-j files when packaging.
 The two movie files remain unchanged. The editable corrections are local.
 
+**Current revision** · See [Fix round 1](#fix-round-1) for the revised defaults, storage,
+beach timing and review results. The first-pass implementation and timing notes below
+record the version reviewed at `65c4c74`.
+
 ## Review sheet
 
-Open `wt/f3/qa-out/f3-sheet.png` at 100%. The top nine rows are unscaled 424 × 204 page crops.
+Open `wt/f3/qa-out/f3-sheet.png` at 100%. The top ten rows are unscaled 424 × 204 page crops.
 Read each pair horizontally. Both versions use the same camera and crop within each resolution.
-The 4K columns cover less ground. The bottom rows show two moments with the beat running at
+The 4K columns cover less ground. Rows labeled “revision” compare the first F3 against
+this revision. The other pairs compare C + R3 against this revision. The two roof buzz
+rows show the live gain over time. The bottom rows show two moments with the beat running at
 1080p and two native 960 × 540 Blender draft comparisons. The small arrow identifies the gray
 facet in the original loop. Live walkers, reflections, flutter and candle frames vary between loads.
 
-`qa-out/sheet-sources.json` lists the cuts. The raw page shots and traces are in `oldHD`, `today`
+`qa-out/sheet-sources.json` lists the cuts. The raw page shots and traces are in
+`fixHD`, `buzzHD`, `fixUHD`, `fixQHD`, `oldHD`, `today`
 (net and parasol only), `newHD`, `c4`, `oldUHD`, `newUHD`, `newQHD`, `beatC` and `beatD` under
-`qa-out/`. Keep this material local. Independent Opus 5.5 review is pending with Claude.
+`qa-out/`. Keep this material local. Claude's independent Opus 5.5 review requested
+changes to R4 and passed the model and ending draft with nits.
 
 ## Room
 
@@ -43,8 +51,8 @@ pixel edge and the rest of the stage keeps its original resolution.
 **QA5 #16 · Window lounge.** The deep channels used narrow, nearly black strips. I widened
 12 seam profiles by 16%, sampled a softer plum and shaded across the existing 39 stations per
 cushion. The piping and crescent stay in place. UV and position edits add no vertices or
-textures. The first pair shows normal playback. The second isolates the upholstery by hiding
-only `loop.table-flame-1479.png` for one QA capture. The blocky moving marks across the
+textures. In `qa-out/newHD/`, `sofa.png` shows normal playback and `noFlame.png` isolates
+the upholstery by hiding only `loop.table-flame-1479.png`. The blocky moving marks across the
 back and top edge mostly disappear in that control. They come from the separate candle
 reflection loop. That animation, its brightness and the life code remain untouched. Small
 steps and some dark marks are still visible during playback.
@@ -199,6 +207,146 @@ R1. Keep it with the local QA folder when retiring the worktree.
    `qa-out/ab-results.txt`. The initial setup attempt stopped before measurement because
    the page reparents hinged doors. The working test matches the meshes by name.
 
-The branch contains only the two runtime files, new runtime art and these notes.
-Claude coordinates the independent review and any subsequent integration. The ending
-movies need separate approval before replacement.
+Claude coordinates the independent review and any subsequent integration.
+
+## Fix round 1
+
+12 Dec 2026 · Follow-up to the independent review of `65c4c74` · Same session and worktree.
+The owner's live WebGL ending belongs to E1. F3 did no additional ending work.
+
+### Beach composition and cost
+
+R4 **depends on R3**. Keep `beach-j/r3/scene.json`, `club-sunset.png`, `park-night.png` and
+`park-sunset.png` in R3, plus the shared assets in beach-j. R4 now contains ten new files
+(1,189,057 bytes). Its 172 checksums cover 170 assets, the manifest and the shared scene.
+The stage, park fade and 3D depth geometry stay in their original coordinates.
+
+The first roof detail painted lit pink over the animated tube. The existing cabin holdout
+also contains a baked bright edge. The new pack separates dim enamel from the additive
+trim. Both detail pieces sort at −1100, before the −1000 lights. The small trim light has
+the same tower-neon circuit as the large glow in `3d-beach-life.js`. Its emission falls
+only on opaque enamel. The foreground is composed separately from the low-resolution
+cabin. The glow remains visible and the cabin can no longer repaint the new edge.
+
+Both packs use a **960 × 804** plate. R4 packs the roof, net and five fluttering canopies
+into one **480 × 306** texture. The 3D beach material samples it within the existing
+projection and depth visibility test. This adds no separate geometry or draw. The
+lifeguard, poles, depth masks, weather grid and broad beach pixels keep their placements.
+The shader applies the sunset fade. The small texture changes when visible animation
+frames, circuit gain or rain change. The umbrella artwork retains the shared wind clock.
+All 240 mask frames match the original alpha at 2× and retain their original bounds.
+
+Each small RGBA8 copy costs 587,520 bytes (0.56 MiB). A complete update of **both**
+textures is 3,674,880 bytes, 19.0% above R3 and 70.2% below the first F3. At 24 redraws/s
+that works out to 84.1 MiB/s versus 70.7 for R3 and 282.7 for the first F3. These figures
+count nominal texture bytes. They exclude driver optimizations and decoded source sheets.
+
+### Sofa and globes
+
+The old 65 × 51 candle cells contained opaque samples of the upholstery. The model D
+override `club3d-d/lounge-flame.png` softens the premultiplied reflection in each cell,
+keeps the flame core pixels and uses the existing soft sprite blend so partial alpha
+survives. All 72 original center regions compare byte-for-byte, with the original 14
+distinct cells and 12 fps clock. Other candles and rollback models still use pack-m.
+The new file is 149,491 bytes and replaces the same decoded dimensions on D.
+
+The globe chart now steps its radius at one eighth of the shell radius, retaining
+the warm white center. The updated D GLB is 40,007,776 bytes, 698,288 above C.
+Its SHA-256 is `c909e07bffa469e1ce5287a460f5e71ad54faf356d3ff0d47e42cc828ca69f42`.
+The geometry count and chart dimensions are unchanged from the first F3.
+`3d-test.html` now identifies D as the default and C as the R1 rollback.
+
+### Round-trip timing
+
+The local server used port 18786. The Q1 driver ran one guarded headless Edge at a
+time, at 1920 × 1080 with browser vsync disabled. The page itself supplied the 30, 60
+and uncapped settings. Model D and its new candle were common to both packs. Each
+run started with an isolated room restart, live chat, the director and timed events
+off, the normal scroll duration and the same 1.25× wide camera. No recording or
+screenshots ran during the tests. The order was R3/R4, R4/R3, R3/R4.
+
+`blender-f3/trip.mjs` sampled at the end of the page's actual render loop, after
+the FPS limiter. Outbound timing starts when the camera leaves the room's resting
+position, omits the initial ten-second hold and includes the monument stop. The
+beach stay lasts about 12 seconds. The return lasts as long as each live group takes.
+Each interval ends with the next completed frame. The raw traces are in
+`qa-out/trip{3,4}-{30,60,0}/`. Run `blender-f3/trip-stats.py` to reproduce
+`qa-out/trip-results.json`. Upload estimates count texture version changes at
+four bytes per pixel. The worst frames are included.
+
+| Cap | Phase | Pack | Walkers | FPS | Mean ms | p95 ms | Worst ms | Frames over 50 ms | MiB/s |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 30 | Outbound | R3 | 50–88 | 30.03 | 33.30 | 43.40 | 94.8 | 4 | 63.35 |
+| 30 | Outbound | R4 | 51–90 | 29.99 | 33.34 | 43.60 | 68.7 | 5 | 66.79 |
+| 30 | Beach | R3 | 86–90 | 30.00 | 33.33 | 44.80 | 47.0 | 0 | 69.86 |
+| 30 | Beach | R4 | 87–90 | 29.99 | 33.34 | 43.06 | 47.3 | 0 | 83.35 |
+| 30 | Return | R3 | 82–90 | 30.00 | 33.34 | 47.20 | 73.1 | 6 | 63.91 |
+| 30 | Return | R4 | 82–90 | 30.01 | 33.33 | 45.72 | 73.1 | 5 | 68.87 |
+| 60 | Outbound | R3 | 18–28 | 60.01 | 16.66 | 23.30 | 38.8 | 0 | 63.65 |
+| 60 | Outbound | R4 | 11–27 | 59.97 | 16.67 | 23.73 | 47.1 | 0 | 67.08 |
+| 60 | Beach | R3 | 28–45 | 59.82 | 16.72 | 24.11 | 68.2 | 1 | 70.70 |
+| 60 | Beach | R4 | 27–38 | 59.77 | 16.73 | 24.30 | 72.5 | 1 | 83.75 |
+| 60 | Return | R3 | 45–65 | 59.94 | 16.68 | 26.20 | 53.6 | 1 | 65.01 |
+| 60 | Return | R4 | 38–52 | 59.96 | 16.68 | 26.20 | 54.8 | 1 | 69.77 |
+| None | Outbound | R3 | 22–83 | 231.06 | 4.33 | 6.70 | 22.6 | 0 | 63.68 |
+| None | Outbound | R4 | 10–23 | 334.39 | 2.99 | 4.60 | 23.0 | 0 | 67.03 |
+| None | Beach | R3 | 83–88 | 211.64 | 4.73 | 6.41 | 48.4 | 0 | 70.62 |
+| None | Beach | R4 | 23–28 | 325.58 | 3.07 | 4.40 | 54.5 | 1 | 83.26 |
+| None | Return | R3 | 82–90 | 160.69 | 6.22 | 10.10 | 43.8 | 0 | 64.95 |
+| None | Return | R4 | 28–45 | 225.52 | 4.43 | 8.40 | 35.7 | 0 | 70.06 |
+
+Both packs met the 30 and 60 fps targets on average. At 30 the two runs each had
+ten intervals above 50 ms across the two moves. At 60 each had one on the beach
+and one on the return. R4's 72.5 ms beach frame overlapped a 54 ms browser task.
+The cap does not guarantee smooth delivery. The uncapped runs drew very different
+crowds, so their FPS difference cannot establish a pack speedup.
+
+I repeated the uncapped comparison in reverse order with `max=12` on both pages,
+waiting for live traffic before leaving. The page allows extra walkers while people
+leave. These are the observed counts in the `-equal` runs.
+
+| Phase | Pack | Walkers | FPS | Mean ms | p95 ms | Worst ms | Frames over 50 ms | MiB/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Outbound | R3 | 21–22 | 265.34 | 3.77 | 5.70 | 24.4 | 0 | 63.68 |
+| Outbound | R4 | 21–22 | 208.62 | 4.79 | 8.20 | 56.7 | 1 | 66.87 |
+| Beach | R3 | 16–22 | 214.08 | 4.67 | 7.10 | 116.0 | 1 | 70.14 |
+| Beach | R4 | 21–22 | 269.83 | 3.71 | 5.40 | 97.8 | 1 | 83.81 |
+| Return | R3 | 14–22 | 204.25 | 4.90 | 7.30 | 30.9 | 0 | 64.73 |
+| Return | R4 | 18–22 | 223.43 | 4.48 | 8.00 | 25.2 | 0 | 69.56 |
+
+R4 averaged 1.02 ms slower outbound in this repeat. Some of that difference appeared
+before the first detail update. For camera y below 1100, mean intervals were 4.90 ms
+on R3 and 6.95 ms on R4. Both recorded zero detail updates in that segment. R4's 56.7 ms
+outbound interval overlapped a 56 ms browser task. Both beach maxima overlapped
+long tasks (116 ms on R3, 97 ms on R4). R4 had lower mean intervals at the beach and
+on return. These separate live runs cannot isolate the shader cost or attribute a
+specific stall. There is still a risk of occasional stutter.
+
+All eight runs passed the pack, size, cap and WebGL checks. GPU checks before each
+test found no competing render or timing job. The 575 monitor readings during the
+runs found no Blender process, with a largest gap of 1.049 s. The page logged no
+errors or warnings. DGG was active. No live Kick lines arrived during these samples.
+OBS, hosted playback and higher-resolution frame timing were outside this check.
+
+### Natural buzz and page checks
+
+The Q1 scenario `capture.mjs` with `BUZZ=1` uses `buzz.mjs` to capture the rendered page
+buffer at the 2.5× tower camera on each gain change. It observes the actual tower
+circuit without forcing the gain or advancing the clock. In `qa-out/buzzHD` and
+`qa-out/fixUHD`, the sampled trim and original tower gains agreed on every redraw with
+both readings available. There were 477 and 432 redraws respectively. The initial 4K
+sample was still settling and had no tower gain reading, so the sheet uses the next
+settled, full-gain frame for the 4K pair. The center of a fixed tube patch measured
+as follows in the page buffer, with RGB values rounded.
+
+| Buffer | Gain sequence shown | Full RGB | Lowest RGB | Recovered RGB |
+|---|---|---|---|---|
+| 1080p | 1 → 0.32 → 0.39 → 1 | 255, 173, 231 | 200, 112, 169 | 255, 173, 231 |
+| 4K | 1 → 0.28 → 0.24 → 1 | 255, 173, 231 | 194, 104, 160 | 255, 173, 231 |
+
+`blender-f3/buzz-check.py` checks the settled framing, brightness changes and recovery.
+The sofa sprite advanced through 16 visible samples on both runs using the new file.
+The updated sheet includes the two first-F3 comparisons with the candle active and
+the globe lit. The room, outbound trip and beach loaded at 1080p, 1440p and 4K.
+The 1440p run also used `rain=1` to exercise rain over the new tiles. Full captures
+and traces remain local. The current pack checks are in `qa-out/verify-fix.txt`.

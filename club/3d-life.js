@@ -27,7 +27,7 @@ const kickEnv = (b) => Math.exp(-frac(b) * 4);   // 1 on the beat, falls off bef
 const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
 const getJson = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
-export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null }) {
+export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null, loungeFlame = null }) {
   const t0 = performance.now();
   const tick12 = (t) => ((t - t0) / 1000) * 12;
   const musicTick = (t) => tick12(t) * (BPM / 120);
@@ -428,7 +428,11 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     ['loop.jukebox-bubble-2-1', 713, 520, -0.2], ['loop.jukebox-bubble-2-2', 706, 478, -0.2], ['loop.jukebox-bubble-2-3', 708, 463, -0.2],
     ['loop.table-flame-1385', 1390, 410, -0.2], ['loop.table-flame-1479', 1479, 537, -0.2], ['loop.table-flame-1503', 1492, 642, -0.2], ['loop.table-flame-1769', 1761, 569, -0.2],
     ['loop.bay-searchlight', 1601, 70, 0], ['loop.mirror-ball-dots', 647, 790, 0, 0.012],
-  ]) { const c = await packPiece(id, ax, ay, back, { plane }); if (c) loops.push(c); }
+  ]) {
+    // F3: the lounge reflection has partial alpha. Preserve the flame clock and anchor.
+    const opts = loungeFlame && id === 'loop.table-flame-1479' ? { image: loungeFlame, soft: true } : { plane };
+    const c = await packPiece(id, ax, ay, back, opts); if (c) loops.push(c);
+  }
   if (lifeM) {
     const make = async (id, extra) => { const o = await lifePiece(id); if (o) life[id] = Object.assign(o, extra); };
     await make('frog', { t0: performance.now() });

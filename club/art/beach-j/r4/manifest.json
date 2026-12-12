@@ -8,7 +8,7 @@
   "scene": "../r3/scene.json",
   "checksums": "checksums.json",
   "part": "beach-j/r4",
-  "revision": "F3 - stage resolution foreground over R3 crossing",
+  "revision": "F3.1 - small projected detail atlas over R3 crossing",
   "native": [
     960,
     1344
@@ -980,6 +980,52 @@
       "clock": "beach-wind",
       "period_seconds": 4,
       "holdout": "depth.sunset.palm-09"
+    },
+    {
+      "id": "f3.roof",
+      "kind": "detail",
+      "group": "roof",
+      "state": "sunset",
+      "file": "roof.png",
+      "x": 940,
+      "y": 1868,
+      "w": 232,
+      "h": 100,
+      "z": -1100,
+      "blend": "source-over",
+      "frames": 1,
+      "cols": 1,
+      "rows": 1,
+      "fps": 0,
+      "controls": [],
+      "rest": 1,
+      "tile": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "f3.net",
+      "kind": "detail",
+      "group": "net",
+      "state": "sunset",
+      "file": "net.png",
+      "x": 490,
+      "y": 1896,
+      "w": 112,
+      "h": 174,
+      "z": -1100,
+      "blend": "source-over",
+      "frames": 1,
+      "cols": 1,
+      "rows": 1,
+      "fps": 0,
+      "controls": [],
+      "rest": 1,
+      "tile": [
+        232,
+        0
+      ]
     },
     {
       "id": "light.night.monument-star",
@@ -3688,7 +3734,11 @@
         84
       ],
       "clock": "beach-wind",
-      "period_seconds": 4
+      "period_seconds": 4,
+      "tile": [
+        160,
+        174
+      ]
     },
     {
       "id": "depth.sunset.fire",
@@ -3754,7 +3804,11 @@
         84
       ],
       "clock": "beach-wind",
-      "period_seconds": 4
+      "period_seconds": 4,
+      "tile": [
+        0,
+        174
+      ]
     },
     {
       "id": "depth.sunset.fire-seat-5",
@@ -3892,7 +3946,11 @@
         84
       ],
       "clock": "beach-wind",
-      "period_seconds": 4
+      "period_seconds": 4,
+      "tile": [
+        320,
+        174
+      ]
     },
     {
       "id": "depth.sunset.torch-5",
@@ -4323,7 +4381,11 @@
       "base_y": 2161,
       "clock": "beach-wind",
       "period_seconds": 4,
-      "rgb_source": "composited-stage"
+      "rgb_source": "composited-stage",
+      "tile": [
+        344,
+        0
+      ]
     },
     {
       "id": "depth.sunset.umbrella-4-pole",
@@ -4371,7 +4433,11 @@
       "base_y": 2168,
       "clock": "beach-wind",
       "period_seconds": 4,
-      "rgb_source": "composited-stage"
+      "rgb_source": "composited-stage",
+      "tile": [
+        344,
+        68
+      ]
     },
     {
       "id": "depth.sunset.umbrella-5-pole",
@@ -4965,42 +5031,29 @@
       }
     },
     {
-      "id": "f3.roof",
-      "kind": "detail",
-      "group": "roof",
+      "id": "light.sunset.tower-neon-trim",
+      "kind": "light",
+      "group": "tower-neon",
       "state": "sunset",
-      "file": "roof.png",
+      "file": "roof-neon.png",
       "x": 940,
       "y": 1868,
       "w": 232,
       "h": 100,
-      "z": 2300,
-      "blend": "source-over",
+      "z": -1000,
+      "blend": "plus-lighter",
       "frames": 1,
       "cols": 1,
       "rows": 1,
       "fps": 0,
-      "controls": [],
-      "rest": 1
-    },
-    {
-      "id": "f3.net",
-      "kind": "detail",
-      "group": "net",
-      "state": "sunset",
-      "file": "net.png",
-      "x": 490,
-      "y": 1896,
-      "w": 112,
-      "h": 174,
-      "z": 2300,
-      "blend": "source-over",
-      "frames": 1,
-      "cols": 1,
-      "rows": 1,
-      "fps": 0,
-      "controls": [],
-      "rest": 1
+      "controls": [
+        "tower-neon"
+      ],
+      "rest": 1,
+      "tile": [
+        0,
+        0
+      ]
     }
   ],
   "scroll": {
@@ -5025,5 +5078,9 @@
       "live actors with base_y-sorted occluders"
     ],
     "crossfade": "Build each registered state on a separate surface; interpolate the two complete colors. Draw live walkers once. Use sunset beach at either end of the lower strip."
-  }
+  },
+  "detailSize": [
+    480,
+    306
+  ]
 }

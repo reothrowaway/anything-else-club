@@ -1405,6 +1405,12 @@ async function loadBeachWorld() {
   const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
     vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
     fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
+      #ifdef F3_TILES
+        uniform sampler2D detailMap;
+        uniform vec4 detailBox[F3_TILES];
+        uniform vec2 detailOrigin[F3_TILES], detailSize;
+        uniform float detailSun;
+      #endif
       void main() {
         if (seamOn > .5 && vSt.y < 1080.) discard;   // M45: above the seam the club is drawn (the page's own layout)
         vec3 c = vCol;
@@ -1417,7 +1423,22 @@ async function loadBeachWorld() {
             vec2 d = texture2D(seen, vec2(vSt.x / 1920., 1. - vSt.y / 2688.)).rg;
             covered = d.y < .5 || vSt.z <= d.x + .35;
           }
-          if (covered) { vec4 t = texture2D(plate, vec2(vSt.x / 1920., 1. - v)); c = t.rgb * t.a; }
+          if (covered) {
+            vec4 t = texture2D(plate, vec2(vSt.x / 1920., 1. - v)); c = t.rgb * t.a;
+            #ifdef F3_TILES
+              // Same projection, visibility, color space and pixel edges as the plate.
+              if (detailSun > .003 && vSt.y >= 1800. && vSt.y < 2400.) {
+                for (int i = 0; i < F3_TILES; ++i) {
+                  vec2 p = vSt.xy - detailBox[i].xy;
+                  if (all(greaterThanEqual(p, vec2(0.))) && all(lessThan(p, detailBox[i].zw))) {
+                    vec2 uv = (detailOrigin[i] + floor(p) + .5) / detailSize;
+                    vec4 d = texture2D(detailMap, vec2(uv.x, 1. - uv.y));
+                    c = mix(c, d.rgb, d.a * detailSun);
+                  }
+                }
+              }
+            #endif
+          }
         }
         gl_FragColor = vec4(c, ${raw ? '.97' : '1.'});
         ${raw ? '' : '#include <colorspace_fragment>'}
@@ -1428,13 +1449,25 @@ async function loadBeachWorld() {
   BW.raw = raw; BW.anchors = anchors; BW.ready = true;
 }
 // the beach picture (a 960x804 canvas, stage y 1080-2687 at half size) from club/3d-beach.js; it marks it as changed
-function setBeachPlate(cv, base) {
+function setBeachPlate(cv, base, details) {
   // R3: if a requested pack failed, the projection follows the successful one.
   BW.mesh.geometry.setDrawRange(0, BW.crossingCount(base));
   const t = new THREE.CanvasTexture(cv);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
   t.colorSpace = BW.raw ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   BW.plateTex = t; BW.plateU.value = t;
+  if (details) { // F3: no extra draw or shader path on rollback packs
+    const { tiles, tex } = details;
+    tex.colorSpace = t.colorSpace;
+    BW.mat.defines.F3_TILES = tiles.length;
+    Object.assign(BW.mat.uniforms, {
+      detailMap: { value: tex }, detailSun: { value: 0 },
+      detailSize: { value: new THREE.Vector2(tex.image.width, tex.image.height) },
+      detailBox: { value: tiles.map(a => new THREE.Vector4(a.x, a.y, a.w, a.h)) },
+      detailOrigin: { value: tiles.map(a => new THREE.Vector2(...a.tile)) },
+    });
+    BW.mat.needsUpdate = true;
+  }
   if (BW.mat) BW.mat.uniforms.hasPlate.value = 1;
   return t;
 }
@@ -2164,7 +2197,8 @@ function frame() {
   setLabel();
   window.READY = true;
   // the room's life (M41, club/3d-life.js): loads its art while the room already runs; `life=0` leaves it out
-  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl }).then((l) => {
+  const loungeFlame = MODEL === '/club/art/club3d-d/club.glb' ? DIR + 'lounge-flame.png' : null; // F3
+  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl, loungeFlame }).then((l) => {
     life = l;
     if (l) {
       for (const m of figures) m.visible = false;
