@@ -1,0 +1,43 @@
+{
+  "name": "PageCam",
+  "type": "ortho",
+  "axes": "glTF right-handed, Y up, camera looks down local -Z; quaternion [x,y,z,w]",
+  "position": [
+    0.0,
+    48.220829010009766,
+    98.86734771728516
+  ],
+  "quaternion": [
+    -0.22495104372501373,
+    0.0,
+    0.0,
+    0.9743701219558716
+  ],
+  "rotation_quaternion": [
+    -0.22495104372501373,
+    0.0,
+    0.0,
+    0.9743701219558716
+  ],
+  "ortho_height": 28.421052932739258,
+  "ortho_width": 50.52631759643555,
+  "near": 0.10000000149011612,
+  "far": 400.0,
+  "shift_x": 0.0,
+  "shift_y": 0.0,
+  "sensor_fit": "AUTO",
+  "aspect": 1.7777777777777777,
+  "render_width": 1920,
+  "render_height": 1080,
+  "pixel_aspect": [
+    1,
+    1
+  ],
+  "world_background_linear": [
+    0.023000000044703484,
+    0.008999999612569809,
+    0.11800000071525574
+  ],
+  "view_transform": "Standard",
+  "exposure_stops": 0.0
+}

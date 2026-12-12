@@ -22,6 +22,7 @@ import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
 import { makeSup } from './3d-sup.js'; // R2
 
 export const R3_PACK = '/club/art/beach-j/r3/';
+export const F3_PACK = '/club/art/beach-j/r4/'; // F3
 
 export function makeBeach(E) {
   const { q, THREE } = E;
@@ -43,7 +44,7 @@ export function makeBeach(E) {
   // beach-i (Astra M29, 10 Dec 2026) = beach-h byte for byte + the sea oats at the park's sand edge swaying (4 dune clumps
   // seen at the monument stop: animated walk-behind pieces and 8 sway loops; tools/make-beach-i.mjs); beach-h rollback
   // R3: the clean crossing shares unchanged sprites with beach-j, which remains selectable for rollback.
-  const PACKS = [q.get('beachpack'), R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean);
+  const PACKS = [q.get('beachpack'), F3_PACK, R3_PACK, '/club/art/beach-j/', '/club/art/beach-i/'].filter(Boolean); // F3
   const ENDING = (q.get('ending') || '/club/art/ending/').replace(/\/?$/, '/');   // the live copy of packs/ending-a
   const SCROLL_MS = clamp(Number(q.get('beachsecs')) || 15, 8, 40) * 1000;
   const HOLD_MS = 5000;   // first group of walkers sets off during this window
@@ -74,7 +75,7 @@ export function makeBeach(E) {
 
   const B = { active: false, mode: 'club', ready: false, sun: 0, ph: 0, clubHidden: false, pack: null, log: [], logCount: 0 };
   window.Beach = B;
-  let plateTex = null;   // 3D: the composed picture below the club, projected onto the beach model
+  let plateTex = null, details = null;   // 3D: the composed picture below the club, projected onto the beach model
   let C = null, P = null, cv = null, ctx = null, clubSun = null, occl = [], lifeguard = null;
   let props = {}, picks; // Q5A
   let camFrom = null, t0 = 0, landing = null, spotsTaken = new Map(), pending = null;
@@ -244,7 +245,8 @@ export function makeBeach(E) {
     const H = (P.m.stage?.[1] || 2688) - CLUB_H;
     cv = document.createElement('canvas'); cv.width = 960; cv.height = Math.round(H / 2);
     ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
-    plateTex = E.setBeachPlate(cv, P.base);
+    if (P.base === F3_PACK && P.m.detailSize) details = makeDetails();
+    plateTex = E.setBeachPlate(cv, P.base, details);
     // walk-behind pieces, as the club's holdouts: each is a small canvas in the walkers' layer at its depth (1/8 px
     // layers), cut every frame from the composed picture below the club with the piece's own shape, so a palm that
     // sways or a flame that flickers stays the same in front of a walker as behind
@@ -346,6 +348,53 @@ export function makeBeach(E) {
     g.drawImage(a.im, (f % cols) * fw, Math.floor(f / cols) * fh, fw, fh, dx, dy, dw, dh);
   }
 
+  // F3: one small texture, projected by the same beach material and depth test as the plate.
+  // The unlit roof and its additive tube share a tile. The wind clock and the walk-behind
+  // masks still refer to the original umbrella assets. Keep the old 960 x 804 rain grid.
+  function makeDetails() {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = P.m.detailSize;
+    const g = canvas.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    const layers = P.assets.filter(a => a.tile);
+    const tiles = layers.filter(a => a.kind !== 'light');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    let rainy = false;
+    function update(t, seen) {
+      let dirty = rainy;
+      rainy = C.weather.rain >= .006;
+      for (const a of layers) {
+        if (!seen(a)) continue;
+        const f = frameOf(a, t), gain = a.gain ?? 1;
+        if (f !== a.tileFrame || gain !== a.tileGain || rainy) dirty = true;
+        a.tileFrame = f; a.tileGain = gain;
+      }
+      if (!dirty) return;
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      for (const a of layers) {
+        if (a.tileFrame == null) continue;
+        g.globalCompositeOperation = a.kind === 'light' ? 'lighter' : 'source-over';
+        g.globalAlpha = a.tileGain;
+        sheetDraw(g, a, a.tileFrame, a.tile[0], a.tile[1], a.w, a.h);
+      }
+      // The plate carries rain through the transparent areas. Put those same drops
+      // on the opaque cloth and trim too, without changing their silhouettes.
+      if (rainy) for (const a of tiles) {
+        if (!seen(a)) continue;
+        g.save();
+        g.globalCompositeOperation = 'source-atop';
+        g.beginPath(); g.rect(a.tile[0], a.tile[1], a.w, a.h); g.clip();
+        const x = a.x / 2, y = (a.y - CLUB_H) / 2;
+        g.setTransform(2, 0, 0, 2, a.tile[0] - 2 * x, a.tile[1] - 2 * y);
+        drawRain(t, x, x + a.w / 2, y, y + a.h / 2, g);
+        g.restore();
+      }
+      tex.needsUpdate = true;
+    }
+    return { tex, tiles, update };
+  }
+
   // Rain uses world pixels, like the club's 12 fps road sheets. Their drops span
   // 2–4 native pixels and move about two native pixels between successive exposures.
   // Keeping the rain on the tall scene makes a camera pan travel through it.
@@ -375,7 +424,7 @@ export function makeBeach(E) {
       }
     }
   }
-  function drawRain(t, x0, x1, y0, y1) {
+  function drawRain(t, x0, x1, y0, y1, ctx) {
     const rain = C.weather.rain;
     if (rain < 0.006) return;
     const seconds = Math.floor(t * 0.012) / 12;
@@ -425,6 +474,7 @@ export function makeBeach(E) {
     const cy0 = Math.max(0, Math.floor((vy0 - CLUB_H) / 2)), cy1 = Math.min(cv.height, Math.ceil((vy1 - CLUB_H) / 2));
     ctx.clearRect(0, cy0, cv.width, cy1 - cy0);
     for (const a of P.assets) {
+      if (details && a.tile) continue; // F3: painted once at stage resolution in the small atlas
       if (a.dom || a.draw === 'page' || a.y + a.h <= CLUB_H || !seen(a)) continue;
       // F1: sunset is source-over. Only its night base must stay opaque throughout the fade.
       const al = a.kind === 'base' && a.state === 'night' ? 1 : stateAlpha(a);
@@ -435,7 +485,11 @@ export function makeBeach(E) {
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (boxArt && !boxArt.onVideo) ctx.drawImage(boxArt.shadow.im, boxArt.x + boxArt.shadow.offset[0], boxArt.y + boxArt.shadow.offset[1]);
-    drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1);
+    drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1, ctx);
+    if (details) {
+      E.BW.mat.uniforms.detailSun.value = B.sun;
+      if (B.sun > .003) details.update(t, seen);
+    }
     paintBox(t);
     if (plateTex) plateTex.needsUpdate = true;
     for (const o of occl) {
