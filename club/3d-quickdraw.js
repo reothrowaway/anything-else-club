@@ -392,7 +392,7 @@ export function makeQuickdraw(X) {
   flash.layers.set(2); flash.visible = false; ov.add(flash);
   const smoke = Array.from({ length: 7 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, depthWrite: false, transparent: true, toneMapped: false })); s.layers.set(2); s.visible = false; props.add(s); return s; });
   const puffs = Array.from({ length: 10 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: snowTex, depthWrite: false, transparent: true, toneMapped: false })); s.layers.set(2); s.visible = false; props.add(s); return s; });
-  const snowballs = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshBasicMaterial({ color: 0xf4f8ff })); m.layers.set(2); m.visible = false; props.add(m); return m; });
+  const snowballs = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshBasicMaterial({ color: 0xf4f8ff, toneMapped: false })); m.layers.set(2); m.visible = false; props.add(m); return m; });
   // the snow pile: a few squashed lumps, shaded by their normals (the room is unlit)
   const pileGeo = (() => {
     const parts = [[0, 0, 0, 0.62, 0.55], [0.38, 0, 0.1, 0.4, 0.4], [-0.36, 0, -0.06, 0.42, 0.42], [0.1, 0, 0.36, 0.36, 0.34], [-0.12, 0, -0.34, 0.34, 0.33]];
@@ -409,7 +409,7 @@ export function makeQuickdraw(X) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     return g;
   })();
-  const pile = new THREE.Mesh(pileGeo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const pile = new THREE.Mesh(pileGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));   // (drawn on the canvas with the people: no tone mapping, Q5C review)
   // (Q1 fix round 2) the buried loser's hat: the top of the loser's still frame as its own cutout, standing in the pile's
   // top centre, so it turns with the pile from every angle (the cut sprite came apart from the drift at high and side
   // angles); the rest of the loser is hidden once the drift has grown
@@ -427,12 +427,12 @@ export function makeQuickdraw(X) {
       }
     });
     tex.magFilter = THREE.NearestFilter;
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.3, depthWrite: true }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.3, depthWrite: true, toneMapped: false }));
     m.layers.set(2); m.visible = false; m.scale.set(0.42, 0.42, 1); return m;
   })();
   props.add(weed);
   // the loser on the floor: a plane with the loser's own cutout, falling flat in the room's perspective (not a sprite)
-  const floorMat = new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide });
+  const floorMat = new THREE.MeshBasicMaterial({ transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false });
   floorMat.customProgramCacheKey = () => 'qd-floor-cutout';
   const fallen = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), floorMat);
   fallen.layers.set(2); fallen.visible = false; props.add(fallen);
