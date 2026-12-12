@@ -30,6 +30,6 @@ fits. Ship everywhere as usual.
     screenshot `drafts/r-owner/8.png` area: the road with the yellow lines). Smooth them while keeping the
     exaggerated reflections.
 
-Open question to the owner (not answered yet): the DJ sheep welcome says nothing since F1 removed its text card.
-Options: a normal speech bubble such as "Welcome, Dear Vice Leader!" (recommended), repeat MrMouton's message, or
-nothing.
+13. **DJ sheep / lifeguard welcome line** (owner's answer, 12 Dec 2026: "Repeat Mouton's msg"): when MrMouton's chat line
+    starts the welcome, the sheep (or the lifeguard at the beach) repeats MrMouton's message in a normal speech bubble.
+    (F1 removed its old "WELCOME TO THE CLUB!" card; no text cards.)
