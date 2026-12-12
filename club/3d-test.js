@@ -1417,16 +1417,22 @@ async function loadBeachWorld() {
   renderer.setRenderTarget(seenRT); renderer.clear(); renderer.render(tmp, tall);
   renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); depthMat.dispose(); if (clubDepth !== depthMat) clubDepth.dispose();
   BW.seen = seenRT;
-  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on },
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
     vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
-    fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; varying vec3 vSt; varying vec3 vCol;
+    fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
       void main() {
         if (seamOn > .5 && vSt.y < 1080.) discard;   // M45: above the seam the club is drawn (the page's own layout)
         vec3 c = vCol;
         float v = (vSt.y - 1080.) / 1608.;
         if (hasPlate > .5 && v >= 0. && v <= 1. && vSt.x >= 0. && vSt.x <= 1920.) {
-          vec2 d = texture2D(seen, vec2(vSt.x / 1920., 1. - vSt.y / 2688.)).rg;
-          if (d.y < .5 || vSt.z <= d.x + .35) { vec4 t = texture2D(plate, vec2(vSt.x / 1920., 1. - v)); c = t.rgb * t.a; }   // (over black, as the page: the crossfade leaves it part see-through)
+          // Q5B: the page looks along the plate rays. A neighboring depth texel can hit a frond
+          // instead of the sand behind it. Only a different viewpoint needs this visibility test.
+          bool covered = pageView;
+          if (!pageView) {
+            vec2 d = texture2D(seen, vec2(vSt.x / 1920., 1. - vSt.y / 2688.)).rg;
+            covered = d.y < .5 || vSt.z <= d.x + .35;
+          }
+          if (covered) { vec4 t = texture2D(plate, vec2(vSt.x / 1920., 1. - v)); c = t.rgb * t.a; }
         }
         gl_FragColor = vec4(c, ${raw ? '.97' : '1.'});
         ${raw ? '' : '#include <colorspace_fragment>'}
@@ -1644,6 +1650,19 @@ function stepDecals() {
 // ---------- cameras ----------
 const keys = new Set();
 let yaw = 0, pitch = 0, look = false, orbit = false, orbitA = 0;
+// Q5B: crop the current shot once. The wheel may tighten it, never reveal scenery beyond it.
+let wheelZoom = 1;
+const zoomOf = () => (crowd?.cam.z || 1) * wheelZoom;
+function resetCamera() {
+  keys.clear();
+  look = orbit = false; yaw = pitch = orbitA = 0;
+  flyCam.zoom = wheelZoom = 1;
+  flyCam.position.set(0, 0, 0); flyCam.quaternion.identity(); flyCam.updateProjectionMatrix();
+  cam = pageCam; mode = 'page'; dirKey = '';
+  if (frame.near0 != null) pageCam.near = frame.near0;
+  pageCam.clearViewOffset();
+  if (crowd) applyDirector();
+}
 function toFly() {
   flyCam.quaternion.copy(cam.quaternion);
   // M44: from what the page camera shows now (the club or the beach), not always the club's middle
@@ -1663,7 +1682,7 @@ addEventListener('keydown', (ev) => {
   if (ev.altKey || ev.ctrlKey || ev.metaKey) return;   // (Alt+C opens the panel, club/panel-key.js)
   const k = ev.key.toLowerCase();
   if (k === 'tab') { ev.preventDefault(); if (mode === 'fly') { cam = pageCam; mode = 'page'; } else if (flyOK()) toFly(); }
-  else if (k === 'c') { if (flyOK()) { cam = pageCam; mode = 'page'; orbit = false; pageCam.zoom = 1; pageCam.updateProjectionMatrix(); } }
+  else if (k === 'c') { if (flyOK()) resetCamera(); }
   else if (k === 'o') { if (mode === 'orbit') { orbit = false; mode = 'fly'; } else if (flyOK()) { toFly(); orbit = true; mode = 'orbit'; orbitA = Math.atan2(flyCam.position.x - center.x, flyCam.position.z - center.z); } }
   else if (k === 'h') help.classList.toggle('off');
   else if (k === 'p' && ev.shiftKey && !ev.repeat) {
@@ -1686,8 +1705,13 @@ addEventListener('mousemove', (ev) => {
   flyCam.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
 });
 addEventListener('wheel', (ev) => {
-  if (!flyOK()) return;
-  const c = cam; c.zoom = Math.max(0.6, Math.min(6, c.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1))); c.updateProjectionMatrix();
+  if (!flyOK() || mode === 'qd' || !ev.deltaY) return;
+  const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
+  if (mode === 'page') {
+    if (!['ending', 'ended'].includes(window.Beach?.mode)) wheelZoom = Math.max(1, Math.min(6, wheelZoom * factor));
+  } else {
+    flyCam.zoom = Math.max(0.6, Math.min(6, flyCam.zoom * factor)); flyCam.updateProjectionMatrix();
+  }
 }, { passive: true });
 
 // ---------- doors (M41): the six door leaves swing open when someone passes the doorway, as on the club page ----------
@@ -1846,10 +1870,12 @@ const fwd = new THREE.Vector3(), side = new THREE.Vector3();
 let dirKey = '';
 const WARM_MS = q.get('warmms') !== null ? Number(q.get('warmms')) : 500;
 function applyDirector() {
-  const c = crowd.cam, z = c.z, key = `${c.x.toFixed(2)},${c.y.toFixed(2)},${z.toFixed(4)},${pageCam.zoom}`;
+  // Q5B: share the very same rectangle with the cover map, seam, and HD decals.
+  const c = crowd.cam, z = zoomOf(), key = `${c.x},${c.y},${z}`;
+  const r = BW.viewRect.value.set(c.x - 960 / z, c.y - 540 / z, W / z, H / z);
   if (key === dirKey) return;
   dirKey = key;
-  pageCam.setViewOffset(W, H, c.x - 960 / z, c.y - 540 / z, W / z, H / z);
+  pageCam.setViewOffset(W, H, r.x, r.y, r.z, r.w);
 }
 function frame() {
   requestAnimationFrame(frame);
@@ -1915,14 +1941,14 @@ function frame() {
     // (M45: from the seam down, not only at the sea's edge: the club's near lane and the park's first rows, stage y
     // ~1040-1180, lie in front of the near plane too; they showed as a navy band in the trip and monument shots.
     // The club's mirrors capture with the original near plane, below)
-    const want = BW.ready && crowd.cam.y + 540 / crowd.cam.z > 1040 ? -90 : frame.near0;
+    const want = BW.ready && crowd.cam.y + 540 / zoomOf() > 1040 ? -90 : frame.near0;
     if (pageCam.near !== want) { pageCam.near = want; pageCam.updateProjectionMatrix(); dirKey = ''; }
   }
   if (crowd && mode === 'page') applyDirector();
+  else BW.viewRect.value.set(0, 0, 0, 0);
+  if (BW.mat) BW.mat.uniforms.pageView.value = mode === 'page';
   if (SEAM.enabled) { const on = mode === 'page'; SEAM.on.value = on ? 1 : 0; SEAM.plane.constant = on ? SEAM.c : 1e9; SEAM.k.value = on && SEAM.night.value && window.Beach?.active ? 1 : 0; }
   // M44: the club's sunset crossfade during the trip (final pass) and what the beach needs this frame
-  if (crowd && mode === 'page') { const c = crowd.cam, z = c.z * (pageCam.zoom || 1); BW.viewRect.value.set(c.x - 960 / z, c.y - 540 / z, 1920 / z, 1080 / z); }
-  else BW.viewRect.value.set(0, 0, 0, 0);
   BW.sunK.value = BW.sunU.value ? (window.Beach?.sun || 0) : 0;
   const clubHidden = !!window.Beach?.clubHidden && mode === 'page';
   if (useBakedLight) renderer.info.reset();
@@ -2078,30 +2104,33 @@ function frame() {
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
   // OPUS-Q1: the Quickdraw chat vote (before the crowd, which hands it its tools)
   try { quickdraw = makeQuickdraw({ THREE, q, scene, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
-    mode: () => mode, halo: () => haloTarget, OCU, zoomOf: () => (crowd?.cam.z || 1) * (pageCam.zoom || 1) }); } catch (e) { console.warn('quickdraw', e); quickdraw = null; }
+    mode: () => mode, halo: () => haloTarget, OCU, zoomOf }); } catch (e) { console.warn('quickdraw', e); quickdraw = null; }
   // M43: the club page's crowd (club/3d-crowd.js)
   crowd = makeCrowd({ q, SB, sceneJson, art, scene3: scene, labels, bubbleLayer: bubbles, evLayer, quickdraw,
     life: () => life, screen: () => screen, pageMode: () => mode === 'page',
     occl, occlOn: () => occlNow,   // M47c
     posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
-    basis, project, zoomOf: () => (crowd?.cam.z || 1) * (pageCam.zoom || 1),
+    basis, project, zoomOf, resetCamera, directorKeys: () => mode === 'page' || mode === 'qd', displayBeach: () => BW.raw,
     // M46: names hidden behind walk-behind pieces; M47: the page's own pieces (3d-pieces.js), `namehide=depth` the M46 way
     nameMask: NAMEHIDE === '0' ? null : NAMEHIDE === 'depth' ? nameMask : pieceMask,
     wallPull: WR.t ? wallPull : null,   // M47b: the west wall return and the vendor's cart never in front of a chatter
     namePrep: NAMEHIDE === '0' || NAMEHIDE === 'depth' ? null : (bx) => { if (pieces) { const tb = life?.trafficBoxes?.(); pieces.prep(tb?.length ? bx.concat(tb) : bx); } },
     hd: hdApi(),
     reflHere: (x, y) => y < 1080,   // M44: the chatters' wet-floor copies are the club's (the page draws none at the beach)
-    onCtl: (m) => screen?.onCtl(m) });
+    onCtl: (m) => {
+      if (m.type === 'cmd' && m.cmd === 'wide') resetCamera();
+      screen?.onCtl(m);
+    } });
   // M44: the beach below the club (club/3d-beach.js: club/beach.js on the 3D page)
   if (BW.ready) {
     try {
       beach = makeBeach({ q, THREE, scene, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer, hd: hdApi(), occl,
-        labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis });
+        labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis, resetCamera });
     } catch (e) { console.warn('beach', e); }
   }
   // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
-  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY, occl,
-    crowd: { cam: crowd.cam, zoom: () => crowd.cam.z * (pageCam.zoom || 1) }, pageMode: () => mode === 'page',
+  if (q.get('mirror') !== '0') mirror = makeMirror({ THREE, scene, evLayer, stage, posAt, hAt: hAtAll, k: SR.k, stageUp: SR.up, seaY: BW.seaY, occl, displayBeach: BW.raw,
+    crowd: { cam: crowd.cam, zoom: zoomOf }, pageMode: () => mode === 'page',
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
   setupDecals().catch((e) => console.warn('decals', e));
   // M47: the page's walk-behind pieces for the names (loads their pictures while the room already runs)

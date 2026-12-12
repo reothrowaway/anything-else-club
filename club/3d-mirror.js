@@ -11,7 +11,9 @@
 // and anything over the ending's video (outside #ev) are left as they are. `?mirror=0` turns it off.
 import { bgPosition } from './3d-emotes.js';
 
-export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null }) {
+export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null, displayBeach }) {
+  // Q5B: the plate pass writes display RGB. Don't linearize the pictures blended onto it.
+  const colorSpace = displayBeach ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   const entries = new Map();   // element -> entry
   const bases = new Map();     // picture url / element -> base texture
   // (a picture from another origin, as DGG's emote sheets: through this server's emote proxy, as 3d-emotes.js does, so
@@ -25,7 +27,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
     let t = bases.get(key);
     if (!t) {
       t = canvas ? new THREE.CanvasTexture(src) : new THREE.Texture(src);
-      t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+      t.colorSpace = colorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
       bases.set(key, t);
     }
     return t;
@@ -103,7 +105,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       if (e.sp && dim && e.dim && dim !== e.dim) {
         e.tex.dispose();
         e.tex = e.kind === 'canvas' ? new THREE.CanvasTexture(el) : new THREE.Texture(el);
-        e.tex.colorSpace = THREE.SRGBColorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.tex.colorSpace = colorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
         e.sp.material.map = e.tex;
       }
       // the texture and its cell
@@ -115,7 +117,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         } else if (e.kind === 'bgimg') { if (!e.img.complete || !e.img.naturalWidth) continue; e.tex = baseTex(e.img.src, e.img).clone(); }
         else if (e.kind === 'canvas') e.tex = new THREE.CanvasTexture(el);
         else { if (!e.img.complete || !e.img.naturalWidth) continue; e.tex = baseTex(e.img.src, e.img).clone(); }
-        e.tex.colorSpace = THREE.SRGBColorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.tex.colorSpace = colorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
         e.dim = dim;
         e.sp = new THREE.Sprite(material(e.tex)); e.sp.layers.set(2); e.sp.center.set(0.5, 0); scene.add(e.sp);
       }

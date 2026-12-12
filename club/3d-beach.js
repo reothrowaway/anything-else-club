@@ -1624,6 +1624,7 @@ export function makeBeach(E) {
   })());
   async function playEnding() {
     C.events.interrupt('ending');
+    E.resetCamera();   // Q5B: the movie's anchors assume the landing shot without wheel zoom.
     clearBeachShot();
     if (B.mode === 'ended') stopEnding();
     const L = landingCam(), from = { x: C.cam.x, y: C.cam.y, z: C.cam.z };
@@ -1647,11 +1648,8 @@ export function makeBeach(E) {
     video.pause();
     try { video.currentTime = 0; } catch { /* not loaded yet */ }
     if (loopVideo) { loopVideo.pause(); loopVideo.style.display = 'none'; }
-    if (video.readyState < 2) await new Promise((resolve) => {
-      const ready = () => { clearTimeout(timeout); video.removeEventListener('loadeddata', ready); resolve(); };
-      const timeout = setTimeout(ready, 4000);
-      video.addEventListener('loadeddata', ready);
-    });
+    // Q5B: a paused or rewound video doesn't guarantee a new video-frame callback.
+    try { await primeVideo(video, active); } catch (e) { failed(e); return; }
     if (!active()) return;
     if (endingLanding) {
       const remaining = endingLanding.at + endingLanding.duration - performance.now();
@@ -1671,6 +1669,8 @@ export function makeBeach(E) {
       loopVideo.onerror = () => { if (loopVideo.error) loopFailed(loopVideo.error); };
       loopVideo.currentTime = 0; loopVideo.style.display = 'block';
       try {
+        await primeVideo(loopVideo, () => active('ended'));
+        if (!active('ended') || loopVideo.style.display === 'none') return;
         await loopVideo.play();
         if (active('ended') && !loopVideo.error) { video.style.display = 'none'; note('ending: looping the banner shot'); }
       } catch (e) { loopFailed(e); }
@@ -2099,15 +2099,38 @@ export function makeBeach(E) {
   // the ending's videos, drawn in the 3D picture over the beach and under the chatters (their own colours: the beach
   // picture's marker), fading as the page's video element fades
   let vq = null;
+  // Q5B: keep the current background until the seek and the actual texture upload have finished.
+  async function primeVideo(v, active) {
+    const deadline = performance.now() + 4000;
+    while (v.seeking || v.readyState < v.HAVE_CURRENT_DATA) {
+      if (!active()) return;
+      if (v.error || performance.now() >= deadline) throw new Error('first video frame unavailable');
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    const Q = videoQuad();
+    let tex = Q.tex.get(v);
+    if (!tex) {
+      tex = new THREE.VideoTexture(v);
+      tex.colorSpace = THREE.NoColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter;
+      Q.tex.set(v, tex);
+    }
+    let uploaded = false;
+    tex.onUpdate = () => { uploaded = true; };
+    tex.needsUpdate = true;
+    try { E.renderer.initTexture(tex); } finally { tex.onUpdate = null; }
+    if (!uploaded) throw new Error('first video frame upload failed');
+  }
   function videoQuad() {
     if (vq) return vq;
-    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: null }, op: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false,
-      transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    // Q5B: fade RGB with a constant blend weight. Alpha always identifies display RGB,
+    // even once the opaque movie lets us skip rendering the beach underneath.
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: null } }, depthTest: false, depthWrite: false, toneMapped: false,
+      transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor,
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, .9999, 1.); }',
-      fragmentShader: `uniform sampler2D map; uniform float op; varying vec2 vUv;
-        void main() { vec3 c = texture2D(map, vUv).rgb; gl_FragColor = vec4(c, op); ${E.BW.raw ? '' : 'gl_FragColor.rgb = pow(c, vec3(2.2));'}
-          ${E.BW.raw ? 'gl_FragColor.a = op; if (op > .999) gl_FragColor.a = .97;' : ''} }` });
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv;
+        void main() { vec3 c = texture2D(map, vUv).rgb;
+          gl_FragColor = ${E.BW.raw ? 'vec4(c, .97)' : 'vec4(pow(c, vec3(2.2)), 1.)'}; }` });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     m.frustumCulled = false; m.renderOrder = 1e6; m.visible = false; m.layers.enableAll();
     E.scene.add(m);
@@ -2121,12 +2144,10 @@ export function makeBeach(E) {
     // is really playing (playEnding hides it then), so the loop's start never shows an empty first frame)
     const v = vids.find((x) => x === video) || vids[0];
     const Q = videoQuad();
-    let tex = Q.tex.get(v);
-    if (!tex) { tex = new THREE.VideoTexture(v); tex.colorSpace = THREE.NoColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter; Q.tex.set(v, tex); }
-    Q.mat.uniforms.map.value = tex;
+    Q.mat.uniforms.map.value = Q.tex.get(v);
     const op = v === video ? Number(getComputedStyle(v).opacity) : 1;
-    Q.mat.uniforms.op.value = op; Q.m.visible = op > 0.002;
-    if (E.BW.mesh) E.BW.mesh.visible = op < 0.999;   // (the beach under a finished fade needn't draw)
+    Q.mat.blendAlpha = op; Q.m.visible = op > 0;
+    if (E.BW.mesh) E.BW.mesh.visible = op < 1;
   }
   // a cutout placed by a screen point and scale (the ending): the boombox
   const tmpV = new THREE.Vector3();

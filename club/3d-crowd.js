@@ -960,10 +960,12 @@ export function makeCrowd(E) {
   // keys as the page (F follow the next arrival, R someone now, W / Esc wide, D director on/off, T stop the event); 3D:
   // only with the page camera (W and D move the free-fly camera)
   addEventListener('keydown', (e) => {
-    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat || !E.pageMode()) return;
+    // Q5B: the same press both stops Quickdraw's move and runs the normal page action.
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat || !E.directorKeys()) return;
     const k = e.key.toLowerCase();
     if (['w', 'escape', 'f', 'r', 'd', 't'].includes(k)) events.interrupt('keyboard ' + k);
     const beachKey = { f: 'next', r: 'random', w: 'wide', escape: 'wide' }[k];
+    if (beachKey === 'wide') E.resetCamera();
     if (beachKey && window.Beach?.active && window.Beach.onCmd({ cmd: beachKey })) return;
     if (k === 'f') director.wantNext = true;
     else if (k === 'r') followSomeone();
@@ -1796,6 +1798,7 @@ export function makeCrowd(E) {
     director.next = performance.now() + director.every * 1000 * rnd(0.4, 0.7);
     if (DANCE_ZOOM.spot) { DANCE_ZOOM.spot = null; DANCE_ZOOM.since = 0; DANCE_ZOOM.coolUntil = performance.now() + DANCE_ZOOM.cool; }
     Object.assign(cam, { x: 960, y: 540, z: WIDE_Z, vx: 0, vy: 0, vz: 0 });
+    E.resetCamera();   // Q5B: reset the lens and input state before acknowledging restart or catch-up.
     return `restart: in the club at once (was ${was}${show ? `, stopped "${show}"` : ''}), camera wide, ${walkers.size} chatters here`;
   }
   function runCmd(m) {
@@ -2141,17 +2144,26 @@ export function makeCrowd(E) {
       }
     }
     if (w.gold && show && !w.aura) {
-      const am = new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false });
+      // Q5B: the aura's alpha is coverage. Preserve the beach marker under even the faintest glow.
+      const am = new THREE.SpriteMaterial({ map: auraTexture(), transparent: true, depthWrite: false, toneMapped: false,
+        blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+        blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
       // (11 Dec 2026, last parity check) cut at a wader's waterline like the glow: the page's aura sits in the clipped emote
       const cut = { value: 0 }; am.userData.cut = cut;
       am.onBeforeCompile = (sh) => {
         sh.uniforms.clubCut = cut;
+        sh.uniforms.beachGlow = am.userData.beachGlow;
         sh.vertexShader = 'varying float clubV;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
-        sh.fragmentShader = 'uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;');
+        sh.fragmentShader = 'uniform bool beachGlow; uniform float clubCut; varying float clubV;\n' + sh.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;')
+          .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n if (beachGlow) gl_FragColor = sRGBTransferOETF(gl_FragColor);');
       };
+      am.userData.beachGlow = { value: false };
       E.occl?.patch(am); w.aura = new THREE.Sprite(am); w.aura.layers.set(2); w.aura.center.set(0.5, 0.5); E.scene3.add(w.aura); }
     if (w.aura) {
       w.aura.visible = !!w.gold && show;
+      const beachGlow = !!E.displayBeach() && w.y >= 1080;
+      w.aura.material.userData.beachGlow.value = beachGlow;
+      w.aura.material.blending = beachGlow ? THREE.CustomBlending : THREE.NormalBlending;
       if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); setWz(w.aura, w.wz8);
         // the waterline (the cutout's cut, a fraction of its height above the feet) in the aura's own picture (centre 0.5)
         const wc = sp.material.userData.cut.value, A = 124 * s * k * pulse;

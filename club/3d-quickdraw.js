@@ -548,11 +548,20 @@ export function makeQuickdraw(X) {
   }
   function boardIcons() {
     const b = S?.board; if (!b) return;
-    for (const [w, sel] of [[S.c.a, '.ic.l'], [S.c.b, '.ic.r']]) { const c = iconStill(w); if (c) b.querySelector(sel).replaceChildren(c); }
+    // Q5B: freeze each side independently. Only retry a missing cutout while this board is active.
+    S.iconsReady = true;
+    for (const [w, sel] of [[S.c.a, '.ic.l'], [S.c.b, '.ic.r']]) {
+      const slot = b.querySelector(sel);
+      if (slot.firstChild?.tagName === 'CANVAS') continue;
+      const c = !w.tex?.pending && iconStill(w);
+      if (c) slot.replaceChildren(c);
+      else S.iconsReady = false;
+    }
   }
   function boardOn() { const b = S.board; b.classList.remove('off'); b.classList.add('on'); }
   function updateBoard(t) {
     const b = S.board; if (!b) return;
+    if (!S.iconsReady && t >= (S.retryIcons || 0)) { S.retryIcons = t + 250; boardIcons(); }
     const p = S.votes.p, y = S.votes.y, tot = p + y, pf = tot ? p / tot : 0.5;
     b.querySelector('.fl').style.width = `${(pf * 100).toFixed(1)}%`;
     const pct = (v) => (tot ? `${Math.round((v / tot) * 100)}%` : '');
@@ -1123,7 +1132,7 @@ export function makeQuickdraw(X) {
     if (!s.voteAt) {
       if (!a.atMark || !b.atMark) return t - s.start < 45_000 ? 'wait' : 'end';
       C.face(a, 1); C.face(b, -1);
-      s.voteAt = t; boardOn();
+      s.voteAt = t; boardIcons(); boardOn();   // Q5B: same portrait crop on sand as in the club.
     }
     testVotes(t, s.dt);
     const ve = (t - s.voteAt) / 1000;
@@ -1160,12 +1169,7 @@ export function makeQuickdraw(X) {
     S = null;
     st.cam = null; st.dim = 1; st.spot = [0, 0]; st.boost = [0, 0];
   }
-  // stop keys during the move (the page's director keys only work with the page camera)
-  addEventListener('keydown', (ev) => {
-    if (ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || ev.repeat || !S || X.mode() !== 'qd') return;
-    const k = ev.key.toLowerCase();
-    if (['w', 'escape', 'f', 'r', 'd', 't'].includes(k)) C.events.interrupt('keyboard ' + k);
-  });
+  // Q5B: 3d-crowd handles interruption and the director action together, including during the move.
   // each frame before the crowd steps: the lights' levels and the props
   // (Q1 fix 1/4) a chatter at the edge that the moving camera passes within ~2 m of would fill the picture as a smeared
   // blob: hidden while the camera is that close (it is in the dark, outside the cones)
