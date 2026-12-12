@@ -700,9 +700,17 @@ export function makeClubShows(C, H) {
   // (L5b) the puddle reads at wide view without touching the approved art: a soft additive sheen under it (screen blend)
   // and a light rim and glow on the sprite (CSS drop-shadows); the sheen shrinks with the mopped frames
   function spillSheen(S) {
-    const el = document.createElement('div');
-    el.style.cssText = 'position:absolute;left:0;top:0;width:104px;height:40px;pointer-events:none;z-index:1;mix-blend-mode:screen;border-radius:50%;' +
-      'background:radial-gradient(ellipse at 50% 50%, rgba(150,236,255,.55) 0, rgba(185,140,255,.32) 45%, rgba(185,140,255,0) 72%);transform-origin:50% 50%';
+    // Q5B: mirror the sheen too. A CSS gradient left in #ev washes out the puddle underneath it.
+    const el = document.createElement('canvas');
+    el.width = 104; el.height = 40;
+    el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:1;mix-blend-mode:screen';
+    const g = el.getContext('2d');
+    g.scale(52, 20);
+    const glow = g.createRadialGradient(1, 1, 0, 1, 1, Math.SQRT2);
+    glow.addColorStop(0, 'rgba(150,236,255,.55)');
+    glow.addColorStop(.45, 'rgba(185,140,255,.32)');
+    glow.addColorStop(.72, 'rgba(185,140,255,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, 2, 2);
     people.append(el);
     S.sheen = el; S.sheenK = -1;
     S.puddle.el.style.filter = 'brightness(1.22) drop-shadow(0 0 1px rgba(225,250,255,.95)) drop-shadow(0 0 4px rgba(120,236,242,.8))';
@@ -914,7 +922,7 @@ export function makeClubShows(C, H) {
     stepL5(t);
   }
   function interrupt(why) {
-    if (why === 'scene change') return; // the trip already released its cast
+    // Q5B: camera commands and show interruptions leave the independent life picks running.
     const reset = ['beach', 'club', 'ending', 'panel restart', 'panel reset'].includes(why);
     if (reset) {
       l5.spillWant = null;
@@ -929,9 +937,9 @@ export function makeClubShows(C, H) {
         if ((w.standIn && !w.beach) || (w.l5standIn && w.auto && w.leaving)) removeWalker(w);
         for (const f of w.floats || []) if (f.life) f.el.remove();
       }
+      if (l5.sp) spillEnd(why);
+      window.Beach?.l5?.interrupt(why, reset);
     }
-    if (l5.sp) spillEnd(why);
-    if (why !== 'panel run') window.Beach?.l5?.interrupt(why, reset);
   }
   function request(kind) {
     const beach = window.Beach;

@@ -12,8 +12,6 @@
 import { bgPosition } from './3d-emotes.js';
 
 export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageUp, crowd, pageMode, seaY, overlayEl, screenPoint, occl = null, displayBeach }) {
-  // Q5B: the plate pass writes display RGB. Don't linearize the pictures blended onto it.
-  const colorSpace = displayBeach ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   const entries = new Map();   // element -> entry
   const bases = new Map();     // picture url / element -> base texture
   // (a picture from another origin, as DGG's emote sheets: through this server's emote proxy, as 3d-emotes.js does, so
@@ -27,7 +25,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
     let t = bases.get(key);
     if (!t) {
       t = canvas ? new THREE.CanvasTexture(src) : new THREE.Texture(src);
-      t.colorSpace = colorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+      t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
       bases.set(key, t);
     }
     return t;
@@ -98,6 +96,11 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       const zi = depthOf(el, root), op = opacityOf(el, root);
       const r = el.getBoundingClientRect();
       if (zi == null || zi >= 90000 || op <= 0.003 || r.width < 1 || r.height < 1) { if (e.sp) e.sp.visible = false; continue; }
+      // Q5B: club cutouts blend in linear RGB. Only the beach plate and ending use display RGB.
+      // Ground sheets (puddle, cart shadow) use a low stacking index instead of their actual y.
+      const gy = zi / 8;
+      const groundY = gy < 1 ? (r.bottom - lr.top) / (fitK * z) : gy;
+      const colorSpace = displayBeach && (root === ov || groundY >= 1080) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       // M48a: a picture swapped for one of another size (the lifeguard's binoculars: left 20x16, right 19x16, front 18x16)
       // gets a new texture: a texture keeps the size it was first stored at, and three r187 re-uploads into it
       // ("GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions", the picture not updated)
@@ -105,7 +108,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       if (e.sp && dim && e.dim && dim !== e.dim) {
         e.tex.dispose();
         e.tex = e.kind === 'canvas' ? new THREE.CanvasTexture(el) : new THREE.Texture(el);
-        e.tex.colorSpace = colorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
         e.sp.material.map = e.tex;
       }
       // the texture and its cell
@@ -117,10 +120,15 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         } else if (e.kind === 'bgimg') { if (!e.img.complete || !e.img.naturalWidth) continue; e.tex = baseTex(e.img.src, e.img).clone(); }
         else if (e.kind === 'canvas') e.tex = new THREE.CanvasTexture(el);
         else { if (!e.img.complete || !e.img.naturalWidth) continue; e.tex = baseTex(e.img.src, e.img).clone(); }
-        e.tex.colorSpace = colorSpace; e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
+        e.tex.magFilter = e.tex.minFilter = THREE.NearestFilter; e.tex.generateMipmaps = false; e.tex.needsUpdate = true;
         e.dim = dim;
         e.sp = new THREE.Sprite(material(e.tex)); e.sp.layers.set(2); e.sp.center.set(0.5, 0); scene.add(e.sp);
+        // Q5B: draw the spill's light under the opaque sheet and honor its CSS brightness in linear RGB.
+        if (el.style.mixBlendMode === 'screen') { e.sp.renderOrder = -1; e.sp.material.blendDst = THREE.OneFactor; }
+        const brightness = /brightness\(([\d.]+)\)/.exec(el.style.filter);
+        if (brightness && colorSpace === THREE.SRGBColorSpace) e.sp.material.color.setScalar(Number(brightness[1]) ** 2.2);
       }
+      if (e.tex.colorSpace !== colorSpace) { e.tex.colorSpace = colorSpace; e.tex.needsUpdate = true; }
       if (dim) e.dim = dim;
       if (e.kind === 'canvas' || ((e.kind === 'img' || e.kind === 'bgimg') && frameN % 3 === 0)) e.tex.needsUpdate = true;   // (canvases repaint; animated pictures)
       if (e.kind === 'bg') {   // the visible cell of the background (a sheet cell, an emote's animation frame)
@@ -143,7 +151,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       }
       // where it is on the stage (zoom 1) and how big
       const x0 = (r.left - lr.left) / (fitK * z), y0 = (r.top - lr.top) / (fitK * z), W = r.width / (fitK * z), H = r.height / (fitK * z);
-      const xc = x0 + W / 2, bottom = y0 + H, gy = zi / 8;
+      const xc = x0 + W / 2, bottom = y0 + H;
       // (a piece reaching below its ground point stands at its bottom edge; one marked m3dFeet, the lifeguard, at its feet)
       const feet = e.feet ??= !!el.closest('[data-m3d-feet]');
       const ry = feet ? bottom - FEET_UP : Math.max(gy, bottom - 1);

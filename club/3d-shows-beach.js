@@ -419,7 +419,11 @@ export function makeBeachShows(H) {
       if (B.mode === 'toClub' || B.mode === 'club') { [w.x, w.y] = top; w.tx = w.x; w.ty = w.y; w.beach = {}; continue; }   // the trip back takes them up
       if (w.x < -20 || w.x > 1940 || Y.phase === 'sail' || Y.phase === 'return') { [w.x, w.y] = top; w.tx = w.x; w.ty = w.y; }
       releaseFromShow(w);
-      if (B.mode === 'ending' || B.mode === 'ended') { const sp = w.beach?.spot; if (sp) { w.path = []; w.x = w.tx = sp.x; w.y = w.ty = sp.y; } }   // straight back on their spot
+      // Q5B: the ending releases passengers before switching out of beach mode.
+      if (why === 'ending' || B.mode === 'ending' || B.mode === 'ended') {
+        const sp = w.beach?.spot;
+        if (sp) { w.path = []; w.x = w.tx = sp.x; w.y = w.ty = sp.y; }
+      }
     }
     l5.yachtNext = performance.now() + rnd(360, 600) * 1000;
     if (Y.phase !== 'wait' || Y.manual) C.lifeStatus('Party yacht', why, Y.t0);
@@ -758,9 +762,9 @@ export function makeBeachShows(H) {
     return name + ': ' + reason;
   }
   function interrupt(why, reset) {
+    if (!reset) return;   // Q5B: keep active and queued picks through camera and show commands.
     l5.cartWant = null;
     l5Stop(why);
-    if (!reset) return;
     l5.landed = false;
     if (l3.ball?.on) l3BallStop(performance.now(), false);
     if (l3.ball) {

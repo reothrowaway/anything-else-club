@@ -80,3 +80,21 @@ command frame for inspection. Fade and key sequences use sampled frames at a fix
 The before frames came from QA4 except for the three shortcut runs captured on the starting revision.
 No OBS, hosted, performance or deployment checks. No push, merge, model edits or changes to regular
 club files. QA4 finding 2 and the progress entry belong to the separate jobs.
+
+## Follow-up · 12 Dec 2026
+
+On merged `astra-q5b` at `ec46131`, left uncommitted for Claude.
+
+- `3d-shows2.js:925–942` and `3d-shows-beach.js:422–426,764–768` limit forced cleanup to Restart, Reset,
+  trips and the ending. The ending reason puts riders directly on their spots before the mode changes.
+  Both activities survived D, W, Next, Follow and Wide, then cleared on both Restart and End.
+  All three passengers landed at their exact spot coordinates with empty paths. Neither cart stop had
+  queued customers. See `qa-out/soloFollow/{beach.png,results.csv,checks.jsonl}`.
+- `3d-mirror.js:99–103,126–131` chooses texture space by ground position, including low-index floor
+  sheets. `3d-shows2.js:702–716` puts the sheen under the puddle in the 3D pass. Compare the regular
+  page on the left with 3D on the right in `qa-out/spillFinal/compare.png`. The two pages picked
+  different positions. The 3D glow is stronger. `qa-out/spillFinal/commands.jsonl` shows the spill
+  surviving camera keys, panel controls and a Conga request, then clearing on the beach trip.
+
+All three scripts passed `node --check`. Real-chat headless Edge recorded no page errors or warnings.
+The test browsers and servers stopped and ports 18785–18789 were clear.
