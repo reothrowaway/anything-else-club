@@ -280,7 +280,7 @@ export function makeClubShows(C, H) {
     events.status = `${name}: ${what}`;
     if (what !== 'playing') { (events.log ||= []).push(`${new Date().toTimeString().slice(0, 8)} ${events.status}${since ? ` (${((performance.now() - since) / 1000).toFixed(0)} s)` : ''}`); if (events.log.length > 12) events.log.shift(); }
   }
-  const lifeNow = () => [l5.sp ? 'Janny spill' : '', ...(window.Beach?.l5?.now?.() || [])].filter(Boolean);
+  const lifeNow = () => [l5.sp ? 'Janny spill' : window.Beach?.sand?.phase ? 'Beach spill' : '', ...(window.Beach?.l5?.now?.() || [])].filter(Boolean); // L2
   (async () => {   // the puddle and the wet-floor sign (club/art/life-b, read only)
     try {
       const m = await (await fetch(LIFE_B + 'manifest.json', { cache: 'no-store' })).json();
@@ -288,9 +288,9 @@ export function makeClubShows(C, H) {
     } catch { l5.art = null; }
   })();
   // a sheet sprite at the stage's 2x pixels (nearest neighbour), drawn at a pin minus its anchor
-  function l5Sprite(a, z) {
+  function l5Sprite(a, z, root = LIFE_B) { // L2
     const W = a.cell_stage_px[0], H = a.cell_stage_px[1], el = document.createElement('div');
-    el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:url("${LIFE_B}${a.file}") 0 0/${a.cols * W}px ${a.rows * H}px no-repeat;image-rendering:pixelated;pointer-events:none;z-index:${z}`;
+    el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:url("${root}${a.file}") 0 0/${a.cols * W}px ${a.rows * H}px no-repeat;image-rendering:pixelated;pointer-events:none;z-index:${z}`;
     people.append(el);
     // Q5C: solid cutouts hide rings drawn later. Reflections, wake and
     // ground shadows are translucent and must leave the depth underneath.
@@ -561,10 +561,17 @@ export function makeClubShows(C, H) {
   function startSpill(why, manual, spikeKeys = []) {
     if (!l5.spill) return 'off (?spill=0)';
     if (!scene || !l5.art?.puddle) return 'not ready yet';
-    if (window.Beach?.active) return 'only in the club';
     if (l5.sp) return 'one is on already';
     if (events.running || events.queue) return 'a show is on';
     const t = performance.now(), recent = new Set(spikeKeys);
+    if (window.Beach?.active) { // L2: one spike detector and one cooldown across trips
+      if (q.get('life') === '0') return 'off (?life=0)';
+      if (Beach.mode !== 'beach') return 'in transit or ending';
+      const result = Beach.l5.spill(recent);
+      if (result === 'started') l5.spillLast = t;
+      l5note(`beach spill: ${why}: ${result}`);
+      return result;
+    }
     let best = null;
     for (const w of walkers.values()) {
       if (!free(w) || w.performer || w.queued || w.seat || w.beach || !w.placed || w.l3Held || (w.group && w.arrived) || onDance(w.x, w.y) || !inClubFloor(w.x, w.y)) continue;
@@ -952,7 +959,7 @@ export function makeClubShows(C, H) {
     return null;
   }
   function busy() {
-    return l5.sp ? 'janny spill' : window.Beach?.l5?.busy() || '';
+    return l5.sp || window.Beach?.sand?.phase ? 'janny spill' : window.Beach?.l5?.busy() || ''; // L2
   }
   function chat(w, text, tokens) {
     l3OnChat(w, text, tokens);

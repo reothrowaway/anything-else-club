@@ -1,0 +1,176 @@
+{
+  "revision": "L2",
+  "assets": {
+    "wristband": {
+      "id": "wristband",
+      "file": "wristband.png",
+      "cols": 8,
+      "rows": 3,
+      "frames": 24,
+      "cell": [
+        156,
+        165
+      ],
+      "cell_stage_px": [
+        104,
+        110
+      ],
+      "anchor_stage_px": [
+        52,
+        55
+      ]
+    },
+    "crab": {
+      "id": "crab",
+      "file": "crab.png",
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "cell": [
+        48,
+        36
+      ],
+      "cell_stage_px": [
+        32,
+        24
+      ],
+      "anchor_stage_px": [
+        16,
+        12
+      ]
+    },
+    "shadow": {
+      "id": "shadow",
+      "file": "shadow.png",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "cell": [
+        39,
+        21
+      ],
+      "cell_stage_px": [
+        26,
+        14
+      ],
+      "anchor_stage_px": [
+        13,
+        7
+      ]
+    },
+    "burrow": {
+      "id": "burrow",
+      "file": "burrow.png",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "cell": [
+        30,
+        18
+      ],
+      "cell_stage_px": [
+        20,
+        12
+      ],
+      "anchor_stage_px": [
+        10,
+        6
+      ]
+    },
+    "rake": {
+      "id": "rake",
+      "file": "rake.png",
+      "cols": 4,
+      "rows": 3,
+      "frames": 12,
+      "cell": [
+        99,
+        99
+      ],
+      "cell_stage_px": [
+        66,
+        66
+      ],
+      "anchor_stage_px": [
+        33,
+        33
+      ]
+    },
+    "grooves": {
+      "id": "grooves",
+      "file": "grooves.png",
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "cell": [
+        42,
+        24
+      ],
+      "cell_stage_px": [
+        28,
+        16
+      ],
+      "anchor_stage_px": [
+        14,
+        8
+      ]
+    },
+    "napkin": {
+      "id": "napkin",
+      "file": "napkin.png",
+      "cols": 4,
+      "rows": 3,
+      "frames": 12,
+      "cell": [
+        39,
+        39
+      ],
+      "cell_stage_px": [
+        26,
+        26
+      ],
+      "anchor_stage_px": [
+        13,
+        13
+      ]
+    },
+    "coco": {
+      "id": "coco",
+      "file": "coco.png",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "cell": [
+        54,
+        51
+      ],
+      "cell_stage_px": [
+        36,
+        34
+      ],
+      "anchor_stage_px": [
+        18,
+        17
+      ]
+    },
+    "pool": {
+      "id": "pool",
+      "file": "pool.png",
+      "cols": 4,
+      "rows": 2,
+      "frames": 8,
+      "cell": [
+        114,
+        60
+      ],
+      "cell_stage_px": [
+        76,
+        40
+      ],
+      "anchor_stage_px": [
+        38,
+        20
+      ]
+    }
+  }
+}

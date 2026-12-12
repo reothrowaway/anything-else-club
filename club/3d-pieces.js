@@ -39,7 +39,7 @@ export async function makePieces({ manifest, PACK = '/club/art/pack-m/', mover =
   const imgs = await Promise.all(hold.map((a) => loadImage(source(a))));
   // index.html: WALK_ON, WALL_NEVER_OVER, the vendor's cart, NO_STRIPS
   const WALK_ON = /bar-stair-[0-9]|Bar stair/i, WALL_NEVER_OVER = /west-return|West return/i, NO_STRIPS = /bar-stair|Bar stair|bartender|mascot|mirror-ball|lantern|lamp/i;
-  const INDOOR_WIND = /^loop\.(palm-(0[1-9]|1[0-4])|window-\d+-valance)(\.|$)/;
+  const INDOOR_WIND = /^loop\.(palm-(0[125-9]|1[0-4])|window-\d+-valance)(\.|$)/; // L2: 03 and 04 follow the live bend
   const club = [];
   hold.forEach((h0, i) => {
     const img = imgs[i];

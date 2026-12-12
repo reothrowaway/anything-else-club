@@ -275,7 +275,7 @@ export function makeBeach(E) {
     // Q5A. Use the same spot reservations, routes and cast handoff as beach shows.
     picks = makeBeachShows({ q, C, B, P, rnd, lerp, clamp, smoother, note, onSand, free, isWater, dryMark, atParty, danceSpots, overlap,
       held, spotsTaken, release, setOff, pickSpot, face, FIRE, rakeSpot, landingCam, landing, props, ball,
-      canCast, holdForShow, releaseFromShow, showPoint, walkTo, stageWalk, remove,
+      canCast, holdForShow, releaseFromShow, showPoint, walkTo, stageWalk, remove, windAt, shoreAt, // L2
       get wanted() { return wanted; }, get pending() { return pending; }, get partyMarks() { return partyMarks; }, get limboLane() { return limboLane; },
     });
     if (q.get('sup') !== '0') B.sup = makeSup(E, { B, canCast, held: picks.held, walkTo, setOff, unwade,
@@ -1129,7 +1129,7 @@ export function makeBeach(E) {
   // in the club (out of sight) and swap in when they talk
   function wantedJannies() {
     const n = Number.isFinite(C.JAN_MIN) ? C.JAN_MIN : 2;
-    return new Set([...C.walkers.values()].filter((w) => w.jan && !w.leaving && C.walkers.get(w.key) === w).sort((a, b) => (!!b.beach?.l3jan - !!a.beach?.l3jan) || b.last - a.last).slice(0, n));
+    return new Set([...C.walkers.values()].filter((w) => w.jan && !w.leaving && C.walkers.get(w.key) === w).sort((a, b) => (!!b.l5spill - !!a.l5spill) || (!!b.beach?.l3jan - !!a.beach?.l3jan) || b.last - a.last).slice(0, n)); // L2: finish cleanup first
   }
   let janCheck = 0, wanted = new Set();
   function refreshDance(w) {

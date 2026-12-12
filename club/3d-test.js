@@ -1780,7 +1780,7 @@ function setupDoors() {
 }
 // ---------- wind (M42): the outdoor palms lean in one wind, the hotel flags and awnings flutter ----------
 // Ported from the club page's stepMotion / windAt (8 Dec 2026): a slow calm/windy level plus gusts that roll in from the
-// left, reaching palm after palm; every outdoor palm (palm-15 and up; palm-01..14 stand in pots inside and stay still)
+// left, reaching palm after palm; every outdoor palm (palm-15 and up; L2 also lifts indoor feathers 03 and 04)
 // has its own spring (heavy crowns swing slower). Here the model's own palms bend in the vertex shader (a lean that
 // grows with the square of the height above the palm's foot), so nothing is doubled and they move in free fly too;
 // flags and awnings flutter. `wind=0` keeps them still. Cost: the bent pieces merge on their own (a few draws).
@@ -1788,6 +1788,16 @@ const WIND = q.get('wind') !== '0' && q.get('merge') !== '0';
 const windLean = { value: new Float32Array(64) }, windFlut = { value: new Float32Array(64) }, windTime = { value: 0 };
 const windItems = [];
 const windState = { gusts: [], next: 0 };
+// L2: isolate the traveling pulses from the slow base wind. Both the cart and doorway sample this field.
+const breeze = { on: WIND && q.get('doorbreeze') !== '0' && q.get('life') !== '0', lift: 0, follow: 0, starts: 0 };
+function gust(t, x) {
+  let sum = 0;
+  for (const g of windState.gusts) {
+    const u = (t - (g.t0 + x / g.v)) / g.d;
+    if (Math.abs(u) < 3) sum += g.s * Math.exp(-u * u * 2);
+  }
+  return sum;
+}
 function windAt(t, x) {
   if (t > windState.next) {
     windState.next = t + 4500 + Math.random() * 9500;
@@ -1795,7 +1805,7 @@ function windAt(t, x) {
     if (windState.gusts.length > 6) windState.gusts.shift();
   }
   let w = 0.22 + 0.12 * Math.sin(t / 41000 + 1.3) + 0.08 * Math.sin(t / 17000 + 0.4);
-  for (const g of windState.gusts) { const u = (t - (g.t0 + x / g.v)) / g.d; if (u > -3 && u < 3) w += g.s * Math.exp(-u * u * 2); }
+  w += gust(t, x);
   return Math.max(0, Math.min(1.1, w));
 }
 // M47: an outdoor palm's lean now (the page's palm loop frame comes from it: 3d-pieces.js, the names behind a palm)
@@ -1811,7 +1821,8 @@ function setupWind() {
   for (const m of meshes) {
     const n = nameOf(m).join(' ');
     const p = /\bpalm-(\d+) \//.exec(n), f = /Hotel\.(Flag|Awning)\.(\d+)/.exec(n);
-    const key = p && Number(p[1]) >= 15 ? `palm-${p[1]}` : f ? `${f[1]}-${f[2]}` : null;
+    const indoor = breeze.on && /\bpalm-0[34] \/ Feather/.test(n); // L2: exclude golden canes, trunks and pots
+    const key = p && (indoor || Number(p[1]) >= 15) ? `palm-${p[1]}` : f ? `${f[1]}-${f[2]}` : null;
     if (!key || m.userData.door || m.userData.fig) continue;
     (groups.get(key) || groups.set(key, { key, flag: !p, list: [] }).get(key)).list.push(m);
   }
@@ -1824,7 +1835,13 @@ function setupWind() {
     windItems.push({ id, key: g.key, flag: g.flag, at: c.clone(), cx: null, wf: rnd(0.32, 0.5) - 0.14 * big, wz: rnd(0.12, 0.32), wk: rnd(0.6, 1.15), wl: 0.15, wv: 0, wfl: rnd(0.008, 0.014), wfp: rnd(0, 6.3) });
     for (const m of g.list) {
       const geo = m.geometry.clone(), n = geo.attributes.position.count, a = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) a.set([id, b.min.y, Math.max(0.2, sz.y), g.flag ? 1 : 0], i * 4);
+      if (/^palm-0[34]$/.test(g.key)) {
+        // L2: each feather has its own origin at the base. Normalize before baking the world matrix.
+        const pos = geo.attributes.position;
+        let reach = .01;
+        for (let i = 0; i < n; i++) reach = Math.max(reach, c.fromBufferAttribute(pos, i).length());
+        for (let i = 0; i < n; i++) a.set([id, (c.fromBufferAttribute(pos, i).length() / reach) ** 2, 1, -1], i * 4);
+      } else for (let i = 0; i < n; i++) a.set([id, b.min.y, Math.max(0.2, sz.y), g.flag ? 1 : 0], i * 4);
       geo.setAttribute('clubWind', new THREE.Float32BufferAttribute(a, 4));
       m.geometry = geo; m.userData.wind = true;
     }
@@ -1842,12 +1859,16 @@ function windMaterial(base) {
       shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
         int wi = int(clubWind.x + .5);
+        if (clubWind.w < -.5) {
+          transformed.y += clubLean[wi] * clubWind.y * .38;
+        } else {
         float wu = clamp((transformed.y - clubWind.y) / clubWind.z, 0., 1.3);
         vec2 wdir = vec2(.94, -.34);
         float flut = clubFlut[wi] * sin(clubWindT * (clubWind.w > .5 ? 9. : 5.) + dot(transformed.xz, vec2(2.3, 1.7)) * (clubWind.w > .5 ? 1. : 2.) + clubWind.x);
         float bend = clubLean[wi] * clubWind.z * .16 * wu * wu;
         transformed.xz += wdir * (bend + flut * (clubWind.w > .5 ? wu : wu * wu));
         transformed.y -= clubLean[wi] * clubWind.z * .03 * wu * wu * wu;
+        }
       }`);
   };
   windMats.set(base, mat);
@@ -1857,7 +1878,19 @@ function stepWind(t, dt) {
   if (!windItems.length) return;
   windTime.value = t / 1000;
   const h = Math.min(0.5, dt) / 4;
+  if (breeze.on) { // L2: hinge aperture, then a second, slower response across the door
+    const door = doors.find(d => d.cross === DOOR_CROSS[2]);
+    const target = window.Beach?.clubHidden ? 0 : Math.abs(Math.sin(door?.pivot.rotation.y || 0)) * Math.min(1, gust(t, 815) * 3);
+    if (target > .1 && !breeze.active) breeze.starts++;
+    breeze.active = target > .1;
+    breeze.follow += (breeze.lift - breeze.follow) * (1 - Math.exp(-dt * 3));
+    breeze.lift += (target - breeze.lift) * (1 - Math.exp(-dt * (target > breeze.lift ? 10 : 4)));
+  }
   for (const a of windItems) {
+    if (a.key === 'palm-03' || a.key === 'palm-04') {
+      windLean.value[a.id] = a.wl = a.key === 'palm-03' ? breeze.lift : breeze.follow;
+      continue;
+    }
     a.cx ??= (a.at.clone().project(pageCam).x + 1) / 2 * W;   // (the page camera is set after the merge)
     const w = windAt(t, a.cx);
     if (a.flag) { windFlut.value[a.id] = 0.03 + 0.10 * w; continue; }
@@ -2202,7 +2235,7 @@ function frame() {
     life = l;
     if (l) {
       for (const m of figures) m.visible = false;
-      Object.assign(l.hooks, { floatAt: crowd.floatAt, personH: crowd.personH });
+      Object.assign(l.hooks, { floatAt: crowd.floatAt, personH: crowd.personH, gust, breeze }); // L2
       l.setShowers(crowd.ctl.showers); l.settings(crowd.ctl);
     }
   }).catch((e) => console.warn('life', e));

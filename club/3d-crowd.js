@@ -1900,6 +1900,7 @@ export function makeCrowd(E) {
 
   // ---------- the door queue (F3; 3D: the marks spaced one emote apart, M42) ----------
   const queue = [];
+  let checkedHead, shuffle; // L2: visual only, the admission timer still owns every step
   function maybeQueue(w) {
     const Q = art.queue;
     if (!Q?.spots?.length || ctl.doorQueue === false || q.get('queue') === '0' || w.jan || w.script || w.performer || w.leaving || window.Beach?.active) return;   // (at the beach they come onto the sand)
@@ -1914,10 +1915,15 @@ export function makeCrowd(E) {
     const head = queue[0];
     if (ctl.doorQueue === false || q.get('queue') === '0') { while (queue.length) { const w = queue.shift(); w.queued = false; release(w); w.pause = 0; } return; }
     if (!head.atMark) return;
+    if (head !== checkedHead && reactions.real(head) && life()?.wristband(t)) {
+      checkedHead = head;
+      if (queue[1]?.atMark && reactions.real(queue[1]) && Math.random() < .4) shuffle = { w: queue[1], at: t };
+    }
     if (!stepQueue.next || stepQueue.next < t - 20_000) stepQueue.next = t + rnd(1500, 4000);
     if (t < stepQueue.next) return;
     stepQueue.next = t + rnd(2500, 6000);
-    life()?.wave?.();
+    if (checkedHead !== head) life()?.wave?.();
+    checkedHead = null;
     queue.shift(); head.queued = false; head.script = false; head.atMark = false; head.pause = 0;
     go(head, newTarget(head));
     queue.forEach((w, i) => { w.atMark = false; w.pause = 0; go(w, art.queue.spots[i]); });
@@ -2119,6 +2125,11 @@ export function makeCrowd(E) {
     if (w.pose) { const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = 0; }
     // L1: a temporary pose at the feet. Leave the walk, facing and dance clock alone.
     const accent = reactions.pose(w, t);
+    if (shuffle?.w === w) { // L2
+      const u = (t - shuffle.at) / 850;
+      if (u >= 1 || !w.queued) shuffle = null;
+      else { dx -= 7 * Math.sin(Math.PI * u); bob += 3 * Math.abs(Math.sin(2 * Math.PI * u)); }
+    }
     if (accent) {
       const { amount, angle, hop, look } = accent;
       tilt += (angle - tilt) * amount;

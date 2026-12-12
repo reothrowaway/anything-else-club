@@ -121,6 +121,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
         e.sp = new THREE.Sprite(material(e.tex)); e.sp.layers.set(2); e.sp.center.set(0.5, 0); scene.add(e.sp);
         e.sp.material.depthWrite = el.dataset.m3dSolid === '1' || el.classList.contains('beach-limbo');
         if (el.classList.contains('limbo-shadow')) e.sp.renderOrder = -1; // F1: below feet and both stands
+        if (el.dataset.sand) e.sp.renderOrder = -2; // L2: ground marks stay under feet and the fallen coconut
         // Q5B: draw the spill's light under the opaque sheet and honor its CSS brightness in linear RGB.
         if (el.style.mixBlendMode === 'screen') { e.sp.renderOrder = -1; e.sp.material.blending = THREE.AdditiveBlending; }
         const brightness = /brightness\(([\d.]+)\)/.exec(el.style.filter);
@@ -157,6 +158,11 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       posAt(rx, ry, hAt(rx, ry) ?? seaY ?? 0, P);
       if (feet) P.addScaledVector(stageRight, (xc - rx) * k).addScaledVector(viewDir, el === feet.lastElementChild ? -0.02 : 0);
       e.sp.position.copy(P).addScaledVector(up, (ry - bottom) * k);
+      if (el.dataset.rakeAngle != null) { // L2: pivot each short strip at its midpoint
+        e.sp.center.set(.5, .5);
+        e.sp.position.addScaledVector(up, H * k / 2);
+        e.sp.material.rotation = Number(el.dataset.rakeAngle);
+      }
       e.sp.scale.set(W * k, H * k, 1);
       e.sp.material.opacity = op;
       e.sp.visible = true;
