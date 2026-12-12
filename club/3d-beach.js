@@ -18,6 +18,8 @@
 // the boombox stands in the room as a cutout, and the ending's video is drawn in the 3D picture under the chatters, who are
 // placed per frame from its spot table. The lifeguard, the ball and the frisbee stay page pieces in the layer that moves
 // with the page camera (as the events' pictures, M43).
+import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
+
 export function makeBeach(E) {
   const { q, THREE } = E;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -70,7 +72,7 @@ export function makeBeach(E) {
   window.Beach = B;
   let plateTex = null;   // 3D: the composed picture below the club, projected onto the beach model
   let C = null, P = null, cv = null, ctx = null, clubSun = null, occl = [], lifeguard = null;
-  let props = {};
+  let props = {}, picks; // Q5A
   let camFrom = null, t0 = 0, landing = null, spotsTaken = new Map(), pending = null;
   let video = null, overlay = null, anchors = null, clones = new Map();
   const note = (s) => { B.logCount++; B.log.push(`${new Date().toTimeString().slice(0, 8)} ${s}`); if (B.log.length > 30) B.log.shift(); };
@@ -260,6 +262,12 @@ export function makeBeach(E) {
     props = Object.fromEntries(P.assets.filter((x) => x.draw === 'page').map((x) => [x.id, x]));
     B.assets = P.assets;   // (club life session, 10 Dec 2026: beach-life.js sets a light's .gain for its flicker)
     makeBall(); makeFrisbee();
+    // Q5A. Use the same spot reservations, routes and cast handoff as beach shows.
+    picks = makeBeachShows({ q, C, B, P, rnd, lerp, clamp, smoother, note, onSand, free, isWater, dryMark, atParty, danceSpots, overlap,
+      held, spotsTaken, release, setOff, pickSpot, face, FIRE, rakeSpot, landingCam, landing, props, ball,
+      canCast, holdForShow, releaseFromShow, showPoint, walkTo, stageWalk, remove,
+      get wanted() { return wanted; }, get pending() { return pending; }, get partyMarks() { return partyMarks; }, get limboLane() { return limboLane; },
+    });
     // 3D: the whole picture once (at sunset), so free fly over the beach shows it before the first trip
     { const s0 = B.sun; B.sun = 1; full = true; lastDraw = -1e9; draw(performance.now()); full = false; B.sun = s0; }
     B.ready = true;
@@ -542,7 +550,8 @@ export function makeBeach(E) {
   }
   // spot keys match the ending video's anchors.json: the beach spot ids, janny-N, overflow-N. A spot is free again
   // when its chatter left (the panel's reset, a janny off duty, the club's own removals) or went elsewhere.
-  const held = (key) => { const w = spotsTaken.get(key); if (w && C.walkers.get(w.key) === w && w.beach?.spot?.key === key) return true; spotsTaken.delete(key); return false; };
+  const held = (key) => { if (picks?.blocked(key)) return true; // Q5A
+    const w = spotsTaken.get(key); if (w && C.walkers.get(w.key) === w && w.beach?.spot?.key === key) return true; spotsTaken.delete(key); return false; };
   const ACTIVE = ['bonfire', 'court', 'towel', 'wading', 'frisbee'];
   let partyMarks = null;
   let danceSpots = [];
@@ -669,7 +678,7 @@ export function makeBeach(E) {
   }
   function unwade(w) { if (w.wade) setWade(w, 0); w.wade = 0; }
   function addRippleStyle() {
-    return;   // 3D: the ripple is drawn on the water (stepRipples)
+    // Q5A: the crowd ball splashes here. Waders still use stepRipples.
     if (document.getElementById('bw-rip-css')) return;
     const st = document.createElement('style'); st.id = 'bw-rip-css';
     st.textContent = `.bw-rip{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
@@ -1033,7 +1042,7 @@ export function makeBeach(E) {
   // in the club (out of sight) and swap in when they talk
   function wantedJannies() {
     const n = Number.isFinite(C.JAN_MIN) ? C.JAN_MIN : 2;
-    return new Set([...C.walkers.values()].filter((w) => w.jan && !w.leaving && C.walkers.get(w.key) === w).sort((a, b) => b.last - a.last).slice(0, n));
+    return new Set([...C.walkers.values()].filter((w) => w.jan && !w.leaving && C.walkers.get(w.key) === w).sort((a, b) => (!!b.beach?.l3jan - !!a.beach?.l3jan) || b.last - a.last).slice(0, n));
   }
   let janCheck = 0, wanted = new Set();
   function refreshDance(w) {
@@ -1078,10 +1087,10 @@ export function makeBeach(E) {
       const b = w.beach;
       if (!b || b.show || w.couple) continue;   // the show and the ending's couple walk their own paths
       if (b.gone) { if (w.atMark) { finishExit(w); } continue; }
-      if (refreshDance(w)) continue;
+      if (!picks.held(b) && refreshDance(w)) continue; // Q5A
       if (b.spot && !b.there && w.atMark) arrive(w, t);
       if (b.back && w.atMark) { w.beach = null; w.slow = 1; C.release(w); continue; }   // back in the club: the club takes over
-      if (!landed || playing || !b.there) continue;
+      if (!landed || playing || !b.there || picks.held(b)) continue; // Q5A
       // (8 Dec 2026 test: a chatter stood in the club for minutes while holding a wading spot on the beach; a club
       // routine had moved them) whoever is "on the beach" but in the club walks down again
       if (inClub(w) && !w.script && !w.performer && !w.couple) { toBeach(w); continue; }
@@ -1403,7 +1412,7 @@ export function makeBeach(E) {
   const CAMERA_COMMANDS = ['next', 'random', 'wide', 'follow', 'peek'];
   let beachShot = null, nextArrivals = null, endingLanding = null;
   const followSeconds = clamp(Number(q.get('followmax')) || 22, 8, 150);
-  const beachCrowd = () => [...C.walkers.values()].filter((w) => onSand(w) && free(w) && !w.performer);
+  const beachCrowd = () => [...C.walkers.values()].filter((w) => onSand(w) && free(w) && !w.performer && !w.l5ride); // Q5A
   function clearBeachShot() {
     C.endFollow(); C.director.spot = null; C.director.wantNext = false; C.director.turnAt = 0;
     nextArrivals = null; beachShot = null; endingLanding = null;
@@ -1583,6 +1592,7 @@ export function makeBeach(E) {
     stepCrossing();
     stepLifeguard(t);
     stepBall(t); stepFrisbee(t);
+    picks.step(t); // Q5A
     if (B.mode !== 'club') draw(t);
     if (B.mode === 'ending' || B.mode === 'ended') { stepOverlay(); stepCouple(t); stepTitle(); }
     if (boxArt) liftNames();

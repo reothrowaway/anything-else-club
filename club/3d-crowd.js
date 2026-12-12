@@ -6,6 +6,7 @@
 // map the 3D page renders once), and the director's shots are moves of the page camera (3d-test.js turns `cam` into
 // the orthographic camera's crop, the same framing as the page's CSS zoom).
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
+import { makeClubShows } from './3d-shows2.js'; // Q5A
 import * as THREE from 'three';
 import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emotes.js';
 
@@ -381,7 +382,7 @@ export function makeCrowd(E) {
     for (let i = 0; i < 16; i++) {
       let p = Math.random() < 0.65 && spots.length ? pointNear(spots[Math.floor(Math.random() * spots.length)]) : null;
       p = p || randPoint();
-      if (onDance(p[0], p[1]) || atDoor(p[0], p[1])) continue;   // (3D: the door zone, M42b)
+      if (onDance(p[0], p[1]) || atDoor(p[0], p[1]) || picks.inZone(p, w)) continue; // Q5A: also keep the conga loop clear
       if (reachable(w, p)) return p;
     }
     return [w.x, w.y];
@@ -562,7 +563,7 @@ export function makeCrowd(E) {
   const scaleAt = (w) => (personH(depthY(w)) * K * SIZE * (w.big || 1)) / H0;
   function retire() {
     if (walkers.size <= MAX) return;
-    const quiet = [...walkers.values()].filter((w) => !w.jan && !w.leaving && !w.script && !tierOf(w)).sort((a, b) => a.last - b.last);
+    const quiet = [...walkers.values()].filter((w) => !w.jan && !w.leaving && !w.script && !tierOf(w) && !w.l3Held && !(w.l3Group && w.l3Group === w.group)).sort((a, b) => a.last - b.last);
     let going = [...walkers.values()].filter((w) => w.leaving && !w.jan).length;
     for (const oldest of quiet) {
       if (walkers.size - going <= MAX) return;
@@ -675,15 +676,17 @@ export function makeCrowd(E) {
     }
   }
   function janTarget(w) {
+    const patch = picks.patch(w); // Q5A
+    if (patch) return patch;
     const others = activeJannies().filter((o) => o !== w);
     for (let i = 0; i < 40; i++) {
       const p = randPoint();
       if (!inClubFloor(p[0], p[1])) continue;
-      if (onDance(p[0], p[1]) || Math.hypot(p[0] - w.x, p[1] - w.y) < 120) continue;
+      if (onDance(p[0], p[1]) || Math.hypot(p[0] - w.x, p[1] - w.y) < 120 || picks.inZone(p, w)) continue; // Q5A
       if (others.some((o) => Math.hypot(o.tx - p[0], o.ty - p[1]) < personH(p[1]) * 4)) continue;
       if (reachable(w, p)) return p;
     }
-    for (let i = 0; i < 200; i++) { const p = randPoint(); if (inClubFloor(p[0], p[1]) && !onDance(p[0], p[1])) return p; }
+    for (let i = 0; i < 200; i++) { const p = randPoint(); if (inClubFloor(p[0], p[1]) && !onDance(p[0], p[1]) && !picks.inZone(p, w)) return p; } // Q5A
     return newTarget(w);
   }
   function mopStrokes(w) {
@@ -710,7 +713,7 @@ export function makeCrowd(E) {
     let w = walkers.get(`${src}:${nick.toLowerCase()}`);
     if (!w || !w.jan || w.leaving) {
       const act = activeJannies();
-      if (act.length >= JAN_MAX) { const stand = act.find((j) => j.auto); if (stand) janLeave(stand); else return; }
+      if (act.length >= JAN_MAX) { const stand = act.find((j) => j.auto && !j.l5spill && !j.l3Call); if (stand) janLeave(stand); else return; } // Q5A: reserved jannies stay
       w = addJanny(src, nick, color, false);
     }
     w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
@@ -720,7 +723,7 @@ export function makeCrowd(E) {
   async function pollMods() { try { serverMods = await (await fetch('/mods', { cache: 'no-store' })).json(); } catch { /* keep the last */ } }
   function janDuty() {
     const now = Date.now();
-    for (const j of activeJannies()) if (j.auto ? now > j.until : now - j.lastMsg > JAN_IDLE) janLeave(j);
+    for (const j of activeJannies()) if (!j.l5spill && !j.l3Call && (j.auto ? now > j.until : now - j.lastMsg > JAN_IDLE)) janLeave(j); // Q5A
     let need = JAN_MIN - activeJannies().length;
     if (need <= 0) return;
     const here = new Set(walkers.keys());
@@ -895,7 +898,7 @@ export function makeCrowd(E) {
   function stepDanceZoom(now) {
     const Z = DANCE_ZOOM;
     if (Z.spot && director.spot !== Z.spot) { Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool; }
-    const blocked = !Z.on || !director.on || !!window.Beach?.active || !!events.running || !!director.follow || director.wantNext;
+    const blocked = !Z.on || !director.on || !!window.Beach?.active || !!events.running || !!director.follow || director.wantNext || !!director.spot?.l5; // Q5A
     const n = blocked && !Z.spot ? 0 : dancersNow();
     if (Z.spot) {
       if (blocked || n < Z.need || now >= Z.spot.until) {
@@ -1005,13 +1008,15 @@ export function makeCrowd(E) {
     w.soloT = 0;
     say(w, w.lines.shift().tokens);
   }
-  const groupCenter = (g) => (g.jan && walkers.get(g.jan.key) === g.jan ? [g.jan.x, g.jan.y] : g.c);
+  // Q5A. A named listener can anchor a pair in place, like a janny listening.
+  const groupCenter = (g) => (g.jan && walkers.get(g.jan.key) === g.jan ? [g.jan.x, g.jan.y] : g.anchor ? [g.anchor.x, g.anchor.y] : g.c);
   function slotOf(g, i) { const [cx, cy] = groupCenter(g); return [cx + RING[i][0] * g.r, cy + RING[i][1] * g.r]; }
   function slotOk(g, i) { const [x, y] = slotOf(g, i); return onFloor(x, y) && !onDance(x, y); }
-  function joinGroup(w, g) {
+  function joinGroup(w, g, order = [0, 1, 2, 3]) {
     const used = new Set(g.members.map((m) => m.ring));
-    const ring = [0, 1, 2, 3].find((i) => !used.has(i) && slotOk(g, i) && reachable(w, slotOf(g, i)));
+    const ring = order.find((i) => !used.has(i) && slotOk(g, i) && reachable(w, slotOf(g, i)));
     if (ring === undefined) return false;
+    if (w.group) w.group.members = w.group.members.filter((m) => m !== w); // Q5A: switch groups without choosing a new destination
     freeSeat(w);
     w.ring = ring; w.group = g; w.arrived = false; w.joinedAt = performance.now(); w.leaveNow = false; w.hangT = 0; w.stayT = rnd(9, 16); w.pause = 0;
     g.members.push(w);
@@ -1025,9 +1030,9 @@ export function makeCrowd(E) {
     if (walkers.get(w.key) === w && !w.leaving) { w.pause = 0; go(w, newTarget(w)); }
   }
   function hangOut(w) {
-    if (w.jan || w.leaving || w.group || w.script || isDancer(w) || !hangSpots.length) return false;
+    if (w.jan || w.leaving || w.group || w.l3Held || w.script || isDancer(w) || !hangSpots.length) return false;
     if (Math.random() > (w.lines?.length ? 0.75 : 0.2)) return false;
-    const open = groups.filter((x) => !x.jan && x.members.length < 4).sort((a, b) => Math.hypot(a.c[0] - w.x, a.c[1] - w.y) - Math.hypot(b.c[0] - w.x, b.c[1] - w.y));
+    const open = groups.filter((x) => !x.jan && !x.anchor && x.members.length < 4).sort((a, b) => Math.hypot(a.c[0] - w.x, a.c[1] - w.y) - Math.hypot(b.c[0] - w.x, b.c[1] - w.y));
     for (const g of open) if (joinGroup(w, g)) return true;
     const freeSpots = hangSpots.filter((s) => !groups.some((x) => x.spot === s));
     if (!freeSpots.length) return false;
@@ -1044,16 +1049,17 @@ export function makeCrowd(E) {
       if (!g.members.length) { groups.splice(i, 1); continue; }
       const here = g.members.filter((m) => m.arrived);
       for (const m of g.members) if (!m.arrived && performance.now() - (m.joinedAt || 0) > 40_000) leaveGroup(m);
-      if (!g.jan && g.members.length === 1 && here.length === 1 && here[0].lines?.length && here[0].hangT > 6) {
-        const j = activeJannies().find((x) => !groups.some((o) => o.jan === x));
+      if (!g.jan && !g.anchor && g.members.length === 1 && here.length === 1 && here[0].lines?.length && here[0].hangT > 6) {
+        const j = activeJannies().find((x) => !x.script && !x.l3Call && !groups.some((o) => o.jan === x));
         if (j) {
           const m = here[0], ring = [0, 1, 3, 2].find((k) => { const [x, y] = [j.x + RING[k][0] * g.r, j.y + RING[k][1] * g.r]; return onFloor(x, y) && !onDance(x, y); });
           if (ring !== undefined) { g.jan = j; g.spot = null; m.ring = ring; m.arrived = false; m.hangT = 0; m.joinedAt = performance.now(); j.pause = Math.max(j.pause, 1); j.path = []; j.tx = j.x; j.ty = j.y; go(m, slotOf(g, ring)); }
         }
       }
       if (g.jan && (walkers.get(g.jan.key) !== g.jan || g.jan.leaving)) for (const m of g.members) m.leaveNow = true;
+      if (g.l3 && !picks.groupLives(g, here)) { groups.splice(i, 1); continue; } // Q5A
       g.next -= dt;
-      const audience = g.jan ? 1 : 2;
+      const audience = g.jan || g.anchor ? 1 : 2;
       if (g.next <= 0 && here.length >= audience && !here.some((m) => m.bubAt && Date.now() - m.bubAt < 2500)) {
         const ready = here.filter((m) => m.lines?.length);
         const sp = ready.find((m) => m !== g.last) || ready[0];
@@ -1068,8 +1074,11 @@ export function makeCrowd(E) {
         if (m.leaveNow) { leaveGroup(m); continue; }
         const othersTalking = here.some((o) => o !== m && o.lines?.length);
         const done = !m.lines?.length && m.hangT > m.stayT && (!othersTalking || m.hangT > 30);
-        const lonely = here.length === 1 && g.members.length === 1 && !g.jan && m.hangT > (m.lines?.length ? 9 : 10);
-        if (done || lonely || m.hangT > 45) leaveGroup(m);
+        const lonely = here.length === 1 && g.members.length === 1 && !g.jan && !g.anchor && m.hangT > (m.lines?.length ? 9 : 10);
+        // (L3) someone who walked over to a named chatter talks 20-40 s, a few more while they still have lines
+        const l3Over = m.l3Stay && m.l3Group === g && m.hangT > m.l3Stay + (m.lines?.length ? 8 : 0);
+        if ((done || lonely || l3Over || m.hangT > 45) && m.l3Group === g) g.l3End = l3Over ? 'talked out' : done ? 'nothing left to say' : 'over 45 s';
+        if (done || lonely || l3Over || m.hangT > 45) leaveGroup(m);
       }
     }
     for (const j of activeJannies()) j.held = groups.some((x) => x.jan === j && x.members.length > 0);
@@ -1571,11 +1580,11 @@ export function makeCrowd(E) {
   }
   events.request = (kind, who) => { if (SHOWS[kind]) { events.queue = { kind, who, at: performance.now() }; events.status = `${showName(kind)}: waiting`; } };
   addEventListener('visibilitychange', () => { if (!document.hidden && events.queue) events.queue.at = performance.now(); });
-  events.interrupt = (why) => { if (events.running) endShow(`interrupted (${why})`); };
+  events.interrupt = (why) => { if (events.running) endShow(`interrupted (${why})`); picks.interrupt(why); };
   function endShow(why) {
     const r = events.running;
     if (!r) return;
-    try { r.show.end(r.s); } catch (e) { console.warn('event end', e); }
+    try { r.show.end(r.s, why); } catch (e) { console.warn('event end', e); } // Q5A: PepoTurtle exits on foot only after a full show
     for (const w of r.s.audience || []) showRelease(w);
     events.running = null; events.camera = null; events.last = r.kind;
     events.status = `${r.name || EVENT_NAMES[r.kind]}: ${why}`;
@@ -1611,6 +1620,11 @@ export function makeCrowd(E) {
       if (st === 'end') endShow('finished');
       return;
     }
+    const busy = picks.busy(); // Q5A: keep the yacht's camera until the riders are back
+    if (busy) {
+      if (events.queue) { events.queue.at = t; events.status = showName(events.queue.kind) + ': waiting (' + busy + ')'; }
+      return;
+    }
     const qd = events.queue;
     if (qd) {
       if (startShow(qd.kind, true, qd.who)) events.queue = null;
@@ -1639,12 +1653,14 @@ export function makeCrowd(E) {
     }
     if (emoteHits.size > 400) for (const [n, m] of emoteHits) if (![...m.values()].some((at) => now - at < 10_000)) emoteHits.delete(n);
     if (cheered.size > 200) for (const [n, at] of cheered) if (now - at > 30_000) cheered.delete(n);
+    picks.line(key); // Q5A: both feeds, including mod messages, count toward spikes and bursts
   }
   let floorFlash = 0;
   function cheer(name) {
     const t = performance.now();
     for (const w of walkers.values()) if (!w.jan && (w.emote?.name === name || onDance(w.x, w.y) || Math.random() < 0.3)) w.cheerUntil = t + rnd(2400, 3400);
     floorFlash = t + 2500;
+    picks.combo(name); // Q5A
     window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'combo', name } }));
   }
   // pixel confetti: 2x2 art pixels, the club's neon colours, falling and fluttering (over the picture, as the page)
@@ -1712,6 +1728,7 @@ export function makeCrowd(E) {
     if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
     if (text.startsWith('!')) return;
     if (!qv?.quiet) queueLine(w, tokens);
+    picks.chat(w, text, tokens); // Q5A
     if (!w.group && !w.script && !w.seat && !w.goSeat && !w.leaving && w.pause <= 0 && Math.random() < 0.5) hangOut(w);
   }
 
@@ -1801,6 +1818,10 @@ export function makeCrowd(E) {
   function runCmd(m) {
     if (m.cmd === 'restart') return restartScene();
     {
+      if (m.cmd === 'runEvent') { // Q5A: handle place-specific buttons before the beach camera
+        const reply = picks.request(m.event);
+        if (reply) return reply;
+      }
       const B = window.Beach, nb = B?.logCount ?? B?.log?.length;
       if (B?.onCmd?.(m)) { const said = (B.logCount ?? B.log.length) !== nb ? B.log[B.log.length - 1].slice(9) : B.mode; return said.startsWith(`${m.cmd}:`) ? said : `${m.cmd}: ${said}`; }
     }
@@ -1821,6 +1842,7 @@ export function makeCrowd(E) {
     else if (m.cmd === 'test') runTest(m.what, m.src === 'k' ? 'k' : 'd');
     else if (m.cmd === 'say') panelSay(m);
     else if (m.cmd === 'reset') emptyClub();
+    if (m.cmd === 'runEvent' && picks.busy()) return showName(m.event) + ': waiting (' + picks.busy() + ')'; // Q5A
     if (m.cmd === 'runEvent') return SHOWS[m.event] ? `got "${showName(m.event)}", starting it (it waits up to 90 s for chatters it can cast)` : `unknown show ${m.event}`;
     if (m.cmd === 'follow') return m.found ? `following ${m.nick}` : `${m.nick} is not in the club${director.follow ? ` (still following ${director.follow.w.nick})` : ''}`;
     if (m.cmd === 'reload') return 'reloading';
@@ -2267,7 +2289,7 @@ export function makeCrowd(E) {
       if (!w.qChecked) { w.qChecked = true; maybeQueue(w); }
       if (w.hold > 0) { w.hold -= dt; continue; }
       soloSpeech(w, dt);
-      if (w.held && w.pause < 0.5) w.pause = 0.5;
+      if ((w.held || (w.l3Held && !w.script && !w.leaving)) && w.pause < 0.5) w.pause = 0.5; // Q5A
       if (w.pause > 0) {
         w.pause -= dt;
         if (w.pause <= 0 && w.seat) freeSeat(w);
@@ -2314,6 +2336,7 @@ export function makeCrowd(E) {
     stepGroups(dt);
     stepQueue(t);
     stepConfetti(dt, t);
+    picks.step(t); // Q5A
     stepEvents(t);
     stepDirector(t);
     try { window.Beach?.step?.(t, dt); } catch (e) { console.warn('beach', e); }   // M44
@@ -2345,7 +2368,7 @@ export function makeCrowd(E) {
       const p = E.project(w.feet);
       const on = p && w.shown;
       w.onScreen = !!on;
-      const showTag = on && w.named && NAMES !== 'never';
+      const showTag = on && !w.hideForMop && w.named && NAMES !== 'never';
       w.tag.style.display = showTag ? '' : 'none';
       if (showTag) {
         // M46: the page's box sits 7 px under the feet, 15 px when the admission ring is on (armband.js
@@ -2374,6 +2397,13 @@ export function makeCrowd(E) {
         w.floats = w.floats.filter((f) => f.el.isConnected);
         const top = E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 30) * E.k));
         for (const f of w.floats) {
+          if (f.life) { // Q5A: the regular call plate follows the projected head
+            const k = Math.min(1, (t - f.at) / 2600);
+            f.el.style.display = head && on ? '' : 'none';
+            if (head) f.el.style.transform = `translate(${head[0]}px, ${head[1] - f.rise * k * (2 - k)}px) translate(-50%, -100%)`;
+            f.el.style.opacity = String(clamp((2800 - t + f.at) / 500, 0, 1));
+            continue;
+          }
           const u = Math.min(1, (t - f.at) / 2200);
           if (!top) { f.el.style.display = 'none'; continue; }
           f.el.style.display = '';
@@ -2432,7 +2462,7 @@ export function makeCrowd(E) {
       if (closed) return;
       let st; try { st = getStats(); } catch { return; }
       const body = { id: PAGE_ID, obs: !!window.obsstudio, path: location.pathname, chatters: { dgg: [...walkers.values()].filter((w) => w.src === 'd' && !w.jan).length, kick: [...walkers.values()].filter((w) => w.src === 'k' && !w.jan).length },
-        jannies: activeJannies().length, camera: st.cam, event: events.running ? events.running.name || EVENT_NAMES[events.running.kind] : '', evstatus: events.status, hidden: document.hidden,
+        jannies: activeJannies().length, camera: st.cam, event: [events.running?.name, ...picks.lifeNow()].filter(Boolean).join(' + '), evstatus: events.status, hidden: document.hidden,
         scene: window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing the stream ending', ended: 'stream ending over' }[window.Beach.mode] || window.Beach.mode : 'in the club (3D page)', look: window.ClubLook?.current?.() ?? '', rain: (st.rain || 0) > 0.05, poll: E.screen?.()?.livePoll?.()?.question || '', mascots: st.mascots || '', fps: st.fps };
       fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
     };
@@ -2458,6 +2488,16 @@ export function makeCrowd(E) {
   const clubApi = { walkers, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
+  // Q5A. Bind after buildNav so a spill blocks the same mask and grid go() uses.
+  const picks = makeClubShows(clubApi, {
+    q, rnd, clamp, frac, tx, screenNote, life, freeSeat, makeWalker, setEmote, entryPoint, isFree, poolEmote,
+    slotOf, groupCenter, joinGroup, leaveGroup, groups, onDance, inClubFloor, personH, reachable, activeJannies,
+    JAN_EMOTE, KICK_EMOTE, MOD_LIST, addJanny, janLeave, janTarget, floatAt, clearPx, cellAt, CELL, DIRS, mask, nav,
+    SHOWS, EVENT_NAMES, DANCE_RE, cheer, emoteHits, startShow, newTarget, labels: E.labels,
+    get serverMods() { return serverMods; }, get seven() { return seven; },
+    isMod: (n) => seenMods.has('d:' + n.toLowerCase()) || [...serverMods.dgg || [], ...MOD_LIST].some((m) => m.toLowerCase() === n.toLowerCase()),
+    clearCue: (ms) => screen()?.clearConga(ms),
+  });
   window.__club = clubApi;
   return {
     clubApi,

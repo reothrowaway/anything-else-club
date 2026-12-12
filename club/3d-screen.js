@@ -311,5 +311,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   function overlayCam(cam) { depthU.camNear.value = cam.near; depthU.camFar.value = cam.far; depthU.camPersp.value = cam.isPerspectiveCamera ? 1 : 0; }
   // M43: the screen's lines for the page's events (tx) and whether it shows a poll or a note now (the director's peek)
   const busy = () => !!(livePoll() || (note && Date.now() < note.until));
-  return { quad, get overlay() { return hd ? overlayScene : null; }, setMode, setDepth, overlayCam, draw, screenNote, onCtl, ctl, tx, busy, livePoll, get canvas() { return cv; } };   // (M46: livePoll for the panel's "Now" report)
+  // Q5A: never dismiss a newer poll, thank-you or show when the conga ends.
+  const clearConga = (ms) => { if (note?.l5conga) { note.until = Date.now() + ms; draw(true); } };
+  return { quad, clearConga, get overlay() { return hd ? overlayScene : null; }, setMode, setDepth, overlayCam, draw, screenNote, onCtl, ctl, tx, busy, livePoll, get canvas() { return cv; } };   // (M46: livePoll for the panel's "Now" report)
 }
