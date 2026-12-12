@@ -666,15 +666,8 @@ export function makeCrowd(E) {
     setTimeout(() => { if (walkers.get(key) === w) { floatAt(w, '🧹', '#7ff7f0'); salute(w); } }, 600);
     return w;
   }
-  function salute(j) {
-    let n = 0;
-    for (const w of walkers.values()) {
-      if (n >= 6 || w === j || w.jan) continue;
-      if (Math.hypot(w.x - j.x, w.y - j.y) > personH(j.y) * 5) continue;
-      n++;
-      setTimeout(() => walkers.has(w.key) && floatAt(w, 'o7', '#cfe8ff'), 300 + n * 140);
-    }
-  }
+  // (chatters near a janny on duty used to pop "o7"; no o7 pop-ups in 3D: owner, 12 Dec 2026)
+  function salute() {}
   function janTarget(w) {
     const patch = picks.patch(w); // Q5A
     if (patch) return patch;
@@ -1536,7 +1529,7 @@ export function makeCrowd(E) {
           for (const o of walkers.values()) {
             if (o === w || o.jan || Math.hypot(o.x - w.x, o.y - w.y) > personH(w.y) * 7) continue;
             face(o, w.x - o.x);
-            if (n++ < 10) setTimeout(() => events.running?.s === s && walkers.get(o.key) === o && floatAt(o, Math.random() < 0.6 ? 'o7' : '👑', '#ffd27a'), 200 + n * 160);
+            if (n++ < 10) setTimeout(() => events.running?.s === s && walkers.get(o.key) === o && floatAt(o, '👑', '#ffd27a'), 200 + n * 160);
           }
           floatAt(w, '👑', '#ffd27a');
         }

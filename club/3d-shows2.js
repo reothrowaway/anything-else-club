@@ -152,15 +152,9 @@ export function makeClubShows(C, H) {
   }
   // ----- janny on call -----
   const L3_JAN_RE = /(^|[^A-Za-z0-9_])(jann(?:y|ies)|mods|MOPPING|cpMOP)(?![A-Za-z0-9_])/i;
-  // chatters near the caller salute the janny coming over (o7, as on duty arrival), the caller first
+  // the janny coming over gets a broom over its head (the regular club's chatters also pop "o7" here; no o7 pop-ups in
+  // 3D: owner, 12 Dec 2026)
   function l3Salute(c, j) {
-    let n = 0;
-    for (const w of [c, ...walkers.values()]) {
-      if (n >= 6 || w.jan || (n && w === c) || walkers.get(w.key) !== w) continue;
-      if (Math.hypot(w.x - c.x, w.y - c.y) > personH(c.y) * 4) continue;
-      const k = n++;
-      setTimeout(() => j.l3Call?.c === c && walkers.get(w.key) === w && floatAt(w, 'o7', '#cfe8ff'), 200 + k * 140);
-    }
     floatAt(j, '🧹', '#7ff7f0');   // (no words over the shows in 3D: owner, 12 Dec 2026)
   }
   // a patch of club floor by the caller (not the dance floor, not right on top of them)

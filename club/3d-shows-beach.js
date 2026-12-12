@@ -123,15 +123,8 @@ export function makeBeachShows(H) {
       if (j.beach?.there && j.beach.l3jan === c) j.beach.until = Infinity;
     }
   }
-  function l3Salute(caller) {
-    let n = 0;
-    for (const w of [caller, ...C.walkers.values()]) {
-      if (n >= 6 || w.jan || (n && w === caller) || !onSand(w)) continue;
-      if (Math.hypot(w.x - caller.x, (w.y - caller.y) * 1.4) > 170) continue;
-      const k = n++;
-      setTimeout(() => l3.rakes.some((r) => r.c === caller) && C.walkers.get(w.key) === w && C.floatAt(w, 'o7', '#cfe8ff'), 200 + k * 140);
-    }
-  }
+  // (the regular beach's chatters pop "o7" for the janny on call; no o7 pop-ups in 3D: owner, 12 Dec 2026)
+  function l3Salute() {}
   // ----- the beach ball over the crowd -----
   // the crowd's box: the brief's x 900-1450, y 330-550 at the rest (landing) view, in stage px, with the bottom taken to
   // 630 so the front half of the bonfire ring (screen y 550-630 at the rest view) is in the crowd too
