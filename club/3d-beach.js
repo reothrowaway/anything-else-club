@@ -20,6 +20,7 @@
 // with the page camera (as the events' pictures, M43).
 import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
 import { makeSup } from './3d-sup.js'; // R2
+import { power as partyPower, makeBoxLights, lightBox } from './3d-party.js'; // U1
 
 export const R3_PACK = '/club/art/beach-j/r3/';
 export const F3_PACK = '/club/art/beach-j/r4/'; // F3
@@ -102,12 +103,12 @@ export function makeBeach(E) {
     const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
     boxArt = { el, cv, g, x, y, frames: m.frames.map((name) => files[name]),
       shadow: files.shadow, notes: [files['note-single'], files['note-double']],
-      voices: [], idleAt: 0, lastBeat: -1, phase: '', index: 0, count: 0, cut: false };
+      lights: makeBoxLights(), voices: [], idleAt: 0, lastBeat: -1, phase: '', index: 0, count: 0, cut: false };
   }
   function paintBox(t) {
     if (!boxArt) return;
     const box = boxArt;
-    const party = !!partyMarks;
+    const party = !!partyMarks || (partyPower.value > 0 && !B.ending?.active); // U1
     const count = [...C.walkers.values()].filter((w) =>
       w.beach?.spot?.kind === 'dance' && w.beach.there && w.atMark && wantsDance(w)).length;
     const phase = party ? 'party' : count ? 'dancing' : 'idle';
@@ -123,6 +124,7 @@ export function makeBeach(E) {
     const g = box.g, a = box.frames[index];
     g.clearRect(0, 0, box.cv.width, box.cv.height);
     g.drawImage(a.im, 49 + a.offset[0], 55 + a.offset[1]);
+    if (!B.ending?.active) lightBox(g, box.lights); // U1
     // Repeat just the falling strokes across opaque prop pixels, at the same
     // world positions and time as the beach rain behind this depth layer.
     if (!box.cut) {
@@ -650,14 +652,17 @@ export function makeBeach(E) {
   const ACTIVE = ['bonfire', 'court', 'towel', 'wading', 'frisbee'];
   let partyMarks = null;
   let danceSpots = [];
+  let ringSpots = [], ringCursor = 0; // U1
   const atParty = (x, y) => partyMarks?.some(([px, py]) => overlap(x, y, px, py));
-  const danceOpen = () => boxArt && !partyMarks && !pending && ['beach', 'toBeach'].includes(B.mode);
+  const ringOn = () => E.crowd.ctl.partyLights && ringSpots.length > 0;
+  const danceOpen = () => (boxArt || ringOn()) && !partyMarks && !pending && ['beach', 'toBeach'].includes(B.mode);
   const wantsDance = (w) => free(w) && !w.jan && !w.performer && !w.couple && C.isDancer(w);
   function spotAvailable(key, x, y, not, moving) {
     if (B.sup?.reserved(x, y)) return false; // R2: leave the launch gap open
     if (key === not || key === 'overflow-62' || held(key) || atParty(x, y)) return false;
     if (!key.startsWith('music-')) {
-      return !danceSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key));
+      return !danceSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key)) &&
+        !ringSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key));
     }
     for (const [otherKey, other] of spotsTaken) {
       if (other === moving || !held(otherKey)) continue;
@@ -668,6 +673,19 @@ export function makeBeach(E) {
   }
   function takeDance(w) {
     if (!danceOpen() || !wantsDance(w)) return null;
+    // U1: reserve dry marks around the fire. Once the ring fills, share
+    // the same arc with a small offset, never send a dancer to a towel.
+    if (ringOn()) {
+      let mark = ringSpots.find(s => spotAvailable(s.key, s.x, s.y, null, w));
+      if (!mark) {
+        const s = ringSpots[ringCursor++ % ringSpots.length];
+        const x = s.x + rnd(-6, 6), y = s.y + rnd(-3, 3);
+        mark = { ...s, key: 'ring-' + w.key };
+        if (dryMark([x, y])) { mark.x = x; mark.y = y; }
+      }
+      spotsTaken.set(mark.key, w);
+      return mark;
+    }
     const spot = danceSpots.find((s) => spotAvailable(s.key, s.x, s.y, w.beach?.spot?.key, w));
     if (!spot) return null;
     spotsTaken.set(spot.key, w);
@@ -700,6 +718,12 @@ export function makeBeach(E) {
   function moreSpots() {
     findShore();
     danceSpots = DANCE_MARKS.filter((s) => dryMark([s.x, s.y]));
+    ringSpots = []; // U1: offset rows, with room for the fire pit and the boombox
+    for (const [n, rx, ry] of [[16, 140, 96], [22, 201, 140]]) for (let i = 0; i < n; i++) {
+      const a = (i + .5) * 2 * Math.PI / n;
+      const x = FIRE[0] + rx*Math.cos(a), y = FIRE[1] + ry*Math.sin(a);
+      if (dryMark([x, y])) ringSpots.push({ x, y, key: 'music-fire-' + ringSpots.length, kind: 'dance', ring: true });
+    }
     const S = P.s.spots, add = [];
     for (const s of S) if (s.kind === 'open' && isWater(s.x, s.y)) s.kind = 'wading';   // an "open sand" spot in the water
     for (const s of S) if (s.kind === 'wading') s.y = toShallows(s.x, s.y);   // (12 Dec 2026) only at the water's edge
@@ -807,7 +831,7 @@ export function makeBeach(E) {
       w.pose = null;
       b.danceEmote = w.emote.name;
       w.move = MOVES[Math.floor(Math.random() * MOVES.length)];
-      face(w, BOX[0] - w.x);
+      face(w, (sp.ring ? FIRE : BOX)[0] - w.x);
       return;
     }
     w.pose = (POSES[sp.kind] || POSES.open)(Math.random() * 6.3, w);
@@ -1157,13 +1181,14 @@ export function makeBeach(E) {
   function refreshDance(w) {
     const b = w.beach, spot = b.spot;
     if (!spot || !onSand(w) || !['toBeach', 'beach'].includes(B.mode)) return false;
-    if (atParty(spot.x, spot.y) || (spot.kind === 'dance' && (!danceOpen() || !wantsDance(w)))) {
+    if (atParty(spot.x, spot.y) || (spot.kind === 'dance' && (!danceOpen() || !wantsDance(w) ||
+        !!spot.ring !== !!ringOn()))) { // U1
       release(spot.key, w);
       setOff(w, (w.jan && rakeSpot(w)) || pickSpot(w, spot.key), w.jan ? 0.8 : 1);
       return true;
     }
     if (spot.kind === 'dance') {
-      if (!b.there || b.danceEmote === w.emote.name) return false;
+      if (spot.ring || !b.there || b.danceEmote === w.emote.name) return false;
       b.danceEmote = w.emote.name;
     }
     const next = takeDance(w);

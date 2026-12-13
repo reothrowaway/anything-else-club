@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeCrowd } from './3d-crowd.js';
+import { power as partyPower, tiles as partyTiles, stepParty, makeRig, sandCue, sandShader } from './3d-party.js'; // U1
 import { makeScreen } from './3d-screen.js';
 import { makeLife, limboImage } from './3d-life.js';
 import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
@@ -19,6 +20,7 @@ import { makeOccl, OCCL_EPS } from './3d-occl.js';
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
 const q = new URLSearchParams(location.search);
+let partyRig; // U1
 // F1: finer floor cells only. Same world axes, threshold, jitter and gains.
 const fineStreak = q.get('streak') !== 'old';
 // M47c: at the page camera the chatters (and everything else in the page's people layer) are covered by the page's own
@@ -197,13 +199,14 @@ const spillEye = new THREE.Vector3(), spillDir = new THREE.Vector3();
 // lobe points from the source toward the viewer, like the return on rough
 // wet pavement. Nearby tiles share the softer pool at the foot of the lamp.
 function makeFixtureField(emitters) {
-  const pos = [], color = [], shape = [], coords = [];
-  function lobe(part, tint, width, length, power, pool) {
+  const pos = [], color = [], shape = [], coords = [], tileIds = [];
+  function lobe(part, tint, width, length, power, pool, tileId = -1) {
     for (const [u,v] of [[0,0],[1,0],[0,1],[0,1],[1,0],[1,1]]) {
       coords.push(u,v);
       pos.push(...part.position);
       color.push(...tint.map(c => c * power));
       shape.push(width*.80,length,pool);
+      tileIds.push(tileId);
     }
   }
   // The Cycles source places its glossy-ray-only apertures in layout units
@@ -258,29 +261,36 @@ function makeFixtureField(emitters) {
     } else if (/^Bay\.Shimmer\./.test(node)) {
       const part = parts.reduce((a,b) => a.strength > b.strength ? a : b);
       lobe(part, part.color_linear, .60, 9.5, 1.15, .16);
-    } else if (/^Dance tile .*row 6 col/.test(node)) {
+    } else if (/^Dance tile .*row 6 col [1-8]$/.test(node)) {
       // M40: vivid pink and cyan returns under the dance floor's front edge (weaker than pass 1's mirror image)
       const c = parts[0].color_linear, m = Math.max(...c, 1e-4);
       // (M42: stronger, the target's front-edge reflection 86,60,143 at 520-940, 730-800)
-      lobe(parts[0], c.map((v) => (v / m) ** 1.6 * m), .48, 3.9, 2.7, .07);
+      const tileId = 5 * 8 + Number(node.at(-1)) - 1; // U1: zero-based front row
+      lobe(parts[0], c.map((v) => (v / m) ** 1.6 * m), .48, 3.9, 2.7, .07, tileId);
     }
   }
   const geo = new THREE.BufferGeometry();
   for (const [name,data,size] of [['position',pos,3],['tint',color,3],['shape',shape,3],['uv',coords,2]])
     geo.setAttribute(name,new THREE.Float32BufferAttribute(data,size));
+  geo.setAttribute('tileId', new THREE.Float32BufferAttribute(tileIds, 1));
   spillShader = new THREE.ShaderMaterial({
-    uniforms: { eye: {value:new THREE.Vector3()}, direction: {value:new THREE.Vector3()}, perspective: {value:false} },
+    uniforms: { partyPower, partyTiles, eye: {value:new THREE.Vector3()}, direction: {value:new THREE.Vector3()}, perspective: {value:false} },
     side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec3 tint, shape;
+      attribute float tileId; uniform float partyPower; uniform vec3 partyTiles[48];
       uniform vec3 eye, direction; uniform bool perspective;
       varying vec3 vTint, vShape; varying vec2 offset;
       void main() {
         vec2 delta = perspective ? eye.xz - position.xz : direction.xz;
         vec2 axis = delta / max(.0001,length(delta));
-        offset = vec2((uv.x-.5)*8.*shape.x, mix(-2.,shape.y,uv.y));
+        vShape = shape; vTint = tint;
+        if (tileId >= 0.) {
+          vTint = mix(tint, 3.2 * partyTiles[int(tileId)], partyPower);
+          vShape.xy *= 1. + partyPower * vec2(.65, .65);
+        }
+        offset = vec2((uv.x-.5)*8.*vShape.x, mix(-2.,vShape.y,uv.y));
         vec2 world = position.xz + offset.x*vec2(axis.y,-axis.x) + offset.y*axis;
         gl_Position = vec4(world.x/32., (world.y-2.)/40., 0., 1.);
-        vShape = shape; vTint = tint;
       }`,
     fragmentShader: `varying vec3 vTint,vShape; varying vec2 offset;
       void main() {
@@ -302,6 +312,7 @@ function makeFixtureField(emitters) {
   spillScene.add(quads);
 }
 
+let lastPartySpill = 0;
 function updateFixtureField(camera) {
   if (!spillScene) return;
   camera.getWorldDirection(spillDir).negate();
@@ -309,7 +320,10 @@ function updateFixtureField(camera) {
   if (Math.hypot(spillDir.x, spillDir.z) > 1e-4) streakAxis.value.set(spillDir.x, spillDir.z).normalize();
   const u = spillShader.uniforms, perspective = camera.isPerspectiveCamera;
   if (u.perspective.value === perspective && spillDir.distanceToSquared(u.direction.value) < .0001 &&
-      (!perspective || spillEye.distanceToSquared(u.eye.value) < .01)) return;
+      (!perspective || spillEye.distanceToSquared(u.eye.value) < .01) &&
+      // U1: refresh the colored returns at the art rate, and once more on switch-off.
+      (partyPower.value ? mirrorClock.value - lastPartySpill < 1 / 24 : !lastPartySpill)) return;
+  lastPartySpill = partyPower.value ? mirrorClock.value : 0;
   u.perspective.value = perspective;
   u.eye.value.copy(spillEye);
   u.direction.value.copy(spillDir);
@@ -433,6 +447,7 @@ function prepareWetSurfaces() {
       shader.uniforms.clubAxis = streakAxis;
       shader.uniforms.clubPools = floorPools;
       shader.uniforms.clubPoolColors = floorPoolColors;
+      if (f.floor) shader.uniforms.partyPower = partyPower;
       shader.vertexShader = 'varying vec3 clubWorld;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', '#include <project_vertex>\n clubWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
       shader.fragmentShader = `varying vec3 clubWorld;
@@ -441,7 +456,7 @@ function prepareWetSurfaces() {
         uniform float clubTime;
         uniform vec2 clubAxis;
         ${f.water ? BAY_BANDS : ''}
-        ${f.floor ? `uniform vec4 clubPools[${POOLS}]; uniform vec3 clubPoolColors[${POOLS}];` : ''}
+        ${f.floor ? `uniform float partyPower; uniform vec4 clubPools[${POOLS}]; uniform vec3 clubPoolColors[${POOLS}];` : ''}
         ${HASH}
         ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
           vec4 mirrorCoord = clubProject * vec4(clubWorld, 1.);
@@ -541,6 +556,7 @@ function prepareWetSurfaces() {
           // the club floor: lighter, warmer violet (target about 77,44,141 in the open floor)
           // (M42: a little warmer, the target's 77,48,133)
           outgoingLight = outgoingLight * vec3(1.62, 1.26, 1.55) + vec3(.022, .006, .052);
+          outgoingLight *= 1. - partyPower * .48; // U1: deeper violet under the moving reflections
           vec3 pools = vec3(0.);
           for (int i = 0; i < ${POOLS}; i++) {
             vec4 p = clubPools[i];
@@ -759,9 +775,10 @@ function prepareLook() {
       tileMat.customProgramCacheKey = () => 'club-dance-tile-' + base.uuid;
       tileMat.onBeforeCompile = (shader) => {
         shader.uniforms.clubBeat = beatU; shader.uniforms.clubBoost = tileBoostU; shader.uniforms.clubFlash = flashU;
-        shader.vertexShader = 'attribute float clubTone; attribute vec2 clubRC; varying float tileTone; varying vec2 tileRC;\n' + shader.vertexShader.replace(
-          '#include <project_vertex>', '#include <project_vertex>\n tileTone = clubTone; tileRC = clubRC;');
-        shader.fragmentShader = 'varying float tileTone; varying vec2 tileRC; uniform float clubBeat; uniform float clubBoost[48]; uniform float clubFlash;\n' +
+        Object.assign(shader.uniforms, { partyPower, partyTiles }); // U1
+        shader.vertexShader = 'attribute float clubTone; attribute vec2 clubRC, clubLocal; varying float tileTone; varying vec2 tileRC, tileLocal;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', '#include <project_vertex>\n tileTone = clubTone; tileRC = clubRC; tileLocal = clubLocal;');
+        shader.fragmentShader = 'varying float tileTone; varying vec2 tileRC, tileLocal; uniform vec3 partyTiles[48]; uniform float partyPower, clubBeat, clubBoost[48], clubFlash;\n' +
           'float tileHash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
           // deeper teal and hot magenta (target tiles about 58,155,169 and 175,68,161), each tile a little different
           float tileLum = dot(outgoingLight, vec3(.2126, .7152, .0722));
@@ -791,6 +808,13 @@ function prepareLook() {
           // the half beat
           float fl = clubFlash * .5 * exp(-fract(b * 2.) * 4.) * (mod(r + c + floor(b * 2.), 2.) > .5 ? 1. : .3);
           tileC *= min(1.70, .78 + .55 * on + .60 * clubBoost[int(r * 8. + c + .5)] + 1.1 * fl);` : ''}
+          if (partyPower > 0.) {
+            int id = int(tileRC.x * 8. + tileRC.y + .5);
+            float dist = dot(tileLocal, tileLocal);
+            float edge = 1. - .94 * smoothstep(.89, 1., max(abs(tileLocal.x), abs(tileLocal.y)));
+            vec3 led = partyTiles[id] * (.24 + .74 * exp(-1.4 * dist) + min(.55, clubBoost[id]));
+            tileC = mix(tileC, led * edge + vec3(.48 * exp(-46. * dist)), partyPower);
+          }
           outgoingLight = tileC;
           #include <opaque_fragment>`);
       };
@@ -804,6 +828,14 @@ function prepareLook() {
     const rc = new Float32Array(g.attributes.position.count * 2);
     for (let i = 0; i < rc.length; i += 2) { rc[i] = r - 1; rc[i + 1] = c - 1; }
     g.setAttribute('clubRC', new THREE.Float32BufferAttribute(rc, 2));
+    // U1: tile-local coordinates survive the static mesh merge.
+    // Each of the four corners occupies a different XZ quadrant around the tile origin.
+    const uv = new Float32Array(rc.length);
+    for (let i = 0; i < uv.length / 2; i++) {
+      uv[i * 2] = Math.sign(g.attributes.position.getX(i));
+      uv[i * 2 + 1] = Math.sign(g.attributes.position.getZ(i));
+    }
+    g.setAttribute('clubLocal', new THREE.Float32BufferAttribute(uv, 2));
     mesh.geometry = g;
     mesh.material = tiles.get(base);
   }
@@ -1402,9 +1434,10 @@ async function loadBeachWorld() {
   renderer.setRenderTarget(seenRT); renderer.clear(); renderer.render(tmp, tall);
   renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); depthMat.dispose(); if (clubDepth !== depthMat) clubDepth.dispose();
   BW.seen = seenRT;
-  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, sandCue, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
     vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
     fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
+      ${sandShader}
       #ifdef F3_TILES
         uniform sampler2D detailMap;
         uniform vec4 detailBox[F3_TILES];
@@ -1438,6 +1471,7 @@ async function loadBeachWorld() {
                 }
               }
             #endif
+            c = partySand(c, vSt.xy); // U1
           }
         }
         gl_FragColor = vec4(c, ${raw ? '.97' : '1.'});
@@ -1985,6 +2019,7 @@ function frame() {
   // M47c: the page camera's picture covers the people layer by the page's own pieces (3d-occl.js) once they are loaded
   occlNow = !!occl?.ready() && mode === 'page';
   // the crowd: the club page's tick (routes, seats, groups, shows, the director), then each chatter's cutout
+  stepParty(now, dt, crowd?.ctl.partyLights, quickdraw?.running); // U1
   try { crowd?.step(now, dt, cam); } catch (e) { console.warn('crowd', e); }
   // M41: the emotes in use move on to their current frame; the room's life; the light director's clock
   inUse.clear(); if (crowd) for (const w of crowd.walkers.values()) if (w.tex) inUse.add(w.tex);
@@ -1994,6 +2029,7 @@ function frame() {
   // life (mascots, traffic, loops), tile boost, doors and wind step only every WARM_MS (0.5 s, ?warmms=), as the page's
   // stepArt; the club's mirrors pause (below); the chatters' wet-floor copies are the club's only
   const clubOff = !!window.Beach?.clubHidden && mode === 'page';
+  partyRig?.(!clubOff, crowd?.ctl.mirrorBall !== false); // U1
   if (!clubOff || now - (frame.warm || 0) > WARM_MS) {
     frame.warm = now;
     life?.step(now);
@@ -2167,6 +2203,7 @@ function frame() {
   stageCam = pageCam.clone();
   stageCam.updateMatrixWorld(true);
   setupStageRays();
+  partyRig = makeRig(scene, lightsJson?.mesh_emitters || [], posAt, SR); // U1
   // M44: the beach model, in the same world, before the height map (the chatters stand on its sand too)
   label.textContent = 'loading the club… 92%';
   try { await loadBeachWorld(); } catch (e) { console.warn('beach model', e); }
