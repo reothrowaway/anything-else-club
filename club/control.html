@@ -29,6 +29,14 @@
   button { background: #2b2050; color: var(--text); border: 1px solid #5a47a0; border-radius: 99px; padding: 6px 14px;
     font: inherit; cursor: pointer; }
   button:hover { border-color: var(--cyan); }
+  /* U1 */
+  .party { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 12px; }
+  .party span { flex: 1 1 260px; font-size: 14px; }
+  #partyLights { flex: 1 1 290px; min-height: 60px; border-radius: 10px; border: 2px solid #ff85ec;
+    background: linear-gradient(110deg,#772073,#422690 65%,#115477); font-weight: 800; font-size: 18px; }
+  #partyLights[aria-pressed=true] { color: #141327; border-color: #affff4; background: linear-gradient(110deg,#ff9fe9,#86fffb);
+    box-shadow: 0 0 16px #27ffe452; }
+  #partyLights:hover { border-color: white; }
   button:disabled, fieldset:disabled { opacity: .5; cursor: default; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -93,6 +101,10 @@
     <h2>Now <span class="tag panel">This panel</span></h2>
     <p class="lead">Every club page that is open right now (OBS, a browser) and what it shows. If this says none, nothing you press shows anywhere.</p>
     <div id="nowlist" class="note">no club page is open</div>
+    <div class="party">
+      <button id="partyLights" type="button" aria-pressed="false" disabled>Activate dance floor</button>
+      <span>Dance emotes bring chatters to the floor or the beach bonfire. Lights stay on until you switch them off and pause during Quickdraw. Bring your own music.</span>
+    </div>
   </section>
 
   <section class="beach">
@@ -353,6 +365,10 @@
     if (editing !== $('every')) $('every').value = values.directorEvery ?? 60;
     if (editing !== $('zoom')) $('zoom').value = values.directorZoom ?? 2.5;
     $('tev').checked = values.timedEvents !== false;
+    const lit = values.partyLights === true;
+    $('partyLights').setAttribute('aria-pressed', String(lit));
+    $('partyLights').textContent = lit ? 'Lights ON · Turn off' : 'Activate dance floor';
+    $('partyLights').disabled = savingLights;
     $('supporters').checked = values.supporters !== false;
     $('armbands').checked = values.armbands !== false;
     for (const f of ['fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
@@ -400,6 +416,12 @@
     if (r) { values = r.values; valuesRev = r.rev || valuesRev; epoch = Date.now() - r.serverTime; render(); toast(`Saved · ${told(r)}`); }
     else load();
   }
+  let savingLights = false; // U1: wait for the saved value before another press
+  $('partyLights').onclick = async () => {
+    savingLights = $('partyLights').disabled = true;
+    try { await save({ partyLights: !values.partyLights }); }
+    finally { savingLights = $('partyLights').disabled = false; }
+  };
   look.onchange = () => save({ cinemaFilter: look.value, filterDirector: false });
   $('auto').onchange = () => save({ filterDirector: $('auto').checked });
   $('secs').onchange = () => { const v = $('secs').valueAsNumber; if (Number.isInteger(v) && v >= 5 && v <= 600) save({ filterSeconds: v }); else render(); };
