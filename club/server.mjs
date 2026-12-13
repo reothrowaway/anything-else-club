@@ -356,13 +356,15 @@ const CTL_DEFS = {
   // 40 chatters, the first three rotating screen messages
   directorEvery: { def: 60, check: (v) => Number.isInteger(v) && v >= 30 && v <= 1800 },
   directorZoom: { def: 2.5, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 3 },
-  timedEvents: { def: true, check: (v) => typeof v === 'boolean' },
+  // (owner, 13 Dec 2026: Test Club's settings are the defaults again) timed shows off, the Sunset title says "soon",
+  // emotes 140%, the hosts' VIP emotes as set there
+  timedEvents: { def: false, check: (v) => typeof v === 'boolean' },
   // the beach dance party's own instrumental from the page (Astra M34); off by default: in OBS it would play into the
   // stream over the hosts' music (10 Dec 2026)
   partyMusic: { def: false, check: (v) => typeof v === 'boolean' },   // (12 Dec 2026: no longer used; the owner removed the music)
   partyLights: { def: false, check: (v) => typeof v === 'boolean' }, // U1: silent, independent of timed shows
   // what the stream ending's neon title says (owner, 12 Dec 2026): "Stream ending", "Stream starting soon" or nothing
-  endTitle: { def: 'ending', check: (v) => ['ending', 'soon', 'none'].includes(v) },
+  endTitle: { def: 'soon', check: (v) => ['ending', 'soon', 'none'].includes(v) },
   // DinkDonk's general scene settings (owner, 7 Dec 2026: "anything that is not specific to dinkdonk should be also
   // here"; standby/shared/settings.js): bubble look and placement, bubbles on screen, wide shot zoom, janny clock-off,
   // most chatters, who walks in, and the screen text (the club's version of the lobby marquee's letterboard)
@@ -370,7 +372,7 @@ const CTL_DEFS = {
   bubmode: { def: 'static', check: (v) => ['static', 'leash', 'stack'].includes(v) },
   bubbles: { def: 8, check: (v) => Number.isInteger(v) && v >= 2 && v <= 14 },
   widezoom: { def: 1.25, check: (v) => typeof v === 'number' && v >= 1 && v <= 1.6 },
-  emoteSize: { def: 125, check: (v) => Number.isInteger(v) && v >= 50 && v <= 200 },   // % (owner, 7 Dec 2026: 25% larger by default)
+  emoteSize: { def: 140, check: (v) => Number.isInteger(v) && v >= 50 && v <= 200 },   // % (owner, 7 Dec 2026: 25% larger by default)
   janidle: { def: 600, check: (v) => Number.isInteger(v) && v >= 20 && v <= 3600 },
   fps: { def: 30, check: (v) => [0, 30, 60].includes(v) },   // owner, 8 Dec 2026: the page's own frame rate cap: 30 (default), 60, 0 = uncapped
   names: { def: 'auto', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
@@ -379,7 +381,7 @@ const CTL_DEFS = {
   // donations, KICKs) stay while ordinary chatters make room. A VIP: their chat name, which chat, and optionally the emote
   // they wear when their message has none (a DGG, Kick or 7TV emote name; a Kick emote carries its id for the picture).
   // (owner, 10 Dec 2026: "one row that says user ... another column ... DGG or Kick ... another column ... the emote")
-  vips: { def: [{ name: 'dancantstream', chat: 'kick', emote: 'anythingelsedanw', emoteId: 5965850 }, { name: 'MrMouton', chat: 'dgg', emote: '' }, { name: 'Destiny', chat: 'dgg', emote: '' }],
+  vips: { def: [{ name: 'dancantstream', chat: 'kick', emote: 'LifeIsGreat' }, { name: 'MrMouton', chat: 'dgg', emote: 'GAENGSTALKED-IN-YOUR-ATTIC-OHIO-STATE-ST' }, { name: 'Destiny', chat: 'dgg', emote: 'WEOW' }],
     check: (v) => Array.isArray(v) && v.length <= 30 && v.every((r) => r && typeof r === 'object' && !Array.isArray(r)
       && typeof r.name === 'string' && /^[\w-]{1,30}$/.test(r.name) && ['kick', 'dgg'].includes(r.chat)
       && (r.emote === undefined || (typeof r.emote === 'string' && /^[\w~-]{0,40}$/.test(r.emote)))
