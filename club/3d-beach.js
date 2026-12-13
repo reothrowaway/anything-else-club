@@ -2169,11 +2169,14 @@ export function makeBeach(E) {
   }
   // (owner, 13 Dec 2026: "two pools ... One is the pool for Yee, and the other one is the full pool for Pepe ... only Yee or
   // only Pepe emotes. All of them that there are there on the chat") slot 0 = every Yee emote in chat, slot 1 = every Pepe
-  // emote in chat, read from the live emote list so new ones join. Pepe = the Pepe/Pepo/peepo/Feels...Man names plus the
-  // Pepe pictures with other names (checked by Astra in U5). PepeSteer and monkaSMEGA are snowmen this season, so they stay out.
-  const PEPE_ALSO = new Set(['Hmm','NODDERS','NOPERS','POGGERS','Susge','monkaS']);
-  const isYee = n => /yee/i.test(n);
-  const isPepe = n => n !== 'PepeSteer' && !isYee(n) && (/pepe|pepo|peepo|^feels\w*man$/i.test(n) || PEPE_ALSO.has(n));
+  // emote in chat, read from the live emote list so new ones join. The sides follow the owner's own Yee -> Pepe emote map
+  // (his DSA userscript): Yee = any "yee" name plus diNoThanks, diNOWAY, FeelsPeekMan, KYEK, YAM; Pepe = the Pepe/Pepo/peepo/Feels...Man
+  // names plus that map's Pepe side (NoThanks, PARDNER, KEK, monkaS) and the Pepe pictures with other names (checked in U5).
+  // PepeSteer and monkaSMEGA are snowmen this season, so they stay out.
+  const YEE_ALSO = new Set(['diNoThanks','diNOWAY','FeelsPeekMan','KYEK','YAM']);
+  const PEPE_ALSO = new Set(['Hmm','NODDERS','NOPERS','POGGERS','Susge','monkaS','NoThanks','PARDNER','KEK']);
+  const isYee = n => /yee/i.test(n) || YEE_ALSO.has(n);
+  const isPepe = n => n !== 'PepeSteer' && n !== 'monkaSMEGA' && !isYee(n) && (/pepe|pepo|peepo|^feels\w*man$/i.test(n) || PEPE_ALSO.has(n));
   const partnerPool = i => [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && (i ? isPepe(n) : isYee(n)));
   function preparePair() {
     // Start the two selected cutouts during the fade. Keep a second choice per
