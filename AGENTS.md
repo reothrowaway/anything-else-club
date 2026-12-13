@@ -23,6 +23,11 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   "everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.3-astra -c
   model_reasoning_effort=high`). Read GPT-6.2 Astra, Sol and Terra below as GPT-6.3 Astra. Claude Opus 5.5 orchestrates
   and reviews.
+- **Run every Astra job through `tools/astra-job.sh`, started as a background task** (owner, 13 Dec 2026: "you're missing
+  every time that Astra's finish with a job ... find another method of knowing when the Astra jobs are done"):
+  `bash tools/astra-job.sh <worktree> <log> <new|session id> "<prompt>"` runs `codex exec` (or `resume`) on GPT-6.3 Astra
+  high and only returns when the job ends (ASTRA_DONE with its STATUS) or at 90% weekly usage (WARN90), so the agent that
+  started it is woken either way. Don't start Codex jobs with a bare `&` and a separate log watcher.
 - **At 90% or more Codex weekly usage, Claude Opus 5.5 does the work instead** (owner, 10 Dec 2026: "when codex is at 90%
   or more, opus 5.5 does it instead"): design, visual, Blender, code and QA work that would go to Codex is done by Claude
   Opus 5.5 (itself or an Opus 5.5 subagent) from the same brief and workflow; a separate read-only Opus 5.5 agent still
