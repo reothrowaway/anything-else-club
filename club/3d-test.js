@@ -1985,6 +1985,7 @@ function frame() {
   try { crowd?.step(now, dt, cam); } catch (e) { console.warn('crowd', e); }
   // M41: the emotes in use move on to their current frame; the room's life; the light director's clock
   inUse.clear(); if (crowd) for (const w of crowd.walkers.values()) if (w.tex) inUse.add(w.tex);
+  if (crowd) for (const w of crowd.clubApi.deckCopies) inUse.add(w.tex); // U2: independent yacht passengers
   emoteUpdates += tickEmotes(now, inUse);
   // M45: the page's clubHidden (index.html tick): while the camera is at the beach and the club is off screen its room
   // life (mascots, traffic, loops), tile boost, doors and wind step only every WARM_MS (0.5 s, ?warmms=), as the page's

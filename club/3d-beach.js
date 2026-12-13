@@ -54,9 +54,8 @@ export function makeBeach(E) {
   // (owner, 9 Dec 2026) the camera stays with the club for five more seconds.
   const CAM_HOLD_MS = HOLD_MS + 5000;
   const STATUE = [906, 1345];   // the monument's middle, stage px (beach-g park picture)
-  // (owner, 9 Dec 2026) the camera zooms in 37.5% (first 25%, then "50% more") while it slows into the monument, holds 2 s,
-  // zooms back out on the way on
-  const STATUE_ZOOM = 1.375, STATUE_MS = 2000;
+  // U2: increase the previous 37.5% push-in by half, as on 9 Dec (25% to 37.5%).
+  const STATUE_ZOOM = 1 + 0.375 * 1.5, STATUE_MS = 2000;
   const TRIP = clamp(Number(q.get('beachpace')) || 1, 0.6, 3);   // walkers' speed on the way (x their normal walk: a walk, not a run)
   // when each chatter sets off after "beach": about a third in the first 5 s (camera still resting), the rest a few at a
   // time over the next ~55 s, thinning out, so people keep trickling onto the sand after the camera has landed
@@ -276,7 +275,7 @@ export function makeBeach(E) {
     // Q5A. Use the same spot reservations, routes and cast handoff as beach shows.
     picks = makeBeachShows({ q, C, B, P, rnd, lerp, clamp, smoother, note, onSand, free, isWater, dryMark, atParty, danceSpots, overlap,
       held, spotsTaken, release, setOff, pickSpot, face, FIRE, rakeSpot, landingCam, landing, props, ball,
-      canCast, holdForShow, releaseFromShow, showPoint, walkTo, stageWalk, remove, windAt, shoreAt, // L2
+      canCast, holdForShow, releaseFromShow, walkTo, stageWalk, remove, windAt, shoreAt, // L2
       get wanted() { return wanted; }, get pending() { return pending; }, get partyMarks() { return partyMarks; }, get limboLane() { return limboLane; },
     });
     if (q.get('sup') !== '0') B.sup = makeSup(E, { B, canCast, held: picks.held, walkTo, setOff, unwade,
@@ -1559,7 +1558,7 @@ export function makeBeach(E) {
   const CAMERA_COMMANDS = ['next', 'random', 'wide', 'follow', 'peek'];
   let beachShot = null, nextArrivals = null, endingLanding = null;
   const followSeconds = clamp(Number(q.get('followmax')) || 22, 8, 150);
-  const beachCrowd = () => [...C.walkers.values()].filter((w) => onSand(w) && free(w) && !w.performer && !w.l5ride); // Q5A
+  const beachCrowd = () => [...C.walkers.values()].filter((w) => onSand(w) && free(w) && !w.performer); // Q5A
   function clearBeachShot() {
     C.endFollow(); C.director.spot = null; C.director.wantNext = false; C.director.turnAt = 0;
     nextArrivals = null; beachShot = null; endingLanding = null;
@@ -1644,6 +1643,24 @@ export function makeBeach(E) {
     [s.x, s.y] = bounded(s.x, s.y, s.z);
   }
   B.onCmd = (m) => {
+    // U2: a second click during the return must not reset the clock.
+    if (m.cmd === 'sunsetBack') {
+      if (B.mode !== 'ending' && B.mode !== 'ended' && pending !== 'ending') {
+        note('sunsetBack: Sunset is not playing');
+        return true;
+      }
+      pending = null;
+      if (B.ending?.active) {
+        if (!B.ending.reversing) B.ending.play(-1);
+        note('sunsetBack: reversing Sunset');
+      } else {
+        // Also cancels a queued Sunset, a loading scene or the movie fallback.
+        go('beach');
+        note('sunsetBack: returning to the beach');
+      }
+      remember('beach');
+      return true;
+    }
     if (m.cmd === 'beach' || m.cmd === 'club' || m.cmd === 'ending') { if (m.cmd !== 'ending') pending = null; go(m.cmd); remember(m.cmd === 'club' ? 'club' : 'beach'); return true; }   // (the ending is at the beach too: a reload during it stays there)
     if (B.active && (CAMERA_COMMANDS.includes(m.cmd) || m.cmd === 'runEvent')) {
       if (B.mode !== 'beach') { note(m.cmd + ': unavailable during ' + B.mode); return true; }
@@ -1686,20 +1703,17 @@ export function makeBeach(E) {
   };
   // the camera while the beach owns it (null = the club's own camera)
   const landingCam = () => ({ x: (landing[0] + landing[2]) / 2, y: (landing[1] + landing[3]) / 2, z: 1920 / (landing[2] - landing[0]) });
-  // the way down: rest on the club, scroll to the monument zooming in as it slows, hold, scroll on to the landing zooming
-  // back out (each scroll eases in and out; together they take SCROLL_MS, split by how far down the monument lies)
+  // U2: build the two legs from the actual departure and landing. Quintic
+  // easing brings velocity and acceleration to zero on both sides of the stop.
   function downCam(now, L) {
-    const a = camFrom, k = clamp((STATUE[1] - a.y) / (L.y - a.y), 0.05, 0.95);
-    const S = { x: STATUE[0], y: STATUE[1], z: lerp(a.z, L.z, k) * STATUE_ZOOM };
-    const d1 = SCROLL_MS * k, d2 = SCROLL_MS - d1;
-    let t = now - t0 - CAM_HOLD_MS;
-    if (t <= 0) return { x: a.x, y: a.y, z: a.z, done: false };
-    if (t < d1) { const e = smoother(t / d1); return { x: lerp(a.x, S.x, e), y: lerp(a.y, S.y, e), z: lerp(a.z, S.z, e), done: false }; }
-    t -= d1;
-    if (t < STATUE_MS) return { x: S.x, y: S.y, z: S.z, done: false };
-    t -= STATUE_MS;
-    const e = smoother(t / d2);
-    return { x: lerp(S.x, L.x, e), y: lerp(S.y, L.y, e), z: lerp(S.z, L.z, e), done: t >= d2 };
+    const a = camFrom, t = now - t0 - CAM_HOLD_MS;
+    const split = clamp((STATUE[1] - a.y) / (L.y - a.y), 0.05, 0.95);
+    const arrive = SCROLL_MS * split, leave = arrive + STATUE_MS;
+    const monument = { x: STATUE[0], y: STATUE[1], z: lerp(a.z, L.z, split) * STATUE_ZOOM };
+    const inbound = t < arrive, from = inbound ? a : monument, to = inbound ? monument : L;
+    const u = smoother(inbound ? t / arrive : (t - leave) / (SCROLL_MS - arrive));
+    return { x: lerp(from.x, to.x, u), y: lerp(from.y, to.y, u), z: lerp(from.z, to.z, u),
+      done: t >= SCROLL_MS + STATUE_MS };
   }
   // R3: integrate a smoothstep speed ramp at each end. Cruise between the
   // ramps, with continuous speed and acceleration and no hold on the beach.

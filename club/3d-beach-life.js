@@ -304,10 +304,10 @@
 
   // B8 the paddleboarder: a slow crossing in front of the reflection columns, then a wait of at least a minute
   function stepPaddler(P, t, dt) {
-    const a = S.byId.get('B8-paddleboarder'), M = a.motion, path = M.examplePathStage, y = path[0][1];
+    const a = S.byId.get('B8-paddleboarder'), M = a.motion, path = M.examplePathStage, y = path[0][1] - 18; // U2: inshore of the yacht
     const x0 = path[0][0], x1 = path[path.length - 1][0];
     if (!P.go) {
-      if (t < P.next || window.Beach?.sup?.holdBackground(t)) { show(P.s, false); return; } // R2: alternate with riders and yacht
+      if (t < P.next || window.Beach?.l5?.busy() || window.Beach?.sup?.holdBackground(t)) { show(P.s, false); return; } // R2: alternate with riders and yacht
       P.go = true; P.dir = Math.random() < 0.5 ? 1 : -1; P.x = P.dir > 0 ? x0 : x1; P.v = rnd(M.speedStagePerSecond[0], M.speedStagePerSecond[1]); P.t0 = t;
     }
     P.x += P.dir * P.v * dt;

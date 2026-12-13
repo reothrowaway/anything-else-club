@@ -25,8 +25,9 @@ function course(shore, deep) {
   // Head straight out through the gap. Keep the west turn and the full
   // reflection above the landing label (its top is at stage y 2630).
   bend(LAUNCH, shore + 97, 608, 2526, 522, 2528);
-  bend(353, 2532, 353, 2562, 522, 2560);
-  bend(850, 2556, 1040, deep, 1440, deep);
+  // U2: keep the lap inshore even if the yacht launches mid-stroke.
+  bend(353, 2532, 353, 2550, 522, 2548);
+  bend(850, 2546, 1040, deep, 1440, deep);
   bend(1660, deep, 1660, 2450, 1440, 2465);
   bend(1210, 2481, 1000, 2514, 850, 2514);
   bend(756, 2514, LAUNCH, shore + 74, LAUNCH, shore + 30);
@@ -112,7 +113,7 @@ export function makeSup(E, H) {
     // Keep the walker's spot reserved. Do not recruit performers, jannies,
     // dancers, players in a rally or chatters already busy with another pick.
     const options = [...C.walkers.values()].filter(w => canCast(w) && w.shown &&
-      w.beach.there && w.atMark && !held(w.beach) && !w.l5ride && !w.l5coco &&
+      w.beach.there && w.atMark && !held(w.beach) && !w.l5coco &&
       ['open', 'towel', 'bonfire'].includes(w.beach.spot?.kind));
     if (!options.length) return false;
     const score = w => Math.hypot(w.x - dock[0], w.y - dock[1]) + (w === last ? 2000 : 0);
@@ -120,7 +121,7 @@ export function makeSup(E, H) {
     if (options.length > 1 && options.at(-1) === last) options.pop();
     const w = options[Math.floor(Math.random() * Math.min(options.length, 3))];
     last = w;
-    const path = course(shore, rnd(2568, 2584));
+    const path = course(shore, rnd(2548, 2556));
     const r = { w, parts: kit(), path, phase: 'walk', at: t, cycle: 0, dir: -1,
       angle: path[1].angle, index: 1, x: dock[0], y: dock[1], power: 0, alpha: 0 };
     riders.add(r);
@@ -258,7 +259,7 @@ export function makeSup(E, H) {
     if (B.mode !== 'beach') { next = second = firstUntil = 0; return; }
     if (!next) { next = t + 3500; firstUntil = t + 30000; }
     if (!art || shore >= 2500 || t < (second || next)) return;
-    if (B.l5.state().yacht || C.events.running || H.pending() || Number.isFinite(window.BeachLife?.debug()?.beach?.paddler)) {
+    if (B.l5.busy() || C.events.running || H.pending() || Number.isFinite(window.BeachLife?.debug()?.beach?.paddler)) {
       second = 0; next = t + 3500; return;
     }
     if (second) {
@@ -271,6 +272,6 @@ export function makeSup(E, H) {
   }
   return { step, frame, clear, reserved, retire, get busy() { return riders.size > 0; },
     // Let the first walkers reach the beach before the long ambient pass.
-    holdBackground: t => B.mode === 'toBeach' || t < firstUntil || riders.size > 0 || B.l5.busy(),
+    holdBackground: t => B.mode === 'toBeach' || t < firstUntil || riders.size > 0,
     state: () => [...riders].map(r => ({ phase: r.phase, x: r.x, y: r.y, dir: r.dir, cycle: r.cycle })) };
 }

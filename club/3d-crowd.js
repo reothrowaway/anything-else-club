@@ -520,6 +520,33 @@ export function makeCrowd(E) {
     E.occl?.patch(mat);   // M47c: covered by the page's walk-behind pieces at the page camera (3d-occl.js)
     return mat;
   };
+  // U2: deck copies use the same animated pictures and depth as walkers.
+  // Keep them out of the roster, routing, speech, seat and director systems.
+  const deckCopies = new Set();
+  function deckCopy(source, zy) {
+    const sprite = new THREE.Sprite(spriteMat());
+    sprite.layers.set(2); sprite.center.set(.5, 0); sprite.visible = false;
+    E.scene3.add(sprite);
+    const w = { key: 'deck:' + source.key, nick: source.nick, sprite, zy };
+    picture(w, source.pic);
+    face(w, 1);
+    setWz(sprite, Math.round(zy * 8));
+    deckCopies.add(w);
+    w.place = (x, y, beat) => {
+      w.x = x; w.y = y;
+      w.fy = E.heightAt(x, zy) ?? .008;
+      sprite.visible = !w.tex.pending && !w.tex.failed;
+      const scale = scaleAt(w), height = emHOf(w) * scale * E.k;
+      feetOf(w, sprite.position).addScaledVector(E.stageUp, Math.abs(Math.sin(beat)) * 3.5 * scale * E.k);
+      sprite.scale.set(height * (w.tex.aspect || 1) * (w.flip ? -1 : 1), height, 1);
+      sprite.material.rotation = -Math.sin(beat / 2) * Math.PI / 30;
+    };
+    w.drop = () => {
+      deckCopies.delete(w);
+      sprite.removeFromParent(); sprite.material.dispose(); releaseEmote(w.tex);
+    };
+    return w;
+  }
   function makeWalker(key, src, nick, color) {
     const [x, y] = entryPoint();
     const viaDoor = (scene.doors || []).some((d) => Math.hypot(d.cross[0] - x, d.cross[1] - y) < 4);
@@ -1431,7 +1458,14 @@ export function makeCrowd(E) {
           s.phase = 2; s.tp = t; w.atMark = false; w.pause = 0; w.slow = 0.16;
           if (s.c.marks) window.Beach.show.move(w, L.under, w.slow); else go(w, L.under);
           s.dir = Math.sign(L.under[0] - w.x) || 1;
-          w.pose = (tt) => { const k = Math.min(1, (tt - s.tp) / 900); return { tilt: -s.dir * 48 * k, bob: -4 * k + Math.sin(tt / 170) * 0.8 }; };
+          // U2: one continuous lean across all three phases, measured at
+          // the pole. The phase timer resets at the hold and on departure.
+          w.pose = () => {
+            const distance = Math.hypot(w.x - L.under[0], w.y - L.under[1]);
+            const u = clamp((19 - distance) / 15, 0, 1);
+            const k = u * u * (3 - 2 * u);
+            return { tilt: -s.dir * 48 * k, bob: -4 * k };
+          };
         } else if (s.phase === 2 && (w.atMark || t - s.tp > 9000)) {
           s.phase = 3; s.tp = t; w.atMark = true; w.pause = 9999;
         } else if (s.phase === 3 && t - s.tp > 1600) {
@@ -1622,7 +1656,7 @@ export function makeCrowd(E) {
       if (st === 'end') endShow('finished');
       return;
     }
-    const busy = picks.busy(); // Q5A: keep the yacht's camera until the riders are back
+    const busy = picks.busy(); // U2: hold new shows until the yacht clears the frame
     if (busy) {
       if (events.queue) { events.queue.at = t; events.status = showName(events.queue.kind) + ': waiting (' + busy + ')'; }
       return;
@@ -1832,7 +1866,7 @@ export function makeCrowd(E) {
       if (B?.onCmd?.(m)) { const said = (B.logCount ?? B.log.length) !== nb ? B.log[B.log.length - 1].slice(9) : B.mode; return said.startsWith(`${m.cmd}:`) ? said : `${m.cmd}: ${said}`; }
     }
     const t = performance.now();
-    if (['beach', 'club', 'ending'].includes(m.cmd)) return `${m.cmd}: the beach isn't loaded on this page (beach=0)`;
+    if (['beach', 'club', 'ending', 'sunsetBack'].includes(m.cmd)) return `${m.cmd}: the beach isn't loaded on this page (beach=0)`;
     const W = life()?.weather;
     if (m.cmd === 'shower' && W) { W.until = t + rnd(60, 90) * 1000; W.next = W.until + rnd(8, 20) * 60_000; }
     else if (m.cmd === 'dry' && W) { W.until = 0; W.next = t + rnd(8, 20) * 60_000; }
@@ -2500,7 +2534,7 @@ export function makeCrowd(E) {
       let st; try { st = getStats(); } catch { return; }
       const body = { id: PAGE_ID, obs: !!window.obsstudio, path: location.pathname, chatters: { dgg: [...walkers.values()].filter((w) => w.src === 'd' && !w.jan).length, kick: [...walkers.values()].filter((w) => w.src === 'k' && !w.jan).length },
         jannies: activeJannies().length, camera: st.cam, event: [events.running?.name, ...picks.lifeNow()].filter(Boolean).join(' + '), evstatus: events.status, hidden: document.hidden,
-        scene: window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing the stream ending', ended: 'stream ending over' }[window.Beach.mode] || window.Beach.mode : 'in the club (3D page)', look: window.ClubLook?.current?.() ?? '', rain: (st.rain || 0) > 0.05, poll: E.screen?.()?.livePoll?.()?.question || '', mascots: st.mascots || '', fps: st.fps };
+        scene: window.Beach?.ending?.reversing ? 'reversing Sunset' : window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing Sunset', ended: 'Sunset loop' }[window.Beach.mode] || window.Beach.mode : 'in the club (3D page)', look: window.ClubLook?.current?.() ?? '', rain: (st.rain || 0) > 0.05, poll: E.screen?.()?.livePoll?.()?.question || '', mascots: st.mascots || '', fps: st.fps };
       fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
     };
     setInterval(send, 2000);
@@ -2522,7 +2556,7 @@ export function makeCrowd(E) {
   }
   // M44: what club/3d-beach.js drives (the club page's window.__club for club/beach.js)
   const beatAt = (t) => (t / 60000) * BPM;
-  const clubApi = { walkers, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
+  const clubApi = { walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };

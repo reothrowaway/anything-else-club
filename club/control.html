@@ -96,16 +96,17 @@
   </section>
 
   <section class="beach">
-    <h2>Stream: club, beach and ending <span class="tag both">Club + beach</span></h2>
-    <p class="lead">Moves the whole club, camera and chatters, between the club and the beach below it, and plays the end-of-stream sunset.</p>
+    <h2>Club, beach and Sunset <span class="tag both">Club + beach</span></h2>
+    <p class="lead">Take the chatters down to the beach, watch the sunset and bring them back.</p>
     <fieldset id="bset" disabled>
       <div class="cmds">
         <button data-cmd="beach">Go to the beach</button><span>The camera rests on the club for 10 s, then scrolls down past the Dear Leader monument to the beach (about 27 s in all). Every chatter walks down; the last ones may arrive after the camera. Night turns to sunset on the way.</span>
         <button data-cmd="club">Back to the club</button><span>The same trip back up; everyone walks back into the club.</span>
-        <button data-cmd="ending">End the stream</button><span>Plays the sunset ending at the beach with the chatters in it. From the club it goes to the beach first. "Back to the club" stops it.</span>
+        <button data-cmd="ending">Sunset</button><span>Watch the camera glide from the chatters on the beach out over the ocean. From the club, the trip to the beach plays first. “Back to the club” stops Sunset.</span>
+        <button data-cmd="sunsetBack">Reverse Sunset</button><span>Retrace the live camera move to the beach, with chatters back at their spots. Press Sunset during the return to go forward again.</span>
       </div>
-      <label>The ending's title <select id="endTitle"><option value="ending">Stream ending</option><option value="soon">Stream starting soon</option><option value="none">Nothing</option></select></label>
-      <p class="help">The neon words at the top left of the ending. Pick before or after pressing End the stream: a title already showing changes at once.</p>
+      <label>Sunset title <select id="endTitle"><option value="ending">Stream ending</option><option value="soon">Stream starting soon</option><option value="none">Nothing</option></select></label>
+      <p class="help">Choose the neon words at the top left of Sunset. You can change them while Sunset plays.</p>
     </fieldset>
   </section>
 
@@ -289,7 +290,7 @@
     <fieldset id="pset" disabled>
       <div class="cmds">
         <button data-cmd="reload">Reload open pages</button><span>Every open club page loads again (a few seconds of black). Use it after an update.</span>
-        <button data-cmd="restart">Restart the scene</button><span>Back to the club at once: stops a show, the beach trip or the ending; everyone stays.</span>
+        <button data-cmd="restart">Restart the scene</button><span>Back to the club at once: stops a show, the beach trip or Sunset and keeps everyone here.</span>
         <button id="emptyclub" class="danger">Empty the club</button><span>Everyone in the club leaves at once; chat fills it again.</span>
         <button id="resetall" class="danger">Reset all settings</button><span>Every setting on this panel goes back to its default (asks first).</span>
       </div>
@@ -406,7 +407,7 @@
   $('showers').onchange = () => save({ showers: $('showers').checked });
   $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
   const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw (3D chat vote)', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep / lifeguard welcome', leader: 'Dear Leader arrives', limbo: 'Limbo',
-    conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart' };   // (L5: the last four)
+    conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart', ending: 'Sunset', sunsetBack: 'Reverse Sunset' };
   for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
   const EVHELP = {
     fight: 'A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner and the loser sees stars.',
@@ -418,7 +419,9 @@
     limbo: 'A limbo bar on the dance floor (at the beach, posts and a bar on the sand): a chatter bends under it and is named champion.',
     conga: 'Club only. A PepoTurtle leads a conga line of chatters twice round the medallion floor on the 1-2-3-kick, then across, and it breaks up with a big kick (about a minute). Chatters who post a dancing emote join the tail.',
     spill: 'A chatter drops a drink and another slips. In the club a janny brings a wet-floor sign and mops the walkway. At the beach a janny rakes up a spilled coconut drink near the cart stop. Waits for a running show to end.',
-    yacht: 'Beach only. A party yacht sails past with three or four of the chatters on deck; the waders wave and bob in its wash. It takes its turn after the paddleboarder.',
+    yacht: 'Beach only. The yacht sails immediately from the bottom left to the right with copies of chatters on deck. Waders wave and bob in its wash.',
+    ending: 'Play Sunset from the beach. From the club, the trip to the beach plays first.',
+    sunsetBack: 'Play Sunset in reverse to return to the beach.',
     cart: 'Beach only. FLIPMYBURGER pushes the coconut cart onto the sand, stops twice and calls COCO FRÍO!; chatters who chat then queue for a coconut (about three minutes).',
   };
   const evHelp = () => { $('evhelp').textContent = EVHELP[$('evsel').value] || ''; };
@@ -427,7 +430,12 @@
   $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
   $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 3) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
   $('tev').onchange = () => save({ timedEvents: $('tev').checked });
-  $('evrun').onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: $('evsel').value }); if (r) toast(`${EVENTS[$('evsel').value]} · ${told(r)}`); else lifeRefused($('evsel').value); };
+  $('evrun').onclick = async () => {
+    const event = $('evsel').value;
+    // U2: Sunset is a scene command even when launched from the show list.
+    const r = await post('/ctl/cmd', ['ending', 'sunsetBack'].includes(event) ? { cmd: event } : { cmd: 'runEvent', event });
+    if (r) toast(`${EVENTS[event]} · ${told(r)}`); else lifeRefused(event);
+  };
   // (L5) the life buttons send the same Run event; a club server without the four in its list refuses them
   const lifeRefused = (ev) => { if (['conga', 'spill', 'yacht', 'cart'].includes(ev)) addLog(`${EVENTS[ev]}: this club server doesn't know the life events yet (server.mjs CTL_EVENTS needs conga, spill, yacht, cart; NOTES-L5.md)`, 'bad'); };
   for (const b of document.querySelectorAll('[data-ev]')) b.onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: b.dataset.ev }); if (r) toast(`${EVENTS[b.dataset.ev]} · ${told(r)}`); else lifeRefused(b.dataset.ev); };
