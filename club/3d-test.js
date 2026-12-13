@@ -273,7 +273,7 @@ function makeFixtureField(emitters) {
     side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec3 tint, shape;
       uniform vec3 eye, direction; uniform bool perspective;
-      varying vec3 vTint, vShape; varying vec2 offset;
+      varying vec3 vTint, vShape; varying vec2 offset; varying float road;
       void main() {
         vec2 delta = perspective ? eye.xz - position.xz : direction.xz;
         vec2 axis = delta / max(.0001,length(delta));
@@ -281,14 +281,17 @@ function makeFixtureField(emitters) {
         vec2 world = position.xz + offset.x*vec2(axis.y,-axis.x) + offset.y*axis;
         gl_Position = vec4(world.x/32., (world.y-2.)/40., 0., 1.);
         vShape = shape; vTint = tint;
+        road = float(abs(position.y + .36) < .001);
       }`,
-    fragmentShader: `varying vec3 vTint,vShape; varying vec2 offset;
+    fragmentShader: `varying vec3 vTint,vShape; varying vec2 offset; varying float road;
       void main() {
         float y = clamp(offset.y/vShape.y,0.,1.);
-        // M39: narrower, flat-topped columns with a hard edge (the receivers cut them into pixel columns)
+        // U3: give the road apertures a hot core and feathered shoulders of similar total energy.
+        // The club and bay keep M39's flat-topped profile.
         float w = vShape.x * (.34 + .30 * sqrt(y));
         float cross = offset.x/w;
-        float stripe = (1. - smoothstep(.55, 1., abs(cross))) * smoothstep(-.4,.65,offset.y) * pow(1.-y,1.05) * 1.25;
+        float profile = road > .5 ? exp(-1.18 * cross * cross) : 1. - smoothstep(.55, 1., abs(cross));
+        float stripe = profile * smoothstep(-.4,.65,offset.y) * pow(1.-y,1.05) * 1.25;
         float pool = vShape.z * exp(-dot(offset,offset)*1.6);
         // Store with headroom so the red channel of a gold lamp does not
         // clip first and turn the blended return white.
@@ -390,9 +393,8 @@ function updateMovingMirrors(now, cam) {
 }
 
 // M39 (pass 2): only bright sources streak. The mirror is read through a bright-pass and smeared down the screen in
-// a few nearest-texel taps, and both it and the fixture field are cut into world-anchored columns (across the view
-// direction) with their own breaks, so the returns read as narrow, separate, pixel-stepped columns with dark floor or
-// street between them and no horizontal banding. The club floor gets its violet tone and the coloured light pools
+// a few nearest-texel taps. F1 breaks the floor into fine columns. U3 keeps pavement continuous across each row.
+// The club floor gets its violet tone and the coloured light pools
 // (dance floor spill, trusses, frog spot) from `floorPools`.
 const streakAxis = { value: new THREE.Vector2(0, 1) };
 const POOLS = 12;
@@ -451,18 +453,18 @@ function prepareWetSurfaces() {
           vec2 across = vec2(clubAxis.y, -clubAxis.x);
           float acrossW = dot(clubWorld.xz, across);
           float along = dot(clubWorld.xz, clubAxis);
-          ${f.street ? `
-          // M40: the street's returns are broad bands with a horizontal wobble (the target's), not thin barcode
-          // columns: rows one native pixel deep, each shifted sideways by a slow two-sine wobble plus its own random
-          // step (per streak band), cut into wide columns with only a gentle strength change; the per-row strength
-          // change is random, so no horizontal bands
+          ${f.street || f.sidewalk ? `
+          // U3: keep pixel rows, but interpolate both displacement and light across the pavement.
+          // A hard change of phase at a band boundary used to split even a single lamp in two.
           float row = floor(along * 9.);
-          float band = floor(acrossW * .9);
-          float jit = (.55 * sin(row * .61 + band * 2.3) + .45 * sin(row * 1.37 + band * 5.1)) * .20
-                    + (clubHash(row * 3.31 + band * 7.7) - .5) * .24;
-          float col = floor((acrossW + jit) * 3.);
-          float colRand = clubHash(col * 1.37 + 3.1);
-          float colGain = (.80 + .32 * colRand) * mix(.84, 1., clubHash(row * 5.7 + band * 1.3));` : `
+          float band = acrossW * .9;
+          float cell = floor(band);
+          float t = smoothstep(0., 1., fract(band));
+          float rough = mix(clubHash(row * 3.31 + cell * 7.7), clubHash(row * 3.31 + (cell + 1.) * 7.7), t);
+          float grain = mix(clubHash(row * 5.7 + cell * 1.3), clubHash(row * 5.7 + (cell + 1.) * 1.3), t);
+          float jit = .075 * sin(row * .61 + band * 1.3) + .055 * sin(row * 1.37 - band * 1.9)
+                    + (rough - .5) * .25;
+          float colGain = ${f.street ? '.72 + .34' : '.54 + .46'} * grain;` : `
           float col = floor(acrossW * ${f.floor && fineStreak ? '15.' : '9.5'});
           float colRand = clubHash(col * 1.37 + 3.1);
           // rows about two native pixels deep, each shifted sideways by its own random amount: the jagged,
