@@ -540,23 +540,23 @@ export function makeCrowd(E) {
           float rim = 0.;
           #ifdef USE_MAP
             if (dot(partyHit,partyHit) > .002) {
-              vec2 dx = vec2(.052,0.), dy = dx.yx;
+              // Two screen pixels along either axis, even during a spin.
+              vec2 dx = 2.*dFdx(vMapUv), dy = 2.*dFdy(vMapUv);
               float cover = min(min(texture2D(map,vMapUv+dx).a, texture2D(map,vMapUv-dx).a),
                                 min(texture2D(map,vMapUv+dy).a, texture2D(map,vMapUv-dy).a));
-              // The sampler clamps at the edge of a full-bleed picture.
-              vec2 border = min(vMapUv,1.-vMapUv);
-              rim = 1.-cover*smoothstep(.0,.052,min(border.x,border.y));
+              rim = 1.-cover;
             }
           #endif
-          vec3 light = partyWash * (.08 + .81*(1.-smoothstep(.02,.84,clubV)))
-                     + partyHit * (.24 + .86*rim);
+          vec3 light = partyWash * (.05 + .55*(1.-smoothstep(.02,.84,clubV))) + .12*partyHit;
+          light /= max(1.,max(light.r,max(light.g,light.b))/.60);
+          light += .98*rim*partyHit;
           float peak = max(light.r,max(light.g,light.b));
           light *= partyPower / max(1.,peak/.84);
           vec3 base = gl_FragColor.rgb;
           float strength = max(light.r,max(light.g,light.b));
           // Leave detail in dark pixels and tint highlights without clipping.
-          gl_FragColor.rgb = base * (1.-.45*(strength-light))
-                           + (1.-base)*light*(.48+.38*rim+.14*base);
+          gl_FragColor.rgb = base * (1.-(.28+.17*rim)*(strength-light))
+                           + (1.-base)*light*(.27+.59*rim+.14*base);
         }
         gl_FragColor.rgb *= gl_FragColor.a;
       }`);
@@ -2220,7 +2220,7 @@ export function makeCrowd(E) {
       // steps, cheers and show choreography keep their own timing.
       if (partyPower.value && !skipParty && !showRole(w) && !w.pose && !w.jan &&
           !w.held && !w.l3Held && !w.couple && (!w.script || w.beach?.spot?.ring)) {
-        bob = partyBounce(w, w.sprite.material.userData, bob, s);
+        bob = partyBounce(w, w.sprite.material.userData, bob, s, b);
       }
     }
     if (w.pose) { const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = 0; }

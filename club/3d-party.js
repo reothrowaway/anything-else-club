@@ -1,4 +1,4 @@
-// U1. One silent cue for both rooms. Keep the 118 BPM clock running through a
+// U1. One silent cue for both rooms. Keep the crowd clock running through a
 // camera move or a show. Only the local lights pulse, never the exposure.
 import * as THREE from 'three';
 
@@ -44,7 +44,7 @@ export function stepParty(t, dt, enabled, quickdraw) {
   // Fade the floor grade, returns, beams and crowd together before the duel.
   const rate = quickdraw ? -1 / .3 : enabled ? 1.6 : -1.6;
   power.value = Math.max(0, Math.min(1, power.value + dt * rate));
-  beat = t * 118 / 60000;
+  beat = window.__club?.beatAt(t) ?? t * 118 / 60000;
   sandCue.value.set(window.Beach?.ending?.active ? 0 : power.value, beat);
   if (!power.value || window.Beach?.clubHidden) return;
   sweep();
@@ -86,6 +86,7 @@ export function floorSampler(grid) {
       out.z += tiles.value[i*3+2]*weight;
     }
     out.multiplyScalar(1 / Math.max(.54, total));
+    return Math.min(1, total / .54);
   };
 }
 
@@ -129,24 +130,40 @@ function sandLight(out, x, y) {
 export function wash(data, sample, x, y, height, dt, dots, skip) {
   const out = data.partyWash.value, hit = data.partyHit.value;
   out.setScalar(0);
-  if (!power.value || skip) { hit.setScalar(0); return; }
+  // The interpolation footprint extends just beyond the last row of LEDs.
+  // Outside it the room's glints still travel, but don't light the guests.
+  const sand = y > 1080;
+  const reach = power.value && !skip && !sand && !window.Beach?.clubHidden
+    ? sample(out, x, y) : 0;
+  if (!power.value || skip || (!sand && !reach)) {
+    hit.setScalar(0);
+    data.partyPop = 0;
+    return;
+  }
   crossing.setScalar(0);
-  if (y > 1080) sandLight(out, x, y);
-  else if (!window.Beach?.clubHidden && x > 200 && x < 1460 && y > 120 && y < 880+height) {
-    sample(out, x, y);
+  if (sand) sandLight(out, x, y);
+  else {
     clubHit(x, y, height, dots);
+    crossing.multiplyScalar(reach);
   }
   // Smooth short crossings separately from the master gain so Quickdraw
   // and switch-off can still fade everything to zero together.
-  hit.lerp(crossing, 1-Math.exp(-dt * (crossing.lengthSq() > hit.lengthSq() ? 18 : 8)));
+  const before = hit.length();
+  hit.lerp(crossing, 1-Math.exp(-dt * (crossing.lengthSq() > before*before ? 18 : 8)));
+  // Follow the leading edge. A steady beam contributes no extra height.
+  const rise = (hit.length()-before) / Math.max(dt, .001);
+  data.partyPop = Math.max(THREE.MathUtils.smoothstep(rise, 1.5, 9),
+    (data.partyPop || 0) * Math.exp(-dt*10));
 }
 
-export function partyBounce(w, data, bob, scale) {
-  const pulse = .5 + .5*Math.cos(tau*beat);
+export function partyBounce(w, data, bob, scale, b) {
+  // Land on the integer beat, plant briefly, then take a parabolic hop.
+  const flight = Math.max(0, (b - Math.floor(b) - .12) / .88);
+  const pulse = 4 * flight * (1-flight);
   const high = w.move === 'jump' ? 19 : w.move === 'sway' ? 9 : 13;
-  const kick = Math.min(1, data.partyHit.value.length());
-  const lift = high + 2*Math.sin(w.phase + beat*Math.PI) + 5*kick;
-  return bob + power.value * (scale * lift * pulse - bob);
+  const lift = high + 2*Math.sin(w.phase + Math.floor(b)*Math.PI);
+  const hop = lift*pulse + 5*data.partyPop*Math.sqrt(pulse);
+  return bob + power.value * (scale * hop - bob);
 }
 
 // The six shafts, lens flares, pools and mirror facets share one draw. Build
