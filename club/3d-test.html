@@ -108,8 +108,7 @@
 <link rel="stylesheet" href="/shared/base.css">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  /* Celebration confetti lives immediately before the event layer. */
-  #stage.sunset > canvas:not(#gl):has(+ #ev) { visibility: hidden; }
+  /* (owner, 13 Dec 2026: "Yes, show it") sub/gift/donation confetti also shows over Sunset (U5 had hidden it) */
   #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; }
   #gl { position: absolute; inset: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
   #labels { position: absolute; inset: 0; pointer-events: none; }
