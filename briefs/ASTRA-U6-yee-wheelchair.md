@@ -66,3 +66,15 @@ the beach and club occlusion (riders pass behind the tower rail, palms, bar etc.
   moving, turning and stopping, fps with chatter count, `NOTES-U6.md`. Commit on `astra-u6` (code + the chair pack, not
   QA files). Don't push, merge or deploy.
 - End with a STATUS line.
+
+## Addendum (owner, 13 Dec 2026, sent as a follow-up)
+
+1. **Who rides = the owner's Yee side**, from his own Yee -> Pepe emote map: any emote name matching `/yee/i` plus
+   `diNoThanks`, `diNOWAY`, `FeelsPeekMan`, `KYEK`, `YAM`. Main already has this set for the Sunset couple in
+   `club/3d-beach.js` (`isYee`, 4b… "Sunset couple: Yee and Pepe sides"); use one shared definition for both.
+2. **A panel setting** (owner: "an option on the control panel that says ye emotes in the true form. It will be ticked by
+   default ... if a user ever unticks it, instantly the wheelchairs get removed and the emotes go back to normal"): a
+   tickbox **"Yee emotes in their true form"**, on by default, a server setting like the others in `club/server.mjs`
+   `CTL_DEFS` (boolean, default true) and `club/control.html`. Unticking it removes every chair at once (no fade-out
+   wait) and the riders stand and walk as normal emotes; ticking it again seats every Yee rider again. The page applies
+   it live through the settings stream, like the other switches. `?wheelchair=0` may stay as a URL override.
