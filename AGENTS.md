@@ -55,6 +55,11 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   **The 3D club renders at 1080p by default** (owner, 12 Dec 2026: "let's try keeping it at 1080p as the default, and
   then there should be an option for lower resolution, which will be 960 by 540, and then ... 1440p and 4K"): Shift+P
   and `?px=` choose 1080p, 1440p, 4K or 960x540; 640x360 and 480x270 are gone. The art packs stay 960x540.
+- **The stream ending is live WebGL** (owner, 12 Dec 2026: "go live in webgl", then "get the WebGL version all the way
+  up and promote it. No more movie, please"): `club/3d-ending.js` plays the approved camera move live over the ocean,
+  sky and coves (`club/art/ending3d-a/`), with the chatters in the scene, and can play in reverse back to the beach
+  (`ending.play(-1)`). The pre-rendered movie (`club/art/ending/`) is only the `?ending=video` rollback and the
+  automatic fallback if a shader fails; don't re-render it.
 - **Jannies, as in DinkDonk** (owner, 6 Dec 2026, "remember always"): moderators never walk in as ordinary
   chatters. A mod's message (DGG `moderator` feature, Kick `moderator` badge) brings in a cpMOP penguin wearing their
   name that mops around the club and says their messages. Even with no mod in chat, mopping jannies are always there:
