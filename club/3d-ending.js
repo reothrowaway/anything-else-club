@@ -552,10 +552,10 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
   function update(cam,t,active){
     count=0; labels.clear();
     clock.value=t;
-    // (owner, 13 Dec 2026: "the emotes fade way too early when they get too close to the camera ... give me a slider ...
-    // from 0, so no fade at all, to whatever you have it right now") the panel's Close-up fade, 0-100%, scales all three
-    // fades below: 100% = as before; lower = later and smaller; 0 = none (they stay until they leave the frame)
-    const nearK=T.MathUtils.clamp((E.crowd?.ctl?.endFade??100)/100,0,1), late=(1-nearK)*3;
+    // (owner, 13 Dec 2026: "the emotes fade way too early when they get too close to the camera") the Close-up fade scales
+    // all three fades below: 1 = the E1 fade, lower = later and smaller, 0 = none. The owner tried it on a panel slider
+    // and picked 2% ("by default, the close-up fade should be at 2% ... remove that option from the control panel")
+    const nearK=.02, late=(1-nearK)*3;
     const beachAlpha=nearK>0 ? 1-T.MathUtils.smoothstep(t,5.25+late,6.5+late) : 1; // review nit: a short fade so no half-transparent ghosts linger over the sand
     const leaving=T.MathUtils.smoothstep(t,.8,2.4);
     const projection=cam.projectionMatrix.elements;
