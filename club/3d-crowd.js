@@ -510,7 +510,9 @@ export function makeCrowd(E) {
   // Both wardrobe changes and the live panel switch use the same transfer.
   // Keep the texture, costume and chat state intact on a panel change.
   function updateRide(w) {
-    const riding = !w.jan && rides(w.emote?.name);
+    const wantsChair = !w.jan && rides(w.emote?.name);
+    w.waitingForChair = wantsChair && !w.riding && !!window.Beach?.waitForChair(w);
+    const riding = wantsChair && !w.waitingForChair;
     const changed = !!w.riding !== riding;
     w.riding = riding;
     if (changed) {
@@ -2333,7 +2335,11 @@ export function makeCrowd(E) {
     sp.position.copy(feet).addScaledVector(camRight, dx * k).addScaledVector(camUp, bob * k);
     if (riding) {
       sp.position.y += seatHeight*s*k;
-      sp.position.addScaledVector(camFwd, -seatPull(hPx,s)*k);
+      // The chair's local +Z is forward. Pull only along the viewing ray
+      // so a rear view clears the backrest without lifting the rider.
+      const yaw = w.chair?.yaw;
+      const away = yaw != null && Math.sin(yaw)*camFwd.x + Math.cos(yaw)*camFwd.z > 0;
+      sp.position.addScaledVector(camFwd, -seatPull(hPx,s,away)*k);
     }
     // M47b: the west wall return and the vendor's cart are never in front of a chatter (the page's WALL_NEVER_OVER and
     // /mascot-vendor/; owner, 8 and 10 Dec 2026): a cutout they would cover comes forward along the view to just in front of
@@ -2492,6 +2498,7 @@ export function makeCrowd(E) {
     }
     for (const w of [...walkers.values()]) {
       if (w.removed) continue;
+      if (w.waitingForChair && !window.Beach?.waitForChair(w)) updateRide(w);
       if (!w.qChecked) { w.qChecked = true; maybeQueue(w); }
       if (w.hold > 0) { w.hold -= dt; continue; }
       // U1: leave conversation groups, even if the emote was already worn.

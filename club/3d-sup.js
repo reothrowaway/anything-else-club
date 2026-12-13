@@ -270,16 +270,7 @@ export function makeSup(E, H) {
       next = t + rnd(65000, 92000);
     } else next = t + 2500;
   }
-  function disembark(w) {
-    for (const r of riders) if (r.w === w) {
-      drop(r);
-      w.x = w.beach.spot.x; w.y = w.beach.spot.y;
-      w.zy = undefined;
-      setOff(w,w.beach.spot,1);
-      return;
-    }
-  }
-  return { step, frame, clear, reserved, retire, disembark, get busy() { return riders.size > 0; },
+  return { step, frame, clear, reserved, retire, get busy() { return riders.size > 0; },
     // Let the first walkers reach the beach before the long ambient pass.
     holdBackground: t => B.mode === 'toBeach' || t < firstUntil || riders.size > 0,
     state: () => [...riders].map(r => ({ phase: r.phase, x: r.x, y: r.y, dir: r.dir, cycle: r.cycle })) };

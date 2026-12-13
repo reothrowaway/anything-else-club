@@ -1133,15 +1133,13 @@ export function makeBeach(E) {
     w.beach = { spot, there: false };
     w.pose = spot.kind === 'wading' ? wadePose(w) : null;
   }
-  // A chat costume can change halfway down the path, on a board, or
-  // in the shallows. Transfer once, before the next crowd pose is drawn.
+  // Finish the board trip or the timber ladder in either direction.
+  // The existing route takes the walker to dry sand or the upper landing.
+  B.waitForChair = w => !!w.beach && (w.beach.paddling ||
+    (!w.beach.there && w.y > 1508 && w.y < 1846 && w.x > 750 && w.x < 955));
   B.mountChair = w => {
     const b=w.beach;
     if (!b || b.gone || b.show) return;
-    if (b.paddling) B.sup?.disembark(w);
-    if (w.y < 1846 && w.y > 1560 && w.x > 790 && w.x < 955) {
-      w.x=784; w.y=1508; // landing at the head of the ladder
-    }
     if (b.back) { toClub(w); return; }
     if (!b.there && w.y < 1782) { toBeach(w); return; }
     if (!b.spot || parkable(w,b.spot)) return;
@@ -1339,8 +1337,7 @@ export function makeBeach(E) {
   function makeLifeguard() {
     dropLifeguard();
     const a = P.s.lifeguard; if (!a) return;
-    // Keep the tower free of potential riders even if the panel turns chairs on mid-trip.
-    const names = [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && !isYee(n));
+    const names = [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && !C.rides(n));
     if (!names.length) return;
     const name = names[Math.floor(Math.random() * names.length)];
     const h = Math.round((P.s.lifeguardH || B.ph * C.K) * C.SIZE);

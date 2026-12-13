@@ -215,6 +215,5 @@ export const seatHeight=rig.seat;
 // The animated YEEHAW face stays at column 74 of its 100-column sheet.
 // Keep its full transparent margin for the action to the left.
 export const seatOffset = (name,width) => name==='YEEHAW' ? -.24*width : 0;
-// Extra-wide cutouts are height limited by MAXW. Keep the low face ahead
-// of the seat back and arm pads without changing its projected size.
-export const seatPull = (h,unit) => h < 48*unit ? 54*unit : 0;
+// Keep short cutouts and rear views clear of the seat back and arm pads.
+export const seatPull = (h,unit,away=false) => away || h < 48*unit ? 54*unit : 0;
