@@ -7,7 +7,7 @@
 // the orthographic camera's crop, the same framing as the page's CSS zoom).
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
 import { makeClubShows } from './3d-shows2.js'; // Q5A
-import { wash } from './3d-party.js'; // U1
+import { wash, floorSampler, partyBounce, power as partyPower } from './3d-party.js'; // U1/U4
 import { makeCrowdLife } from './3d-crowd-life.js'; // L1
 import * as THREE from 'three';
 import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emotes.js';
@@ -15,6 +15,7 @@ import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emo
 export function makeCrowd(E) {
   const { q, SB } = E;
   const scene = E.sceneJson;
+  const sampleFloor = floorSampler(scene.dancefloor?.grid); // U4
   const art = E.art;   // { queue (3D spacing), limbo, drinks, holdouts (west wall pieces), sheep (its stage rect) }
   // errors in viewers' browsers go to the server log (as the page)
   const report = (kind, msg) => { try { navigator.sendBeacon('/client-log', JSON.stringify({ kind, msg: String(msg?.stack || msg).slice(0, 900),
@@ -452,12 +453,15 @@ export function makeCrowd(E) {
     const own = tokens.find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img');
     return own || w.emote || lastEmote.get(w.key) || vipEmote(w.key) || poolEmote(w.nick);
   }
+  function showRole(w) {
+    return w.performer || w.costume || w.duel || w.partyDance || w.beach?.show ||
+      (w.script && !w.queued && !w.beach?.spot);
+  }
   function dressFromChat(w, tokens) {
     // U1: keep both the part and its saved costume intact. Ordinary beach
     // walkers and the entrance line also use scripted paths, but can dance.
     // (U1 review r2, Claude: protected walkers skip only the dance override, then get the normal emote update below)
-    const held = w.performer || w.costume || w.duel || w.partyDance || w.beach?.show || (w.script && !w.queued && !w.beach?.spot);
-    if (ctl.partyLights && !held) {
+    if (ctl.partyLights && !showRole(w)) {
       const dance = tokens.find(e => (e.t === 'emote' || e.t === 'img') && isDancer({ emote: e }));
       if (dance) { setEmote(w, dance); return; }
     }
@@ -511,13 +515,14 @@ export function makeCrowd(E) {
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
     const partyWash = mat.userData.partyWash = { value: new THREE.Vector3() }; // U1
+    const partyHit = mat.userData.partyHit = { value: new THREE.Vector3() }; // U4
     // Q5C: blend the actual emote coverage over the finished room. Keep depth
     // for other people and rings. Only Dear Leader gets the page's gold tint.
     // M45: clubCut = the bottom part of the cutout left out (a wader over the ending's video: the page's clip-path at the
     // waterline, beach.js setWade; in the room the sea's own depth hides it)
     mat.onBeforeCompile = (s) => {
       s.uniforms.clubGold = gold; s.uniforms.clubCut = cut;
-      s.uniforms.partyWash = partyWash;
+      Object.assign(s.uniforms, { partyWash, partyHit, partyPower });
       // (M45: three's sprites take the size of their scale, not its sign: a mirrored chatter (negative x scale: facing the
       // way they walk, emote-facing.json; the spin move) is mirrored here, in its picture's coordinates)
       s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -527,9 +532,32 @@ export function makeCrowd(E) {
         #endif`);
       // F1: r187's sprite has no premultiplied_alpha_fragment. Tint the output first,
       // then premultiply once for ONE blending, before Quickdraw applies its gain.
-      s.fragmentShader = 'uniform vec3 partyWash; uniform float clubGold; uniform float clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
+      s.fragmentShader = 'uniform vec3 partyWash, partyHit; uniform float partyPower, clubGold, clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
-        else gl_FragColor.rgb += partyWash * (.35 + .65 * abs(2. * clubV - 1.));
+        else if (partyPower > 0.) {
+          // U4. Uplight falls off from the feet. A passing spot catches
+          // the actual alpha contour, including holes in animated emotes.
+          float rim = 0.;
+          #ifdef USE_MAP
+            if (dot(partyHit,partyHit) > .002) {
+              vec2 dx = vec2(.052,0.), dy = dx.yx;
+              float cover = min(min(texture2D(map,vMapUv+dx).a, texture2D(map,vMapUv-dx).a),
+                                min(texture2D(map,vMapUv+dy).a, texture2D(map,vMapUv-dy).a));
+              // The sampler clamps at the edge of a full-bleed picture.
+              vec2 border = min(vMapUv,1.-vMapUv);
+              rim = 1.-cover*smoothstep(.0,.052,min(border.x,border.y));
+            }
+          #endif
+          vec3 light = partyWash * (.08 + .81*(1.-smoothstep(.02,.84,clubV)))
+                     + partyHit * (.24 + .86*rim);
+          float peak = max(light.r,max(light.g,light.b));
+          light *= partyPower / max(1.,peak/.84);
+          vec3 base = gl_FragColor.rgb;
+          float strength = max(light.r,max(light.g,light.b));
+          // Leave detail in dark pixels and tint highlights without clipping.
+          gl_FragColor.rgb = base * (1.-.45*(strength-light))
+                           + (1.-base)*light*(.48+.38*rim+.14*base);
+        }
         gl_FragColor.rgb *= gl_FragColor.a;
       }`);
     };
@@ -2166,6 +2194,9 @@ export function makeCrowd(E) {
     // scale against the landing view, visible), as the page's putAt
     const over = w.over && window.Beach?.screenPoint ? w.over : null;
     const s = scaleAt(w) * (over ? over[2] : 1);
+    const emH = emHOf(w), hPx = emH * s;
+    const skipParty = w.gold || over || window.Beach?.ending?.active;
+    wash(w.sprite.material.userData, sampleFloor, w.x, w.y, hPx, dt, ctl.mirrorBall !== false, skipParty);
     const moving = w.pause <= 0;
     const beat = (t / 60000) * BPM * Math.PI * 2;
     let bob = 0, tilt = 0, dx = 0, sx = 1;
@@ -2184,6 +2215,12 @@ export function makeCrowd(E) {
         case 'jump': bob = Math.sin(Math.PI * frac(b / 2 + ph)) ** 2 * 15 * s; break;
         case 'shuffle': bob = Math.abs(Math.sin(beat + ph)) * 3 * s; dx = Math.sin(beat / 2 + ph) * 7 * s; tilt = Math.sin(beat + ph) * 4; break;
         default: bob = Math.abs(Math.sin(beat / 2 + ph)) * 7 * s; tilt = Math.sin(beat / 2 + w.phase) * 6;
+      }
+      // U4: only the vertical beat is shared. Let the original spins,
+      // steps, cheers and show choreography keep their own timing.
+      if (partyPower.value && !skipParty && !showRole(w) && !w.pose && !w.jan &&
+          !w.held && !w.l3Held && !w.couple && (!w.script || w.beach?.spot?.ring)) {
+        bob = partyBounce(w, w.sprite.material.userData, bob, s);
       }
     }
     if (w.pose) { const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = 0; }
@@ -2217,7 +2254,7 @@ export function makeCrowd(E) {
     // ending's video the page's copies are in their own layer: never covered there
     const occ = !!E.occlOn?.();
     w.wz8 = over ? 1e9 : Math.round(depthY(w) * 8) + prioOf(w);
-    const k = E.k, emH = emHOf(w), a = w.tex?.aspect || 1, hPx = emH * s, wPx = hPx * a;
+    const k = E.k, a = w.tex?.aspect || 1, wPx = hPx * a;
     w.emH = emH;
     const show = !(w.hold > 0) && !w.hidden && !w.tex?.pending && !w.tex?.failed && (!over || !!over[3]);
     w.placed = true;
@@ -2234,7 +2271,6 @@ export function makeCrowd(E) {
     sp.scale.set(wPx * k * sx * (w.flip ? -1 : 1), hPx * k, 1);
     sp.material.rotation = -tilt * Math.PI / 180;
     sp.material.userData.gold.value = w.gold ? 1 : 0;
-    wash(sp.material.userData.partyWash.value, w.x, w.y, over || window.Beach?.ending?.active); // U1
     // (M47c: at the page camera with the page's pieces the sea's depth no longer cuts a wader: the page's clip at the
     // waterline, as over the video)
     sp.material.userData.cut.value = (over || occ) && (w.wade || 0) > 0 ? w.wade : 0;
