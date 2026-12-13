@@ -1603,11 +1603,15 @@ function quadBatch(mat, max, parent = scene) {
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.layers.set(2);
   parent.add(mesh);
   let n = 0;
-  return { mesh, begin() { n = 0; },
+  // Keep a parallel owner list so the Sunset camera can carry these exact
+  // floor quads along each walker's sampled route, including both band halves.
+  const owners = [];
+  return { mesh, owners, begin() { n = owners.length = 0; },
     // corner c (top left), ax = the quad's width vector, ay = its height vector (down the picture), uv rectangle; wz: its
     // chatter's depth line (M47c, 3d-occl.js)
-    add(c, ax, ay, u0, v0, u1, v1, wz = 1e9) {
+    add(c, ax, ay, u0, v0, u1, v1, wz = 1e9, owner = null) {
       if (n >= max) return;
+      owners[n] = owner;
       const p = n * 12, u = n * 8;
       pos[p] = c.x; pos[p + 1] = c.y; pos[p + 2] = c.z;
       pos[p + 3] = c.x + ax.x; pos[p + 4] = c.y + ax.y; pos[p + 5] = c.z + ax.z;
@@ -1678,10 +1682,10 @@ function stepDecals() {
     // R2: keep the ring at the projected feet when the deck sets the depth.
     const floorQuad = ov || w.beach?.paddling ? (B, ox, oy, sw, sh, u0, v0, u1, v1, dd = 0.02) => {
       dc.copy(w.feet).addScaledVector(dRight, ox * k).addScaledVector(dUp, -oy * k).addScaledVector(dFwd, dd);
-      B.add(dc, dax.copy(dRight).multiplyScalar(sw * k), day.copy(dUp).multiplyScalar(-sh * k), u0, v0, u1, v1, wz);
+      B.add(dc, dax.copy(dRight).multiplyScalar(sw * k), day.copy(dUp).multiplyScalar(-sh * k), u0, v0, u1, v1, wz, w);
     } : (B, ox, oy, sw, sh, u0, v0, u1, v1) => {
       dc.copy(w.feet).addScaledVector(SR.rightFlat, ox * k).addScaledVector(SR.toward, oy * dz); dc.y = (w.fy ?? 0.008) + 0.01;
-      B.add(dc, dax.copy(SR.rightFlat).multiplyScalar(sw * k), day.copy(SR.toward).multiplyScalar(sh * dz), u0, v0, u1, v1, wz);
+      B.add(dc, dax.copy(SR.rightFlat).multiplyScalar(sw * k), day.copy(SR.toward).multiplyScalar(sh * dz), u0, v0, u1, v1, wz, w);
     };
     if (w.over && !ov) continue;
     // M44: a wader is half under water: no contact shadow (the ripple instead; the page hides its .sh over 0.12). M46: the
@@ -2026,6 +2030,8 @@ function frame() {
   // M41: the emotes in use move on to their current frame; the room's life; the light director's clock
   inUse.clear(); if (crowd) for (const w of crowd.walkers.values()) if (w.tex) inUse.add(w.tex);
   if (crowd) for (const w of crowd.clubApi.deckCopies) inUse.add(w.tex); // U2: independent yacht passengers
+  const roles = beach?.B.ending?.roles;
+  if (roles) for (const role of roles) if (role.tex) inUse.add(role.tex);
   emoteUpdates += tickEmotes(now, inUse);
   // M45: the page's clubHidden (index.html tick): while the camera is at the beach and the club is off screen its room
   // life (mascots, traffic, loops), tile boost, doors and wind step only every WARM_MS (0.5 s, ?warmms=), as the page's
@@ -2261,7 +2267,7 @@ function frame() {
     try {
       beach = makeBeach({ q, THREE, scene, people, renderer, crowd, C: crowd.clubApi, BW, setBeachPlate, setClubSun, posAt, hAt, SR, stage, canvas, evLayer, hd: hdApi(), occl, // R2: boards sort with the crowd
         labels, bubbles, pageCam: () => pageCam, mode: () => mode, project, basis, resetCamera,
-        endingEntries: () => mirror?.entries, endingSize: () => nativeSize || { x: W / PX, y: H / PX } });
+        decals, endingEntries: () => mirror?.entries, endingSize: () => nativeSize || { x: W / PX, y: H / PX } });
     } catch (e) { console.warn('beach', e); }
   }
   // M45: the beach's page pieces (lifeguard, ball, frisbee, beach-life's sprites, the limbo set) in the room's depth
