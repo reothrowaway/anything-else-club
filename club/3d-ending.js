@@ -101,8 +101,8 @@ export async function makeEnding(E) {
     void main(){
       pigment=ink; p=position;
       float tag=floor(ink.a*255.+.5);
-      if(tag==7.) p.xy+=.036*sin(time*2.+p.xy*.7+p.z);
-      if(tag==6.) p.z+=.044*sin(time*31.+p.y*3.);
+      if(tag==7.) p.xy+=.036*sin(12.5663706*fract(time)+p.xy*.7+p.z);
+      if(tag==6.) p.z+=.044*sin(194.778744*fract(time)+p.y*3.);
       gl_Position=projectionMatrix * modelViewMatrix * vec4(p,1.);
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
@@ -126,7 +126,7 @@ export async function makeEnding(E) {
         vec4 swell=texture2D(noise,(st*vec2(.82,3.8)-vec2(0.,2.)*flow)/256.);
         float shade=dot(n,vec3(-.72,-.38,.58));
         vec3 c=pigment.rgb*(.82+.27*shade);
-        if(tag==6.) c=vec3(1.,.72+.12*sin(37.*time+p.y),.24);
+        if(tag==6.) c=vec3(1.,.72+.12*sin(232.477856*fract(time)+p.y),.24);
         if(tag==9.) c*=1.35;
         // Static white surf cards float beyond the shallows at grazing angles.
         // The beach plate carries the opening surf, the cove has its own swash.
@@ -185,7 +185,7 @@ export async function makeEnding(E) {
               float width=mix(.29,.82,fire);
               float side=(delta.x+drift*(1.+fire))/width;
               float ridge=exp(-side*side);
-              float brightness=.92+.10*sin(29.*time+lights[i].x);
+              float brightness=.92+.10*sin(182.212374*fract(time)+lights[i].x);
               float energy=exp(-length(delta)*1.12)+wet*shelf*ridge*smoothstep(-.4,.4,delta.y)*(.46+1.25*glint);
               light+=vec3(1.13,.425+.19*fire,.149+.105*fire)*energy*brightness;
             }
@@ -301,6 +301,8 @@ export async function makeEnding(E) {
       const {x,y}=endingSize();
       size.value.set(x,y); target.setSize(x,y);
       const t=Math.max(0,this.seconds), camera=pose(t);
+      // time = seconds (the U5 water moves whole texels per second). Palm sway, fire and torch flicker keep the approved
+      // E1 rate (2*pi rad per second, was (t%period)*2*pi) through 2*pi*k*fract(time): integer k, so no jump at the wrap.
       time.value=this.ambient;
       opening.value=1-T.MathUtils.smoothstep(t,2.4,6.6);
       skim.value=T.MathUtils.smoothstep(t,3.5,6)*(1-T.MathUtils.smoothstep(t,17.2,19.5));
