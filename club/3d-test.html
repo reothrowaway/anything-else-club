@@ -222,6 +222,9 @@
   #label { position: absolute; left: 14px; bottom: 12px; z-index: 200000; font: 700 15px/1.25 Verdana, sans-serif;
     color: #fff; background: rgba(12, 8, 28, .74); padding: 5px 11px 6px; border-radius: 4px; }
   #label small { font-weight: 400; opacity: .8; }
+  /* (owner, 13 Dec 2026: "make it so this fades the same as the control panel") shown 10 s, then out like the Alt+C hint */
+  #label { transition: opacity .35s, transform .35s; }
+  #label.gone { opacity: 0; transform: translateY(8px); }
   #help { position: absolute; left: 16px; bottom: 50px; font: 500 15px/1.4 system-ui, sans-serif; color: #e8e2ff;
     background: rgba(10, 6, 20, 0.7); padding: 8px 12px; border-radius: 8px; white-space: pre; }
   #help.off { display: none; }

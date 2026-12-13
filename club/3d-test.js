@@ -2317,4 +2317,8 @@ function setLabel() {
   // M48c (owner, 11 Dec 2026: "the resolution always shows up on the bottom left"): the render size, kept current by setPx
   const sm = document.createElement('small'); sm.textContent = `live DGG + Kick chat · 3D ${MODEL.split('/').filter(Boolean).slice(-2, -1)[0] || 'model'} · ${resText()}`;
   label.append(sm);
+  // (owner, 13 Dec 2026: "make it so this fades the same as the control panel") like the Alt+C hint (club/panel-key.js):
+  // it shows for 10 s, then fades out (.35 s, 8 px down). It shows again for 10 s when it changes (chat up, Shift+P).
+  label.classList.remove('gone');
+  clearTimeout(setLabel.t); setLabel.t = setTimeout(() => label.classList.add('gone'), 10000);
 }
