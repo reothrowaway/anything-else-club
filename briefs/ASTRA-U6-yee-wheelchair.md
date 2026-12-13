@@ -71,7 +71,7 @@ the beach and club occlusion (riders pass behind the tower rail, palms, bar etc.
 
 1. **Who rides = the owner's Yee side**, from his own Yee -> Pepe emote map: any emote name matching `/yee/i` plus
    `diNoThanks`, `diNOWAY`, `FeelsPeekMan`, `KYEK`, `YAM`. Main already has this set for the Sunset couple in
-   `club/3d-beach.js` (`isYee`, 4b… "Sunset couple: Yee and Pepe sides"); use one shared definition for both.
+   `club/3d-beach.js` (`isYee`, commit 9566d01); use one shared definition for both.
 2. **A panel setting** (owner: "an option on the control panel that says ye emotes in the true form. It will be ticked by
    default ... if a user ever unticks it, instantly the wheelchairs get removed and the emotes go back to normal"): a
    tickbox **"Yee emotes in their true form"**, on by default, a server setting like the others in `club/server.mjs`
