@@ -713,7 +713,7 @@ export function makeCrowd(E) {
     const qv = E.quickdraw?.vote(src, nick, text, tokens, false, meta);   // OPUS-Q1
     noteEmotes(`${src}:${nick.toLowerCase()}`, tokens);
     seenMods.set(`${src}:${nick.toLowerCase()}`, { src, nick, color });
-    if (/^mrmouton$/i.test(nick)) vipArrival(null, nick);
+    if (/^mrmouton$/i.test(nick)) vipArrival(null, nick, tokens);
     let w = walkers.get(`${src}:${nick.toLowerCase()}`);
     if (!w || !w.jan || w.leaving) {
       const act = activeJannies();
@@ -721,7 +721,7 @@ export function makeCrowd(E) {
       w = addJanny(src, nick, color, false);
     }
     w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
-    vipArrival(w, nick);
+    vipArrival(w, nick, tokens);
     if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens);
   }
   async function pollMods() { try { serverMods = await (await fetch('/mods', { cache: 'no-store' })).json(); } catch { /* keep the last */ } }
@@ -1458,9 +1458,10 @@ export function makeCrowd(E) {
     },
     vice: {
       automatic: false, small: true,
-      cast() {
-        if (beachShows()) return { tower: beachShows().tower() };   // M44: the lifeguard on the tower welcomes the beach
-        return art.sheep ? { a: art.sheep } : null;
+      cast(manual, who) {
+        const line = who?.line || null;
+        if (beachShows()) return { tower: beachShows().tower(), line };   // M44: the lifeguard on the tower welcomes the beach
+        return art.sheep ? { a: art.sheep, line } : null;
       },
       start(c) {
         const a = c.a, t = performance.now();
@@ -1468,9 +1469,19 @@ export function makeCrowd(E) {
         const head = c.tower ? [feet[0], feet[1] - (document.querySelector('.beach-lifeguard > :first-child')?.offsetHeight || 56)] : [a.x + a.w / 2, a.y + a.h * 0.12];
         if (!c.tower) life()?.want?.('sheep', 'hype', 8500);
         floorFlash = t + 3000;
-        const light = evEl('vicelight', '<b></b>', feet[0], feet[1], Math.round(feet[1]) + 2);
-        light.style.transform = `translate(${feet[0].toFixed(1)}px, ${feet[1].toFixed(1)}px) translate(-50%, -88%)`;
-        // F1: keep the welcome spotlight and reactions without a speech card.
+        // (owner, 13 Dec 2026: "It shouldn't have the spotlights") no spotlight; F1: no speech card. (owner, 13 Dec 2026:
+        // "Repeat Mouton's msg") the sheep, or the lifeguard at the beach, says MrMouton's line in a normal chat bubble over its
+        // head, in the stage layer so it stays on the speaker while the camera moves in
+        let light = null;
+        if (c.line) {
+          light = evEl('vicesay', '', head[0], head[1] - 6, 96000);
+          light.style.transform = `translate(${head[0].toFixed(1)}px, ${(head[1] - 6).toFixed(1)}px) translate(-50%, -100%)`;
+          const b = document.createElement('div'); b.className = 'bub d'; b.style.position = 'relative'; b.style.setProperty('--nc', '#ffd27a');
+          const bn = document.createElement('div'); bn.className = 'bn'; bn.style.color = '#ffd27a'; bn.textContent = c.tower ? 'Lifeguard' : 'DJ Sheep';
+          const bt = document.createElement('div'); bt.className = 'bt'; renderTokens(bt, c.line, 24, 120);
+          b.append(bn, bt); light.append(b);
+          light.animate([{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }], { duration: 8500, fill: 'forwards' });
+        }
         let n = 0;
         for (const o of walkers.values()) {
           if (o.jan || Math.hypot(o.x - feet[0], o.y - feet[1]) > personH(feet[1]) * 8) continue;
@@ -1485,6 +1496,8 @@ export function makeCrowd(E) {
       },
       step(s, t) {
         events.camera = { x: s.head[0], y: s.head[1] + 40, z: clamp(director.zoom * 1.1, 1.4, 3) };
+        // (the bubble keeps a chat bubble's size on screen while the stage layer zooms in)
+        if (s.light) { const z = E.zoomOf?.() || 1; s.light.style.transform = `translate(${s.head[0].toFixed(1)}px, ${(s.head[1] - 6).toFixed(1)}px) scale(${(1 / z).toFixed(4)}) translate(-50%, -100%)`; }
         return t - s.start > 8500 ? 'end' : 'play';
       },
       end(s) { s.light?.remove(); },
@@ -1499,7 +1512,7 @@ export function makeCrowd(E) {
           return { w, title: who.title };
         }
         if (!manual) return null;
-        const title = 'DEAR LEADER', name = 'Dear Leader';
+        const title = 'DEAR LEADER', name = 'Destiny';   // (owner, 13 Dec 2026: the name box says Destiny, the title goes under it)
         const w = makeWalker(`p:${name.toLowerCase()}:${(SHOWS.leader.n = (SHOWS.leader.n || 0) + 1)}`, 'd', name, '#ffd27a');
         const dr = (scene.doors || [])[1]; if (dr) { [w.x, w.y] = dr.cross; w.tx = w.x; w.ty = w.y; w.path = []; w.hold = 0.45; }
         walkers.set(w.key, w); w.last = Date.now() - 600_000; w.performer = true;
@@ -1573,12 +1586,13 @@ export function makeCrowd(E) {
     if (back) setEmote(w, back);
   }
   const vipSeen = new Map();
-  function vipArrival(w, nick) {
+  function vipArrival(w, nick, tokens) {
     const n = nick.toLowerCase(), kind = n === 'mrmouton' ? 'vice' : n === 'destiny' ? 'leader' : null;
     if (!kind || Date.now() - (vipSeen.get(n) || 0) < 30 * 60_000) return;
     vipSeen.set(n, Date.now());
     if (kind === 'leader') w.title = 'DEAR LEADER';
-    events.request(kind, kind === 'leader' ? w : undefined);
+    // (owner, 13 Dec 2026: "Repeat Mouton's msg") the DJ sheep / lifeguard repeats the line that started the welcome
+    events.request(kind, kind === 'leader' ? w : { line: tokens?.length ? tokens : null });
   }
   events.request = (kind, who) => { if (SHOWS[kind]) { events.queue = { kind, who, at: performance.now() }; events.status = `${showName(kind)}: waiting`; } };
   addEventListener('visibilitychange', () => { if (!document.hidden && events.queue) events.queue.at = performance.now(); });
@@ -1727,7 +1741,7 @@ export function makeCrowd(E) {
     if (w?.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
     if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
     if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); applySup(w); }
-    vipArrival(w, nick);
+    vipArrival(w, nick, tokens);
     w.last = Date.now();
     if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
     if (!panelAdd && !meta.bot) reactions.chat(w, text); // L1: before the name-call walk
@@ -1885,7 +1899,7 @@ export function makeCrowd(E) {
       onModMessage(src, nick, src === 'k' ? '#53fc18' : '#DB4C1C', text, kickTokens(text));
       seenMods.delete(`${src}:${nick.toLowerCase()}`);
     }
-    else if (what === 'vice') { events.interrupt('panel test'); events.request('vice'); }
+    else if (what === 'vice') { events.interrupt('panel test'); events.request('vice', { line: kickTokens('Test: this is what MrMouton wrote in chat') }); }
     else if (what === 'leader') { events.interrupt('panel test'); events.request('leader', { performerTitle: 'DEAR LEADER' }); }
     // (poll / pollend: the screen module redraws itself, 3d-screen.js)
   }
@@ -2142,7 +2156,8 @@ export function makeCrowd(E) {
       }
     }
     w.seq ??= walkerSeq++;
-    const named = NAMES === 'always' || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w));
+    // (owner, 13 Dec 2026: supporters' "name tags are always visible"; Dear Leader's too, with his title under it)
+    const named = NAMES === 'always' || w.sup || w.gold || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w));
     // 3D: where the chatter stands, and the cutout
     w.fy = fy(w, E.heightAt(w.x, depthY(w)), dt);
     feetOf(w, feet);
@@ -2403,7 +2418,7 @@ export function makeCrowd(E) {
       const on = p && w.shown;
       w.onScreen = !!on;
       // F1: foreground props can hide a name with its owner, never cut individual letters.
-      const showTag = on && !w.hideForMop && w.named && NAMES !== 'never' && !label?.covered &&
+      const showTag = on && !w.hideForMop && w.named && (NAMES !== 'never' || w.sup || w.gold) && !label?.covered &&
         !(pageMode && !w.over && !w.couple && E.nameHidden?.(w));
       w.tag.style.display = showTag ? '' : 'none';
       if (label || w.sunsetLabel) {
@@ -2416,7 +2431,14 @@ export function makeCrowd(E) {
         const T = w.banded ? 15 : 7;
         w.tag.style.left = `${p[0].toFixed(1)}px`; w.tag.style.top = `${(p[1] + T * zN - 8).toFixed(1)}px`;
         if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
-        if (!!w.gold !== !!w.tagGold) { w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold); }   // (the page's .w.gold .nm)
+        if (!!w.gold !== !!w.tagGold) {
+          w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold);   // (the page's .w.gold .nm)
+          // (owner, 13 Dec 2026) Dear Leader's name box says his name (Destiny) with a North Korean state-media title under it,
+          // two of Kim Jong Il's real honorifics (owner: "something North Korean")
+          let sub = w.tag.querySelector('.leadsub');
+          if (w.tagGold && !sub) { sub = document.createElement('i'); sub.className = 'leadsub'; sub.innerHTML = 'Invincible and Triumphant General<br>Guiding Star of the 21st Century'; w.tag.append(sub); }
+          else if (!w.tagGold && sub) sub.remove();
+        }
       }
       // M45: the duel's marks (the page's .w[data-duel]: a ring at the feet and the role under the name, beach duels)
       // F1: both beach duels keep their rings. Only Quickdraw gets text.

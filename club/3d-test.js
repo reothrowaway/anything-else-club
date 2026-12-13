@@ -1667,8 +1667,11 @@ function stepDecals() {
     const sc = s / growth, cell = (n) => decals.cells[key + n];
     const uvOf = (c) => [c.x / decals.atlasW, 1 - (c.y + c.h) / decals.atlasH, (c.x + c.w) / decals.atlasW, 1 - c.y / decals.atlasH];
     const stump = !!(w.beach?.there && w.beach.spot?.kind === 'bonfire' && !/outer/.test(w.beach.spot.i));   // (M44: on a bonfire stump: the clasp)
-    if (cell(seated || stump ? 'clasp' : 'front')) w.banded = true;
-    if (!seated && !stump) {
+    // (owner, 13 Dec 2026: the seated clasp read as an armband: "should always be ring at the feet") seated chatters and
+    // the bonfire's stump sitters wear the same flat ring at their feet as everyone else; the clasp branch below is unused
+    const clasp = false;
+    if (cell(clasp ? 'clasp' : 'front')) w.banded = true;
+    if (!clasp) {
       for (const part of ['back', 'front']) {
         const c = cell(part); if (!c) continue;
         const [u0, v0, u1, v1] = uvOf(c);
