@@ -1,6 +1,8 @@
 // E1 live sunset. Keep Blender's Z-up space, including its camera's local -Z view.
 // w is the width in meters of the OSL ray bundle at forward distance d.
 // At mix=0 even points behind the sensor are visible from the shifted ray origins.
+import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
+
 export function makeCamera(T, spec, samples) {
   const camera = new T.Camera(), next = new T.Quaternion();
   const { fps, move, loop, width, slope } = spec;
@@ -600,6 +602,8 @@ function floorBatches(E,scene,feet){
 
 function makeActors(E,scene,reflections,spec,shadeGeo){
   const {THREE:T,C,SR}=E;
+  const chairs=E.q.get('wheelchair')==='0' ? null : wheelchairPool(scene,null,reflections);
+  let prevTime=0;
   const feet=new Map(), floor=floorBatches(E,scene,feet);
   const labels=new Map(), slots=[], covered=labelCover(T,shadeGeo);
   const plane=new T.PlaneGeometry(1,1).translate(0,.5,0);
@@ -615,15 +619,21 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
   const shoreAngle=Math.atan2(-SR.rightFlat.z,SR.rightFlat.x);
   const delta=new T.Vector3(), right=new T.Vector3(), up=new T.Vector3();
   function slot(){
-    const u={art:{value:null},rect:{value:new T.Vector4()},gold:{value:0},wet:{value:0},pivot:{value:.0},alpha:{value:1},tint:{value:new T.Color()}};
+    const u={pull:{value:0},art:{value:null},rect:{value:new T.Vector4()},gold:{value:0},wet:{value:0},pivot:{value:.0},alpha:{value:1},tint:{value:new T.Color()}};
     const mesh=reverse=>new T.Mesh(plane,new T.ShaderMaterial({
       uniforms:u, side:T.DoubleSide,transparent:true,
-      vertexShader:`uniform vec4 rect;uniform float pivot;varying vec2 v; varying float height;
+      vertexShader:`uniform vec4 rect;uniform float pivot,pull;varying vec2 v; varying float height;
         void main(){
           height=uv.y;v=rect.xy+uv*rect.zw;
           vec3 a=(modelMatrix*vec4(position-vec3(0.,pivot,0.),1.)).xyz;
           ${reverse?'a.z=2.*modelMatrix[3].z-a.z;':''}
-          gl_Position=projectionMatrix*viewMatrix*vec4(a,1.);
+          vec4 view=viewMatrix*vec4(a,1.);
+          gl_Position=projectionMatrix*view;
+          ${reverse?'':`if(pull>0.){
+            view.z+=pull;
+            vec4 nearSeat=projectionMatrix*view;
+            if(nearSeat.w>0.) gl_Position.z=nearSeat.z/nearSeat.w*gl_Position.w;
+          }`}
         }`,
       fragmentShader:`uniform sampler2D art;uniform float gold,alpha,wet;uniform vec3 tint;varying vec2 v;varying float height;
         void main(){
@@ -676,10 +686,15 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
   });
   let count=0;
   function reset(){
+    for (const w of C.walkers.values()) w.sunChair=null;
+    chairs?.begin(); chairs?.end();
     labels.clear(); feet.clear();
     for(const s of slots){s.u.art.value=null; s.body.visible=s.mirror.visible=s.shadow.visible=false;}
   }
   function update(cam,t,active,ambient=0,roles=null){
+    const dt=Math.min(.1,Math.abs(t-prevTime));
+    prevTime=t;
+    chairs?.begin();
     count=0; labels.clear(); feet.clear();
     right.setFromMatrixColumn(cam.matrixWorld,0);
     up.setFromMatrixColumn(cam.matrixWorld,1);
@@ -718,13 +733,25 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       if(u.gold.value<0) u.tint.value.copy(sp.material.color);
       u.wet.value=wet; u.pivot.value=extra ? sp.center.y : (!w && !role ? sp.center?.y||0 : 0);
       u.alpha.value=sp.material.opacity*fade;
+      const riding=role ? C.rides(role.name) : w?.riding;
+      const unit=role ? C.scaleAt(role)*SR.k*scale : (w?.s || 1)*SR.k;
+      u.pull.value=riding ? seatPull(extra ? w.hPx*SR.k : h,unit) : 0;
+      if (riding && !extra) {
+        chairs.draw(role || w,p,unit,dt,null,fade,reflect && bottom<.4);
+        if (role) lift=seatHeight*unit;
+      }
       body.visible=true; body.position.copy(p); body.position.z+=lift;
+      if (riding && role) body.position.addScaledVector(right,seatOffset(role.name,width));
       body.renderOrder=0; body.material.depthWrite=body.material.depthTest=true;
       body.material.blending=T.NormalBlending;
       if(w && !role && w.feet){
         // Carry the actual page pose, including horizontal dance offsets and
         // the submerged part of the cutout. Do not lower it a second time.
         delta.copy(sp.position).sub(w.feet);
+        if (riding) {
+          delta.y-=seatHeight*unit;
+          body.position.z+=seatHeight*unit;
+        }
         body.position.addScaledVector(right,delta.dot(SR.right)).addScaledVector(up,delta.dot(SR.up));
         if(extra){
           const kit=w.beach?.boardParts;
@@ -740,7 +767,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       }
       body.quaternion.copy(cam.quaternion); body.rotateZ(angle); body.scale.set(width,h,1);
       mirror.visible=reflect && bottom<.4 && (!extra || sp===w.hat || sp===w.drink);
-      mirror.position.copy(body.position); mirror.position.z-=2*lift;
+      mirror.position.copy(body.position); mirror.position.z-=2*(riding ? seatHeight*unit : lift);
       mirror.scale.copy(body.scale); mirror.quaternion.copy(body.quaternion);
       shadow.visible=!extra && bottom<.4 && (!w || !!role || wet>.12);
       shadow.position.copy(p); shadow.position.z+=w?.couple ? .013 : .017;
@@ -798,6 +825,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       if(w.hat?.visible) place(w.hat,p,1,w,0,null,true);
       if(w.drink?.visible) place(w.drink,p,1,w,0,null,true);
     }
+    chairs?.end();
     floor();
     if(beachAlpha>0){
       const {ball,disc,boxArt,lifeguard}=E.props;

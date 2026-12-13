@@ -112,7 +112,7 @@ export function makeSup(E, H) {
   function launch(t) {
     // Keep the walker's spot reserved. Do not recruit performers, jannies,
     // dancers, players in a rally or chatters already busy with another pick.
-    const options = [...C.walkers.values()].filter(w => canCast(w) && w.shown &&
+    const options = [...C.walkers.values()].filter(w => canCast(w) && !w.riding && w.shown &&
       w.beach.there && w.atMark && !held(w.beach) && !w.l5coco &&
       ['open', 'towel', 'bonfire'].includes(w.beach.spot?.kind));
     if (!options.length) return false;
@@ -270,7 +270,16 @@ export function makeSup(E, H) {
       next = t + rnd(65000, 92000);
     } else next = t + 2500;
   }
-  return { step, frame, clear, reserved, retire, get busy() { return riders.size > 0; },
+  function disembark(w) {
+    for (const r of riders) if (r.w === w) {
+      drop(r);
+      w.x = w.beach.spot.x; w.y = w.beach.spot.y;
+      w.zy = undefined;
+      setOff(w,w.beach.spot,1);
+      return;
+    }
+  }
+  return { step, frame, clear, reserved, retire, disembark, get busy() { return riders.size > 0; },
     // Let the first walkers reach the beach before the long ambient pass.
     holdBackground: t => B.mode === 'toBeach' || t < firstUntil || riders.size > 0,
     state: () => [...riders].map(r => ({ phase: r.phase, x: r.x, y: r.y, dir: r.dir, cycle: r.cycle })) };

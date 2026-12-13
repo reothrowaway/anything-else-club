@@ -566,10 +566,18 @@ export function makeBeach(E) {
   // the railing. Turn at the curb, pass between the cart and lamp, then follow
   // the sidewalk past the planter to the gap between posts at x 741 and 893.
   const clubExit = (lane = 0) => [810 + lane * 82, rnd(754, 810)];
-  function tripRoute(lane) {
+  // The timber ladder starts after the bend at (784,1508). Wheels
+  // follow the beach promenade west to the off-camera level access.
+  function accessRoute(lane, riding) {
+    const route = spread(P.s.route,lane);
+    if (riding) route.splice(8,route.length, [640,1538+lane*10],
+      [-70,1677+lane*10],[-70,1930],[55,1930+lane*18]);
+    return route;
+  }
+  function tripRoute(lane, riding) {
     return [[812 + lane * 32, 854], [812 + lane * 32, 901], [753, 932 + lane * 4],
       [633, 949 + lane * 4], [518 + lane * 8, 974 + lane * 3], [507 + lane * 5, 1004],
-      [502 + lane * 6, 1029], ...spread(P.s.route, lane).slice(1)];
+      [502 + lane * 6, 1029], ...accessRoute(lane, riding).slice(1)];
   }
   function inPoly(x, y, poly) {
     let c = false;
@@ -619,9 +627,9 @@ export function makeBeach(E) {
   const inShallows = (x, y) => { const s = shoreAt(x); return Number.isFinite(s) && y >= s + SHALLOW[0] && y <= s + SHALLOW[1]; };
   const toShallows = (x, y) => { const s = shoreAt(x); return Number.isFinite(s) ? clamp(y, s + SHALLOW[0], s + SHALLOW[1]) : y; };
   // onto the sand: from off screen at either end of the beach, or down the timber ladder from the park
-  function beachEntry() {
+  function beachEntry(w) {
     const r = Math.random(), R = P.s.route;
-    if (r < 0.2 && R.length > 3) return { at: R[R.length - 3], via: R.slice(-2) };
+    if (!w.riding && r < 0.2 && R.length > 3) return { at: R[R.length - 3], via: R.slice(-2) };
     const left = r < 0.6;
     for (let k = 0; k < 40; k++) { const x = left ? rnd(20, 120) : rnd(1800, 1900), y = rnd(1960, 2330); if (inSand(x, y)) return { at: [x, y], via: [] }; }
     return { at: [left ? 60 : 1860, 2150], via: [] };
@@ -716,6 +724,8 @@ export function makeBeach(E) {
     spotsTaken.set(spot.key, w);
     return spot;
   }
+  const parkable = (w,s) => !w.riding || (s.kind !== 'wading' && s.kind !== 'towel' &&
+    (s.kind !== 'bonfire' || /outer/.test(s.i)) && !isWater(s.x,s.y+18));
   function pickSpot(w, not) {
     const dance = takeDance(w);
     if (dance) return dance;
@@ -728,11 +738,11 @@ export function makeBeach(E) {
         return { key, x: p[0], y: p[1], kind: 'open', facing: n === 18 ? 'right' : 'left' };
       }
     }
-    const open = P.s.spots.filter((s) => spotAvailable(String(s.i), s.x, s.y, not));
+    const open = P.s.spots.filter((s) => parkable(w,s) && spotAvailable(String(s.i), s.x, s.y, not));
     const act = open.filter((s) => ACTIVE.includes(s.kind));
     const list = act.length && Math.random() < 0.85 ? act : open;   // mostly something to do, sometimes just standing about
     if (list.length) { const s = list[Math.floor(Math.random() * list.length)]; spotsTaken.set(String(s.i), w); return { ...s, key: String(s.i) }; }
-    const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => spotAvailable(key, ...p, not));
+    const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => (!w.riding || !isWater(p[0],p[1]+18)) && spotAvailable(key, ...p, not));
     if (o.length) { const [p, key] = o[Math.floor(Math.random() * o.length)]; spotsTaken.set(key, w); const wet = isWater(p[0], p[1]); return { key, x: p[0], y: wet ? toShallows(p[0], p[1]) : p[1], kind: wet ? 'wading' : 'open' }; }
     const key = `extra-${Math.random().toString(36).slice(2, 7)}`;
     spotsTaken.set(key, w);
@@ -996,10 +1006,10 @@ export function makeBeach(E) {
     C.release(w);
     w.script = true;
     const dance = takeDance(w);
-    const available = former && former.kind !== 'dance' && spotAvailable(former.key, former.x, former.y);
+    const available = former && parkable(w,former) && former.kind !== 'dance' && spotAvailable(former.key, former.x, former.y);
     const spot = dance || (available ? former : (w.jan && rakeSpot(w)) || pickSpot(w));
     spotsTaken.set(spot.key, w);
-    const route = spread(P.s.route, w.lane ?? 0);
+    const route = accessRoute(w.lane ?? 0,w.riding);
     const via = inSand(w.x, w.y) ? [] : route.slice(routeSegment(w, route) + 1);
     setOff(w, spot, 1, via);
   }
@@ -1103,7 +1113,7 @@ export function makeBeach(E) {
       if (spot.kind === 'wading') w.pose = wadePose(w);
       arrive(w); return;
     }
-    const route = tripRoute(w.lane);
+    const route = tripRoute(w.lane,w.riding);
     let via;
     if (inClub(w)) {
       // R3: the club grid routes people already on the sidewalk to the same turn.
@@ -1118,11 +1128,27 @@ export function makeBeach(E) {
     w.beach = { spot, there: false };
     w.pose = spot.kind === 'wading' ? wadePose(w) : null;
   }
+  // A chat costume can change halfway down the path, on a board, or
+  // in the shallows. Transfer once, before the next crowd pose is drawn.
+  B.mountChair = w => {
+    const b=w.beach;
+    if (!b || b.gone || b.show) return;
+    if (b.paddling) B.sup?.disembark(w);
+    if (w.y < 1846 && w.y > 1560 && w.x > 790 && w.x < 955) {
+      w.x=784; w.y=1508; // landing at the head of the ladder
+    }
+    if (b.back) { toClub(w); return; }
+    if (!b.there && w.y < 1782) { toBeach(w); return; }
+    if (!b.spot || parkable(w,b.spot)) return;
+    if (isWater(w.x,w.y+18)) w.y = Math.min(w.y, shoreAt(w.x)-35);
+    release(b.spot.key,w);
+    setOff(w,pickSpot(w,b.spot.key),1);
+  };
   // someone who comes into chat while the stream is at the beach: onto the sand at once (owner, 8 Dec 2026), not out
   // of the club and down the park
   function arriveDirect(w) {
     if (w.queued) w.queued = false;
-    const e = beachEntry(), spot = w.jan ? (rakeSpot(w) || pickSpot(w)) : pickSpot(w);
+    const e = beachEntry(w), spot = w.jan ? (rakeSpot(w) || pickSpot(w)) : pickSpot(w);
     C.cast(w, e.at);
     w.x = e.at[0]; w.y = e.at[1];
     setOff(w, spot, 1, e.via);
@@ -1160,7 +1186,7 @@ export function makeBeach(E) {
     unwade(w); w.zy = undefined;
     w.pose = null; w.atMark = false; w.pause = 0;
     if (C.inClubFloor(w.x, w.y)) { w.beach = null; w.slow = 1; w.path = []; w.tx = w.x; w.ty = w.y; C.release(w); return; }   // never left
-    const lane = w.lane ??= rnd(-1, 1), route = tripRoute(lane);
+    const lane = w.lane ??= rnd(-1, 1), route = tripRoute(lane,w.riding);
     const via = route.slice(0, routeSegment(w, route) + 1).reverse();
     const exit = clubExit(lane);
     w.path = via.length ? [...detour(w.x, w.y, ...via[0]), ...via] : [];
@@ -1308,7 +1334,7 @@ export function makeBeach(E) {
   function makeLifeguard() {
     dropLifeguard();
     const a = P.s.lifeguard; if (!a) return;
-    const names = [...(C.SB.emotes?.names || [])].filter(safeBeachEmote);   // no weapons and no penguins (owner) on lifeguard duty
+    const names = [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && !C.rides(n));   // no weapons and no penguins (owner) on lifeguard duty
     if (!names.length) return;
     const name = names[Math.floor(Math.random() * names.length)];
     const h = Math.round((P.s.lifeguardH || B.ph * C.K) * C.SIZE);
@@ -1519,7 +1545,7 @@ export function makeBeach(E) {
   // scripted walk speed from 3d-crowd and each actual start delay, once per trip.
   let returnMs = SCROLL_MS;
   function gateETA(w) {
-    const route = tripRoute(w.lane ??= rnd(-1, 1));
+    const route = tripRoute(w.lane ??= rnd(-1, 1),w.riding);
     let ms = w.upAt - t0, x = w.x, y = w.y;
     for (let i = routeSegment(w, route); i >= 0; i--) {
       const [px, py] = route[i];

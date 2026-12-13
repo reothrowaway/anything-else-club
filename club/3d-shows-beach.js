@@ -41,7 +41,7 @@ export function makeBeachShows(H) {
     if (B.mode !== 'beach' || !l3Ok(s) || !l3Ok(o) || s.jan || C.isDancer(s) || l3Busy(s) || l3Busy(o)) return null;
     if (o.beach.spot?.kind === 'dance') return null;   // (the boombox marks are the dancers')
     const at = l3Beside(o, [s.x, s.y]);
-    if (!at) return null;
+    if (!at || (s.riding && at.wet)) return null;
     const t = performance.now(), spot = { key: `talk-${++l3Seq}`, x: at.p[0], y: at.p[1], kind: at.wet ? 'wading' : 'open' };
     release(s.beach.spot.key, s);
     spotsTaken.set(spot.key, s);
@@ -340,7 +340,7 @@ export function makeBeachShows(H) {
     Y.hull = l5Sprite(A.yacht, Zb); Y.cover = l5Sprite(A.yacht, Zb + 160);
     Y.cover.frame(0, 2);
     // Include recent chatters still walking down. Never move or claim the originals.
-    const sources = [...C.walkers.values()].filter(w => !w.jan && !w.performer && !w.leaving &&
+    const sources = [...C.walkers.values()].filter(w => !w.jan && !w.performer && !w.leaving && !w.riding &&
       w.pic && w.tex && !w.tex.pending && !w.tex.failed).sort((a,b) => b.last - a.last).slice(0, Math.random() < .5 ? 3 : 4);
     const order = sources.length === 4 ? [0, 1, 2, 3] : [2, 3, 0];
     Y.riders = sources.map((source, i) => {

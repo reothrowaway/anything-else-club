@@ -6,6 +6,7 @@
 // map the 3D page renders once), and the director's shots are moves of the page camera (3d-test.js turns `cam` into
 // the orthographic camera's crop, the same framing as the page's CSS zoom).
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
+import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
 import { makeClubShows } from './3d-shows2.js'; // Q5A
 import { wash, floorSampler, partyBounce, power as partyPower } from './3d-party.js'; // U1/U4
 import { makeCrowdLife } from './3d-crowd-life.js'; // L1
@@ -15,6 +16,12 @@ import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emo
 export function makeCrowd(E) {
   const { q, SB } = E;
   const scene = E.sceneJson;
+  const chairs = q.get('wheelchair') === '0' ? null : wheelchairPool(E.scene3, E.occl, null, E.k, E.sinElev);
+  const rides = name => !!chairs && /yee/i.test(name);
+  // Raised bar, its stair run and the DJ riser. Keep the door marks open.
+  const raisedDeck = (x,y) => (x >= 1020 && x <= 1360 && y < 500) ||
+    (x >= 1110 && x <= 1295 && y < 550) || (x >= 393 && x <= 736 && y < 582 - .2*(x-393));
+  const blocked = i => raisedDeck(nav.x0 + (i % nav.cols)*CELL, nav.y0 + Math.floor(i/nav.cols)*CELL);
   const sampleFloor = floorSampler(scene.dancefloor?.grid); // U4
   const art = E.art;   // { queue (3D spacing), limbo, drinks, holdouts (west wall pieces), sheep (its stage rect) }
   // errors in viewers' browsers go to the server log (as the page)
@@ -162,7 +169,7 @@ export function makeCrowd(E) {
   // club's own floor off it
   function restartPoint(w) {
     let p = isDancer(w) ? dancePoint() : null;
-    for (let i = 0; i < 200 && !p; i++) { const q = randPoint(); if (inClubFloor(q[0], q[1]) && !onDance(q[0], q[1])) p = q; }
+    for (let i = 0; i < 200 && !p; i++) { const q = randPoint(); if (inClubFloor(q[0], q[1]) && !onDance(q[0], q[1]) && !(w.riding && raisedDeck(...q))) p = q; }
     return nearestClear(p || randPoint());
   }
   const WALL_NEVER_OVER = /west-return|West return/i;
@@ -230,14 +237,14 @@ export function makeCrowd(E) {
   const cellAt = (x, y) => [clamp(Math.round((x - nav.x0) / CELL), 0, nav.cols - 1), clamp(Math.round((y - nav.y0) / CELL), 0, nav.rows - 1)];
   const cellXY = (i) => [nav.x0 + (i % nav.cols) * CELL, nav.y0 + Math.floor(i / nav.cols) * CELL];
   function navOk(i, dancer, offFloor) { return nav.walk[i] && (dancer || offFloor || !nav.dance[i]); }
-  function nearestCell(x, y, dancer, offFloor) {
+  function nearestCell(x, y, dancer, offFloor, chair) {
     const [c0, r0] = cellAt(x, y);
     for (let rad = 0; rad <= 5; rad++) for (let dr = -rad; dr <= rad; dr++) for (let dc = -rad; dc <= rad; dc++) {
       if (Math.max(Math.abs(dr), Math.abs(dc)) !== rad) continue;
       const c = c0 + dc, r = r0 + dr;
       if (c < 0 || r < 0 || c >= nav.cols || r >= nav.rows) continue;
       const i = r * nav.cols + c;
-      if (navOk(i, dancer, offFloor) && segClear([x, y], cellXY(i))) return i;
+      if ((!chair || !blocked(i)) && navOk(i, dancer, offFloor) && segClear([x, y], cellXY(i))) return i;
     }
     return -1;
   }
@@ -261,22 +268,23 @@ export function makeCrowd(E) {
     const sd = side(LIMBO_POLE[0], LIMBO_POLE[1], from) || 1, sn = side(LIMBO_POLE[0], LIMBO_POLE[1], [ax + nx, ay + ny]);
     return [p[0] + nx * 18 * sd * sn, p[1] + ny * 18 * sd * sn];
   }
-  function los(a, b, dancer, offFloor) {
+  function los(a, b, dancer, offFloor, chair) {
     if (!segClear(a, b)) return false;
     if (crossesPole(a, b)) return false;
-    if (dancer || offFloor) return true;
+    if (!chair && (dancer || offFloor)) return true;
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL / 2));
     for (let k = 1; k < n; k++) {
       const [c, r] = cellAt(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n);
-      if (nav.dance[r * nav.cols + c]) return false;
+      if ((chair && blocked(r * nav.cols + c)) || (!dancer && !offFloor && nav.dance[r * nav.cols + c])) return false;
     }
     return true;
   }
-  function findPath(from, to, dancer) {
+  function findPath(from, to, dancer, chair = false) {
+    if (chair && raisedDeck(...to)) return null;
     if (!nav) return [];
     const offFloor = !dancer && onDance(from[0], from[1]);
-    if (los(from, to, dancer, offFloor)) return [];
-    const s = nearestCell(from[0], from[1], dancer, offFloor), g = nearestCell(to[0], to[1], dancer, false);
+    if (los(from, to, dancer, offFloor, chair)) return [];
+    const s = nearestCell(from[0], from[1], dancer, offFloor, chair), g = nearestCell(to[0], to[1], dancer, false, chair);
     if (s < 0 || g < 0) return null;
     const N = nav.cols * nav.rows, cost = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
     const [gx, gy] = [g % nav.cols, Math.floor(g / nav.cols)];
@@ -295,7 +303,7 @@ export function makeCrowd(E) {
         if (!(nav.edge[i] & (1 << k))) continue;
         const [dc, dr] = DIRS[k], nc = c + dc, nr = r + dr;
         const j = nr * nav.cols + nc;
-        if (done[j]) continue;
+        if (done[j] || (chair && blocked(j))) continue;
         if (limboOn && crossesPole(cellXY(i), cellXY(j))) continue;
         let step = dr && dc ? 1.414 : 1;
         if (nav.dance[j] && !dancer) { if (!offFloor) continue; step *= 4; }
@@ -311,7 +319,7 @@ export function makeCrowd(E) {
     let a = 0;
     while (a < pts.length - 1) {
       let b = pts.length - 1;
-      while (b > a + 1 && !los(pts[a], pts[b], dancer, offFloor && a === 0)) b--;
+      while (b > a + 1 && !los(pts[a], pts[b], dancer, offFloor && a === 0, chair)) b--;
       if (b < pts.length - 1) out.push(pts[b]);
       a = b;
     }
@@ -320,7 +328,7 @@ export function makeCrowd(E) {
   const pathCache = new WeakMap();
   function reachable(w, p) {
     poleIgnored = w === limboWho;
-    const path = findPath([w.x, w.y], p, isDancer(w) || !!w.partyDance);
+    const path = findPath([w.x, w.y], p, isDancer(w) || !!w.partyDance, w.riding);
     poleIgnored = false;
     if (path) pathCache.set(w, { p, path });
     return !!path;
@@ -352,13 +360,15 @@ export function makeCrowd(E) {
     w.mopping = false;
     const c = pathCache.get(w);
     poleIgnored = w === limboWho;
-    const path = c && c.p === p ? c.path.slice() : findPath([w.x, w.y], p, isDancer(w) || !!w.partyDance);
+    const path = c && c.p === p ? c.path.slice() : findPath([w.x, w.y], p, isDancer(w) || !!w.partyDance, w.riding);
     poleIgnored = false;
     w.path = path || [];
     if (!path && !w.script) { if (w.leaving) { w.tx = w.x; w.ty = w.y; } else { w.tx = w.x; w.ty = w.y; w.pause = Math.max(w.pause, 1); } }
   }
   const DANCE_RE = /danc(e|er|ing)|pls$|jam|rave(?!win)|vibe|party|boogie|groov|wiggle|twerk|shuffle|headbang|disco/i;
-  const isDancer = (w) => !!w.emote && DANCE_RE.test(w.emote.name || '');
+  const isDancer = (w) => !!w.emote && (DANCE_RE.test(w.emote.name || '') || !!(w.riding && ctl.partyLights));
+  const parking = [[1430,583],[1540,582],[1710,644],[1824,641],[1442,725],[1560,718],
+    [915,805],[1030,792],[1220,747],[1340,743],[511,817]];
   const SEAT_P = clamp(Number(q.get('seats') ?? 0.3), 0, 1);
   function freeSeat(w) {
     for (const sp of [w.seat, w.goSeat]) if (sp && sp.taken === w) sp.taken = null;
@@ -371,6 +381,17 @@ export function makeCrowd(E) {
       return dancePoint() || [w.x, w.y];
     }
     if (!w.jan && !w.script && Math.random() < SEAT_P) {
+      // Park beside a free table or booth on the open floor.
+      // No jump to the elevated anchor and no stool pose or table drink.
+      if (w.riding) {
+        const first = Math.floor(Math.random() * parking.length);
+        const others = [...walkers.values()];
+        for (let i = 0; i < parking.length; i++) {
+          const p = parking[(first + i) % parking.length];
+          if (clearPx(...p) && !others.some(o => o !== w && Math.hypot(o.tx-p[0], o.ty-p[1]) < 35) && reachable(w,p)) return p;
+        }
+        return [w.x,w.y];
+      }
       const stoolN = (x) => Number(/^Bar stool (\d+)$/.exec(x.name)?.[1] || 0);
       const takenStools = new Set((scene.spots || []).filter((x) => x.taken && stoolN(x)).map(stoolN));
       const open = (scene.spots || []).filter((s) => (s.kind === 'seat' || s.kind === 'lean') && s.anchor && !s.taken
@@ -486,12 +507,28 @@ export function makeCrowd(E) {
     w.pic = e;
   }
   function setEmote(w, e) {
-    if (w.emote && emoteKey(w.emote) === emoteKey(e)) return;
+    if (w.emote && emoteKey(w.emote) === emoteKey(e) && rides(w.emote.name) === rides(e.name)) return;
+    const wasRiding = !!w.riding;
     w.emote = e;
+    w.riding = !w.jan && rides(e.name);
+    if (wasRiding !== w.riding) {
+      w.chair = w.sunChair = null;
+      pathCache.delete(w);
+      if (w.riding && w.beach) window.Beach?.mountChair?.(w);
+      if (w.riding && !w.beach && !w.script && !w.leaving) {
+        freeSeat(w);
+        if (raisedDeck(w.x,w.y)) {
+          // A costume change on the raised deck transfers at its foot.
+          [w.x,w.y] = nearestClear([w.x, w.x > 950 ? 566 : 599]);
+          w.fy = null;
+        }
+        if (w.group) leaveGroup(w);
+      }
+    }
     picture(w, e);
     w.flip = false; w.faceT = undefined;
     const d = isDancer(w);
-    if (w.dancer !== d && !w.group && !w.script) { w.dancer = d; freeSeat(w); go(w, newTarget(w)); w.pause = 0; }
+    if ((w.dancer !== d || (wasRiding !== w.riding && !w.leaving)) && !w.group && !w.script) { w.dancer = d; freeSeat(w); go(w, newTarget(w)); w.pause = 0; }
     w.dancer = d;
   }
   // the page's emH: a DGG emote's box at most H0 tall and MAXW wide; a Kick/7TV picture H0 unless wider than MAXW
@@ -1454,12 +1491,13 @@ export function makeCrowd(E) {
           const under = beach.center('limbo');
           const translate = (p) => beach.point([under[0] + p[0] - L.under[0], under[1] + p[1] - L.under[1]]);
           const from = translate(L.from), to = translate(L.to);
-          const w = beach.candidates().sort((a, b) => distanceTo(a, from) - distanceTo(b, from))[0];
+          const w = beach.candidates().filter(w => !w.riding).sort((a, b) => distanceTo(a, from) - distanceTo(b, from))[0];
           return w ? { w, marks: { under, from, to } } : null;
         }
         if (!L || !life()?.hasLimbo?.()) return null;
-        let ws = [...walkers.values()].filter((w) => isFree(w) && (onDance(w.x, w.y) || isDancer(w)));
-        if (!ws.length && manual) ws = [...walkers.values()].filter(isFree);
+        const canLean = w => isFree(w) && !w.riding;
+        let ws = [...walkers.values()].filter((w) => canLean(w) && (onDance(w.x, w.y) || isDancer(w)));
+        if (!ws.length && manual) ws = [...walkers.values()].filter(canLean);
         if (!ws.length) return null;
         ws.sort((a, b) => Math.hypot(a.x - L.from[0], a.y - L.from[1]) - Math.hypot(b.x - L.from[0], b.y - L.from[1]));
         return { w: ws[0] };
@@ -2242,6 +2280,13 @@ export function makeCrowd(E) {
         if (facing !== 'front' && ((facing === 'right') !== (look > 0)) !== !!w.flip) sx *= -1;
       }
     }
+    // The seat carries the body. Keep a little show lean without letting
+    // the walking bounce or a flat sprite spin detach it from the chair.
+    const riding = w.riding && !over;
+    if (riding) {
+      dx = 0; sx = 1; bob = 0;
+      tilt = clamp(tilt,-12,12);
+    }
     w.seq ??= walkerSeq++;
     // (owner, 13 Dec 2026: supporters' "name tags are always visible"; Dear Leader's too, with his title under it)
     const named = NAMES === 'always' || w.sup || w.gold || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w));
@@ -2260,7 +2305,21 @@ export function makeCrowd(E) {
     w.placed = true;
     const sp = w.sprite;
     sp.visible = show;
+    if (riding) dx = seatOffset(w.emote.name, wPx * (w.flip ? -1 : 1));
+    const wetFloor = reflOn() && show && (E.reflHere?.(w.x, w.y) ?? true) && !E.quickdraw?.moving;
+    if (riding && show) {
+      const dance = partyPower.value && !skipParty && !moving &&
+        (onDance(w.x,w.y) || w.beach?.spot?.ring || w.partyDance);
+      // One smooth revolution across four beats, then twelve beats at rest.
+      const u = Math.min(1, frac((b + Math.floor(w.phase)*2)/16)*4);
+      const spin = dance ? Math.PI*2*u*u*(3-2*u) : null;
+      chairs.draw(w, feet, s*k, dt, spin, 1, wetFloor && E.pageMode());
+    }
     sp.position.copy(feet).addScaledVector(camRight, dx * k).addScaledVector(camUp, bob * k);
+    if (riding) {
+      sp.position.y += seatHeight*s*k;
+      sp.position.addScaledVector(camFwd, -seatPull(hPx,s)*k);
+    }
     // M47b: the west wall return and the vendor's cart are never in front of a chatter (the page's WALL_NEVER_OVER and
     // /mascot-vendor/; owner, 8 and 10 Dec 2026): a cutout they would cover comes forward along the view to just in front of
     // them (3d-test.js wallPull; the same place in the picture, from the page camera only: free fly sees them where they stand)
@@ -2303,7 +2362,7 @@ export function makeCrowd(E) {
       E.occl?.patch(am); w.aura = new THREE.Sprite(am); w.aura.layers.set(2); w.aura.center.set(0.5, 0.5); E.scene3.add(w.aura); }
     if (w.aura) {
       w.aura.visible = !!w.gold && show;
-      if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); setWz(w.aura, w.wz8);
+      if (w.aura.visible) { const pulse = 0.98 + 0.14 * Math.sin(t / 480); w.aura.scale.set(124 * s * k * pulse, 124 * s * k * pulse, 1); w.aura.position.copy(riding ? sp.position : feet).addScaledVector(camUp, 30 * s * k).addScaledVector(camFwd, 0.1); setWz(w.aura, w.wz8);
         // the waterline (the cutout's cut, a fraction of its height above the feet) in the aura's own picture (centre 0.5)
         const wc = sp.material.userData.cut.value, A = 124 * s * k * pulse;
         w.aura.material.userData.cut.value = wc > 0 ? Math.min(1, Math.max(0, 0.5 + (wc * sp.scale.y - 30 * s * k) / A)) : 0;
@@ -2339,7 +2398,7 @@ export function makeCrowd(E) {
     }
     // F1: the reflection on the wet floor (not seated)
     const seated = !!(w.seat && w.seat.kind === 'seat' && w.pause > 0);
-    const wantRefl = reflOn() && show && !seated && (E.reflHere?.(w.x, w.y) ?? true) && !E.quickdraw?.moving;   // (OPUS-Q1: the wet-floor copies are a page-camera picture; off in the move)
+    const wantRefl = wetFloor && !seated;   // (OPUS-Q1: the wet-floor copies are a page-camera picture; off in the move)
     if (wantRefl && !w.reflMesh) { w.reflMesh = new THREE.Mesh(reflGeo, reflMaterial(w)); w.reflMesh.layers.set(2); w.reflMesh.matrixAutoUpdate = false; w.reflMesh.renderOrder = -1; E.room.add(w.reflMesh); }
     if (w.reflMesh) {
       w.reflMesh.visible = wantRefl;
@@ -2348,7 +2407,7 @@ export function makeCrowd(E) {
         const m = w.reflMesh.matrix;
         // local x along the camera's right (mirrored like the emote), local y from the feet toward the viewer on the floor
         m.makeBasis(v3.copy(E.stageRightFlat).multiplyScalar(wid), flatFwd.copy(E.towardViewer).multiplyScalar(len), UPV);
-        const p = v3.copy(feet).addScaledVector(E.stageRightFlat, dx * k).addScaledVector(E.towardViewer, len / 2 + bob * k / E.sinElev * 0.5);
+        const p = v3.copy(feet).addScaledVector(E.stageRightFlat, dx * k).addScaledVector(E.towardViewer, len / 2 + (riding ? seatHeight*s*k*1.72 : bob * k / E.sinElev * 0.5));
         p.y = (w.fy ?? 0.008) + 0.012;
         m.setPosition(p);
         w.reflMesh.matrixWorldNeedsUpdate = true;
@@ -2462,6 +2521,7 @@ export function makeCrowd(E) {
         else { w.x += (dx / d) * v; w.y += (dy / d) * v; if (Math.abs(dx) > 0.5) face(w, dx); }
       }
     }
+    chairs?.begin();
     reactions.step(t); // L1: after routes advance, before either partner is drawn
     for (const w of walkers.values()) {
       pose(w, t, dt, camera);
@@ -2470,6 +2530,7 @@ export function makeCrowd(E) {
       const walking = w.pause <= 0 && !(w.hold > 0) && (w.path?.length || Math.hypot(w.tx - w.x, w.ty - w.y) > 0.5);
       w.to = walking ? { x: w.path?.length ? w.path[w.path.length - 1][0] : w.tx, y: w.path?.length ? w.path[w.path.length - 1][1] : w.ty } : null;
     }
+    chairs?.end();
     stepGroups(dt);
     stepQueue(t);
     stepConfetti(dt, t);
@@ -2487,7 +2548,7 @@ export function makeCrowd(E) {
     const bx = [];
     for (const w of walkers.values()) {
       const sc = scaleAt(w), hw = (MAXW * sc) / 2 + 40;
-      bx.push([w.x - hw, w.y - (w.emH || H0) * sc - 20, w.x + hw, w.y + 26, Math.round(depthY(w))]);
+      bx.push([w.x - hw, w.y - ((w.emH || H0) + (w.riding ? seatHeight : 0)) * sc - 20, w.x + hw, w.y + 26, Math.round(depthY(w))]);
     }
     return bx;
   }
@@ -2518,7 +2579,7 @@ export function makeCrowd(E) {
       if (showTag) {
         // M46: the page's box sits 7 px under the feet, 15 px when the admission ring is on (armband.js
         // .has-admission-band .nm); the box's top is 8 px into the .tag (its mask margin)
-        const T = w.banded ? 15 : 7;
+        const T = w.riding ? 24*w.s : w.banded ? 15 : 7;
         w.tag.style.left = `${p[0].toFixed(1)}px`; w.tag.style.top = `${(p[1] + T * zN - 8).toFixed(1)}px`;
         if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
         if (!!w.gold !== !!w.tagGold) {
@@ -2540,7 +2601,7 @@ export function makeCrowd(E) {
         w.duelEl.style.display = '';
         w.duelEl.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${zN.toFixed(3)})`;
       } else if (w.duelEl) { if (w.duel) w.duelEl.style.display = 'none'; else { w.duelEl.remove(); w.duelEl = null; } }
-      const head = ending?.active ? label?.head : E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 10) * E.k));
+      const head = ending?.active ? label?.head : E.project(v3.copy(w.riding ? w.sprite.position : w.feet).addScaledVector(camUp, (w.hPx + 10) * E.k));
       w.head = head ? [head[0], head[1]] : null;
       if (w.floats?.length) {
         w.floats = w.floats.filter((f) => f.el.isConnected);
@@ -2634,7 +2695,7 @@ export function makeCrowd(E) {
   }
   // M44: what club/3d-beach.js drives (the club page's window.__club for club/beach.js)
   const beatAt = (t) => (t / 60000) * BPM;
-  const clubApi = { walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
+  const clubApi = { rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
