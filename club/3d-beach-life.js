@@ -349,15 +349,16 @@
   // Use elapsed time for every approach, flap, bank and fade. A reverse
   // crossing never rolls a new flock or starts another wall-clock timer.
   function sunsetLife(E, ending) {
-    const t = ending.seconds - ending.duration;
-    const visible = ending.active && t >= 0;
+    const hold = ending.seconds - ending.duration;
+    const t = ending.ambient - ending.fade - ending.duration;
+    const visible = ending.active && t >= 0 && hold > -1.2;
     if (visible !== endOn) {
       endOn = visible;
       endLayer.style.transition = 'none';
       endLayer.style.display = visible ? 'block' : 'none';
     }
     if (!visible) return;
-    endLayer.style.opacity = String(Math.min(1,t/1.2));
+    endLayer.style.opacity = String(Math.min(1,t/1.2,1+hold/1.2));
     const [plane,pel,dol,gull,boat] = E.clips;
     const frame = (a,s) => Math.floor(s*a.fps);
     const flight = (a,s,period,glide) => {
@@ -384,7 +385,7 @@
       put(g.s,gull,flight(gull,s,6,4.2),0,x,g.y+4*Math.sin(s/1.9),2,cross(gull,x,60),
         ' rotate('+(6*Math.sin(s/2.3)).toFixed(1)+'deg)');
     });
-    const c = ending.loopTime, m = boat.motion, {fadeInSeconds:a,fadeOutSeconds:b} = m.visibility;
+    const m = boat.motion, c = t % m.periodSeconds, {fadeInSeconds:a,fadeOutSeconds:b} = m.visibility;
     const opacity = clamp(Math.min((c-a[0])/(a[1]-a[0]),(b[1]-c)/(b[1]-b[0])),0,1);
     put(E.boat.s,boat,frame(boat,c),0,m.path.x[0]+m.speedStagePxPerSecond*c,m.path.y,1,opacity);
   }
@@ -626,7 +627,8 @@
     const dt = clamp((t - (lastT || t)) / 1000, 0, 0.1); lastT = t;
     const B = window.Beach, cam = C.cam;
     // on the beach (on the way, there, on the way back) and only while the camera sees the sand
-    const atBeach = B && (B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub') && cam.y + 540 / cam.z > 1080 + 300;
+    const atBeach = B && (B.mode === 'beach' || B.mode === 'toBeach' || B.mode === 'toClub' ||
+      (B.mode === 'ending' && B.ending && B.ending.opacity < 1)) && cam.y + 540 / cam.z > 1080 + 300;
     if (!atBeach) { if (A.shown) { for (const s of beachSprites()) show(s, false); A.shown = false; } }
     else {
       A.shown = true;

@@ -47,7 +47,7 @@ export async function makeEnding(E) {
   panorama.minFilter = panorama.magFilter = T.LinearFilter;
   panorama.needsUpdate = true;
 
-  // A tile of independent wave bands. Animate the coordinates on closed orbits.
+  // Repeat in space, never reset the current with the camera.
   const bits = new Uint8Array(256*256*4);
   let seed = 17;
   for (let i=0; i<bits.length; i++) {
@@ -120,20 +120,23 @@ export async function makeEnding(E) {
         float tag=floor(pigment.a*255.+.5);
         vec3 r=normalize(ray), n=normalize(cross(dFdx(p),dFdy(p)));
         vec2 uv=gl_FragCoord.xy/size;
-        vec2 wind=vec2(sin(time),cos(time));
+        // Integer texels/s on a 256-texel repeat. Positive y is shoreward.
+        float flow=mod(time,256.);
         vec2 st=p.xy*mat2(.97,.253,-.253,.97);
-        vec4 swell=texture2D(noise,(st*vec2(2.4,.74)+1.2*wind)/256.);
+        vec4 swell=texture2D(noise,(st*vec2(.82,3.8)-vec2(0.,2.)*flow)/256.);
         float shade=dot(n,vec3(-.72,-.38,.58));
         vec3 c=pigment.rgb*(.82+.27*shade);
         if(tag==6.) c=vec3(1.,.72+.12*sin(37.*time+p.y),.24);
         if(tag==9.) c*=1.35;
-        if(tag==8.) c=vec3(1.,.94,.83);
+        // Static white surf cards float beyond the shallows at grazing angles.
+        // The beach plate carries the opening surf, the cove has its own swash.
+        if(tag==8.) discard;
         if(tag>=1. && tag<=5.){
           float incidence=clamp(-r.z,0.,1.);
           float horizon=1.-smoothstep(0.,.32,incidence);
           vec3 pink=vec3(.51,.29,.43);
           vec2 ripple=(swell.rg-.5)*vec2(.023,.007);
-          vec4 chop=texture2D(noise,(st*vec2(7.,4.)+wind.yx*2.+swell.rb*3.)/256.);
+          vec4 chop=texture2D(noise,(st*vec2(2.8,9.)-vec2(1.,4.)*flow+swell.rb*.82)/256.);
           if(tag==1.){
             vec3 deep=mix(vec3(.03,.31,.34),vec3(.245,.264,.38),horizon);
             c=mix(deep,pink,exp(-incidence*26.));
@@ -141,16 +144,16 @@ export async function makeEnding(E) {
             // Perspective compression near the horizon needs an angular footprint
             // once more than one wave falls within a pixel.
             vec2 q=vec2(dot(r.xy,vec2(.253,-.967)),incidence);
-            vec4 fleck=textureLod(noise,(q*vec2(210.,680.)+vec2(1.7*wind.y,wind.x))/256.,0.);
+            vec4 fleck=texture2D(noise,(q*vec2(164.,620.)-vec2(0.,3.)*flow)/256.);
             float a=smoothstep(.04,.31,incidence);
             vec4 h=mix(fleck,chop,a);
             float slope=h.r*.53+h.g*.47-.5;
             float band=abs(q.x+.026*(swell.b-.5))/(.017+.31*incidence);
             float glaze=exp(-band*band)*step(.3,-r.x);
-            vec4 cap=texture2D(noise,(st*vec2(23.,10.)+swell.ba*4.+2.*wind)/256.);
+            vec4 cap=texture2D(noise,(st*vec2(6.,18.)-vec2(1.,7.)*flow+swell.ba*.75)/256.);
             float sparkle=mix(h.b*.52+h.a*.48,cap.r*.65+chop.a*.35,a);
             float sun=smoothstep(.47,.81,sparkle)*glaze;
-            c+=vec3(.10,.09,.09)*(slope+.34*(swell.g-.5));
+            c+=vec3(.067,.064,.071)*(slope+.48*(swell.g-.5));
             c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope);
             c+=vec3(.14,.08,.08)*exp(-band*.52)*step(.3,-r.x);
           }else if(tag==4.){
@@ -169,7 +172,7 @@ export async function makeEnding(E) {
             c=mix(c,image.rgb,image.a*(tag==2.?.15:.76));
             // M27's practical returns run offshore along -Y, even as the lens
             // pans across them. Break each ribbon into shifting wave facets.
-            vec2 facetUV=p.xy*vec2(1.7,7.)+wind.yx*1.1;
+            vec2 facetUV=p.xy*vec2(1.7,7.)-vec2(0.,3.)*flow;
             vec3 facets=texture2D(noise,(facetUV+swell.rg*1.3)/256.).rgb;
             float drift=(facets.x-.5)*.51+(chop.a-.5)*.21;
             float glint=smoothstep(.22,.80,facets.g*.74+chop.r*.26);
@@ -261,9 +264,9 @@ export async function makeEnding(E) {
   }));
   quad.frustumCulled = false;
   const duration=move/fps, period=loop/fps, bg=new T.Color();
-  let start=0, offset=0, direction=0;
+  let start=0, offset=0, direction=0, origin=0;
   const ending = {
-    duration, period, seconds:0, active:false, opacity:0, labels:actors.labels,
+    duration, period, seconds:0, ambient:0, active:false, opacity:0, labels:actors.labels,
     get reversing(){ return this.active && direction < 0; },
     get loopTime(){ return this.seconds<duration ? null : (this.seconds-duration)%period; },
     play(dir){
@@ -274,16 +277,21 @@ export async function makeEnding(E) {
       if (dir < 0 && offset >= duration + 2*period) offset = duration + period + this.loopTime;
     },
     stop(){
-      direction=0; this.seconds=this.opacity=0; this.active=false;
+      direction=0; this.seconds=this.opacity=this.ambient=0; this.active=false;
+      E.stage.classList.remove('sunset');
       actors.reset();
     },
     begin(ms){
       actors.reset();
       this.active=true; this.fade=ms/1000; this.seconds=-this.fade;
       this.play(1);
+      origin=start;
+      E.stage.classList.add('sunset');
     },
     tick(now){
       if(!direction) return;
+      // Do not rebase ambient life when U2 skips stationary camera loops.
+      this.ambient=Math.max(0,now-origin)/1000;
       this.seconds=offset+direction*Math.max(0,now-start)/1000;
       const f=T.MathUtils.clamp(1+this.seconds/this.fade,0,1);
       this.opacity=f*f*f*(10+f*(-15+6*f));
@@ -293,12 +301,12 @@ export async function makeEnding(E) {
       const {x,y}=endingSize();
       size.value.set(x,y); target.setSize(x,y);
       const t=Math.max(0,this.seconds), camera=pose(t);
-      time.value=(t%period)*Math.PI*2;
+      time.value=this.ambient;
       opening.value=1-T.MathUtils.smoothstep(t,2.4,6.6);
       skim.value=T.MathUtils.smoothstep(t,3.5,6)*(1-T.MathUtils.smoothstep(t,17.2,19.5));
       shade.visible=reflected.visible=t<17;
-      surf(t*fps+1);
-      actors.update(camera,t,this.active);
+      surf(this.ambient,t);
+      actors.update(camera,t,this.active,this.ambient,this.roles);
       const previous=renderer.getRenderTarget(), alpha=renderer.getClearAlpha();
       renderer.getClearColor(bg);
       renderer.setRenderTarget(mirror);
@@ -367,57 +375,135 @@ export async function makeEnding(E) {
 
 function makeSurf(T,scene,bytes,foam,time,noise){
   let offset=0;
+  const amount={value:0};
   const material=new T.ShaderMaterial({
-    uniforms:{time,noise:{value:noise}}, transparent:true, depthWrite:false, side:T.DoubleSide,
+    uniforms:{time,amount,noise:{value:noise}}, transparent:true, depthWrite:false, side:T.DoubleSide,
     vertexShader:`
-      attribute float across;
-      varying float v;
+      attribute float across,crest;
+      varying float v,breaking;
       varying vec2 world;
       void main(){
-        v=across; world=position.xy;
+        v=across; breaking=crest; world=position.xy;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      uniform float time;
+      uniform float time,amount;
       uniform sampler2D noise;
-      varying float v;
+      varying float v,breaking;
       varying vec2 world;
       void main(){
-        vec2 shift=vec2(cos(time),sin(time));
-        vec3 n=texture2D(noise,(world*vec2(6.,16.)+shift*1.8)/256.).rgb;
-        float edge=abs(v-.5+.13*(n.r-.5));
-        float aa=min(.14,fwidth(v)*.52);
-        float coverage=1.-smoothstep(.096-aa,.398+aa,edge+(n.b-.5)*.11);
-        // Loop samples: lavender backwash (225,200,223) through pearl
-        // run-up (255,245,250). Leave the underlying sunset visible.
-        vec3 tint=mix(vec3(.882,.784,.875),vec3(1.,.961,.980),smoothstep(.02,.84,n.g));
-        gl_FragColor=vec4(tint,coverage*(.72+.24*n.b));
+        vec2 drift=vec2(0.,mod(time,256.));
+        vec3 n=texture2D(noise,(world*vec2(4.,12.)-drift*4.)/256.).rgb;
+        vec2 lace=texture2D(noise,(world*vec2(16.,32.)-drift*8.)/256.).rg;
+        // A curling edge and the thinner, perforated wash behind it.
+        float d=v-.78+.23*(n.r-.5)+.086*(lace.g-.5);
+        float aa=clamp(fwidth(v)*.52,.012,.16);
+        float rim=1.-smoothstep(.028,.092+aa,abs(d));
+        float sheet=smoothstep(.02,.48,v)*(1.-smoothstep(.01,.12+aa,d));
+        float bubbles=smoothstep(.46,.79,n.g*.57+lace.r*.43);
+        float pearl=clamp(rim+sheet*(.16+.76*bubbles),0.,1.);
+        vec3 tint=mix(vec3(.58,.51,.69),vec3(1.,.923,.85),pearl);
+        float holes=mix(smoothstep(.26,.65,n.b),1.,breaking);
+        float alpha=(.24*sheet+.82*pearl)*holes*(.38+.62*breaking);
+        gl_FragColor=vec4(tint,amount*alpha);
       }`
   });
-  const strips=foam.map(({vertices,triangles,phase})=>{
+  const strips=foam.map(({vertices,triangles,phase},layer)=>{
     const len=vertices*3, keys=new Float32Array(bytes,offset,len*11);
     offset+=keys.byteLength;
     const index=new Uint16Array(bytes,offset,triangles*3);
     offset+=index.byteLength;
     const pos=new T.BufferAttribute(new Float32Array(len),3);
+    const crest=new T.BufferAttribute(new Float32Array(vertices),1);
     const geo=new T.BufferGeometry();
     geo.setIndex(new T.BufferAttribute(index,1)); geo.setAttribute('position',pos);
-    // M17 stores alternating water-side and sand-side vertices.
+    geo.setAttribute('crest',crest);
     const across=new Float32Array(vertices);
     for(let i=1;i<vertices;i+=2) across[i]=1;
     geo.setAttribute('across',new T.BufferAttribute(across,1));
     const strip=new T.Mesh(geo,material);
     strip.frustumCulled=false; strip.renderOrder=-1; scene.add(strip);
-    return frame=>{
-      const clock=frame<=960?(frame-807)*.04027683:153*.04027683+4*Math.PI*(frame-960)/330;
-      const v=5*T.MathUtils.smoothstep(frame,574,664)*(1+Math.cos(clock+phase));
-      const k=Math.min(9,Math.floor(v)), f=v-k;
-      for(let i=0;i<len;i++) pos.array[i]=keys[k*len+i]*(1-f)+keys[(k+1)*len+i]*f;
-      pos.needsUpdate=true;
+    // Connect the broken foam segments with a continuous film of water.
+    // Follow the shallow bank in short spans so it cannot cut through a crest.
+    const film=layer===0 ? swash(T,scene,vertices,amount,time,noise) : null;
+    return t=>{
+      strip.visible=amount.value>0;
+      if(film) film.mesh.visible=strip.visible;
+      if(!strip.visible) return;
+      // Each pair of vertices follows the beach profile in all eleven keys.
+      // Let a crest break along the cove, rush up, then drain more slowly.
+      const smooth=T.MathUtils.smoothstep;
+      for(let j=0;j<vertices;j+=2){
+        const i=j*3, x=keys[i];
+        const u=(t/5.65+phase*.21-x*.029+.047*Math.sin(x*1.72)+.023*Math.sin(x*4.3))%1;
+        const run=smooth(u,0,.39)*(1-smooth(u,.39,1));
+        const reach=run*(9.05+.85*Math.sin(.63*x+t*.41));
+        crest.array[j]=crest.array[j+1]=smooth(u,0,.19)*(1-smooth(u,.37,.87));
+        for(let side=0;side<2;side++){
+          // Spread a translucent skirt down the slope as the sheet advances.
+          const f=side?reach:Math.max(0,reach-(layer?1.1:3.1));
+          const k=Math.min(9,Math.floor(f)), a=i+side*3, b=k*len+a;
+          for(let d=0;d<3;d++) pos.array[a+d]=keys[b+d]+(keys[b+len+d]-keys[b+d])*(f-k);
+          pos.array[a+2]+=.004;
+        }
+        if(film) film.section(j/2,keys,len,i,reach);
+      }
+      if(film) film.position.needsUpdate=true;
+      pos.needsUpdate=crest.needsUpdate=true;
     };
   });
   if(offset!==bytes.byteLength) throw Error('Bad surf keys');
-  return frame=>strips.forEach(step=>step(frame));
+  return (t,cameraSeconds)=>{
+    amount.value=T.MathUtils.smoothstep(cameraSeconds,17,20);
+    for(const step of strips) step(t);
+  };
+}
+
+function swash(T,scene,vertices,amount,time,noise){
+  const rows=6, cols=vertices/2, count=rows*cols;
+  const position=new T.BufferAttribute(new Float32Array(count*3),3);
+  const uv=new Float32Array(count*2), indices=[];
+  for(let col=0;col<cols;col++) for(let row=0;row<rows;row++){
+    const i=col*rows+row;
+    uv[2*i+1]=row/(rows-1);
+    if(col && row) indices.push(i-rows-1,i-1,i,i-rows-1,i,i-rows);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',position); geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  const mesh=new T.Mesh(geo,new T.ShaderMaterial({
+    uniforms:{amount,time,noise:{value:noise}}, transparent:true, depthWrite:false, side:T.DoubleSide,
+    vertexShader:`
+      varying vec3 shore;
+      void main(){
+        shore=vec3(position.xy,uv.y);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform float time,amount;
+      uniform sampler2D noise;
+      varying vec3 shore;
+      void main(){
+        float u=shore.z;
+        vec3 n=texture2D(noise,(shore.xy*vec2(4.,15.)-vec2(0.,5.)*mod(time,256.))/256.).rgb;
+        float flecks=smoothstep(.57,.85,n.g*.64+n.r*.36);
+        vec3 wet=mix(vec3(.10,.31,.40),vec3(.87,.64,.68),u);
+        float veil=smoothstep(.03,.46,u)*(1.-smoothstep(.80,1.,u+.06*(n.b-.5)));
+        gl_FragColor=vec4(wet+vec3(.27,.20,.14)*flecks,amount*veil*(.68+.21*n.b));
+      }`
+  }));
+  mesh.frustumCulled=false; mesh.renderOrder=-2; scene.add(mesh);
+  function section(col,keys,len,i,reach){
+    for(let row=0;row<rows;row++){
+      const u=row/(rows-1), f=(reach+1)*u;
+      const k=Math.min(9,Math.floor(f)), a=i+k*len, p=(col*rows+row)*3;
+      const toe=Math.max(0,1-2*u);
+      position.array[p]=keys[i];
+      position.array[p+1]=keys[a+1]+(keys[a+len+1]-keys[a+1])*(f-k)-.88*toe;
+      position.array[p+2]=Math.max(-.07,keys[a+2]+(keys[a+len+2]-keys[a+2])*(f-k)-.12*toe);
+    }
+  }
+  return {mesh,position,section};
 }
 
 // Independent cutouts share the page's animated textures. Only the captions
@@ -448,56 +534,110 @@ function labelCover(T,geometry){
   };
 }
 
+// Share the actual floor batches with the page. A fourth component on each
+// per-quad translation carries its owner's fade. No second atlas or palette.
+function floorBatches(E,scene,feet){
+  const {THREE:T}=E;
+  const batches=['shadow','wearD','wearK','ring'].map(key=>{
+    const geo=new T.BufferGeometry();
+    const material=new T.ShaderMaterial({
+      uniforms:{sheet:{value:null},cut:{value:key==='ring'?.5:.001}},
+      transparent:true, depthWrite:false, side:T.DoubleSide,
+      vertexShader:`
+        attribute vec4 shift;
+        varying vec2 cell;
+        varying float alpha;
+        void main(){
+          cell=uv; alpha=shift.w;
+          vec3 point=vec3(position.x,-position.z,position.y)+shift.xyz;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+        }`,
+      fragmentShader:`
+        uniform sampler2D sheet;
+        uniform float cut;
+        varying vec2 cell;
+        varying float alpha;
+        void main(){
+          vec4 c=texture2D(sheet,cell);
+          if(c.a<cut || alpha<=0.) discard;
+          gl_FragColor=vec4(sRGBTransferOETF(c).rgb,c.a*alpha);
+        }`
+    });
+    const mesh=new T.Mesh(geo,material);
+    mesh.frustumCulled=false; mesh.visible=false;
+    mesh.renderOrder=key==='ring'?5:-1;
+    scene.add(mesh);
+    return ()=>{
+      const batch=E.decals[key];
+      mesh.visible=!!(batch?.mesh.visible && feet.size);
+      if(!mesh.visible) return;
+      const src=batch.mesh.geometry;
+      if(!geo.attributes.shift){
+        geo.setIndex(src.index);
+        geo.setAttribute('position',src.attributes.position);
+        geo.setAttribute('uv',src.attributes.uv);
+        geo.setAttribute('shift',new T.BufferAttribute(new Float32Array(src.attributes.position.count*4),4));
+        material.uniforms.sheet.value=batch.mesh.material.map;
+      }
+      const attr=geo.attributes.shift;
+      for(let i=0;i<batch.owners.length;i++){
+        const w=batch.owners[i], mark=feet.get(w);
+        const j=i*16;
+        if(!mark){ attr.array.fill(0,j,j+16); continue; }
+        for(let k=j;k<j+16;k+=4){
+          attr.array[k]=mark.x-w.feet.x; attr.array[k+1]=mark.y+w.feet.z;
+          attr.array[k+2]=mark.z-(w.fy??.008); attr.array[k+3]=mark.alpha;
+        }
+      }
+      attr.needsUpdate=true;
+      geo.setDrawRange(0,src.drawRange.count);
+    };
+  });
+  return ()=>{ for(const update of batches) update(); };
+}
+
 function makeActors(E,scene,reflections,spec,shadeGeo){
   const {THREE:T,C,SR}=E;
+  const feet=new Map(), floor=floorBatches(E,scene,feet);
   const labels=new Map(), slots=[], covered=labelCover(T,shadeGeo);
   const plane=new T.PlaneGeometry(1,1).translate(0,.5,0);
   const mark=new T.PlaneGeometry(1,1);
   const v=new T.Vector3(), pt=new T.Vector3();
   const toBlender=p=>pt.set(p.x,-p.z,p.y);
   const at=(x,y,z)=>toBlender(E.posAt(x,y,z,v));
-  const clock={value:0};
   const contact=new T.ShaderMaterial({
     transparent:true, depthWrite:false, side:T.DoubleSide,
     vertexShader:`varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform float alpha;varying vec2 p;void main(){float a=1.-smoothstep(.15,1.,length(p)); gl_FragColor=vec4(.155,.033,.122,.56*a*alpha);}`
   });
-  const ripple=contact.clone();
-  ripple.fragmentShader=`varying vec2 p;uniform float clock,alpha;void main(){
-    float r=length(p)+.04*sin(p.x*11.+clock*4.);
-    float a=1.-smoothstep(.03,.094,abs(r-.76-.10*sin(clock*3.)));
-    gl_FragColor=vec4(.94,1.,.98,.75*a*alpha);
-  }`;
-  const ring=contact.clone();
-  ring.fragmentShader=`uniform float alpha;varying vec2 p;void main(){gl_FragColor=vec4(1.,.65,.17,.92*alpha*(1.-smoothstep(.05,.12,abs(length(p)-.78))));}`;
+  const shoreAngle=Math.atan2(-SR.rightFlat.z,SR.rightFlat.x);
+  const delta=new T.Vector3(), right=new T.Vector3(), up=new T.Vector3();
   function slot(){
-    const u={art:{value:null},rect:{value:new T.Vector4()},gold:{value:0},wet:{value:0},alpha:{value:1}};
+    const u={art:{value:null},rect:{value:new T.Vector4()},gold:{value:0},wet:{value:0},pivot:{value:.0},alpha:{value:1},tint:{value:new T.Color()}};
     const mesh=reverse=>new T.Mesh(plane,new T.ShaderMaterial({
       uniforms:u, side:T.DoubleSide,transparent:true,
-      vertexShader:`uniform vec4 rect;uniform float wet;varying vec2 v; varying float height;
+      vertexShader:`uniform vec4 rect;uniform float pivot;varying vec2 v; varying float height;
         void main(){
           height=uv.y;v=rect.xy+uv*rect.zw;
-          vec3 a=(modelMatrix*vec4(position-vec3(0.,wet,0.),1.)).xyz;
+          vec3 a=(modelMatrix*vec4(position-vec3(0.,pivot,0.),1.)).xyz;
           ${reverse?'a.z=2.*modelMatrix[3].z-a.z;':''}
           gl_Position=projectionMatrix*viewMatrix*vec4(a,1.);
         }`,
-      fragmentShader:`uniform sampler2D art;uniform float gold,alpha,wet;varying vec2 v;varying float height;
+      fragmentShader:`uniform sampler2D art;uniform float gold,alpha,wet;uniform vec3 tint;varying vec2 v;varying float height;
         void main(){
           vec4 c=texture2D(art,v);
-          if(c.a<.08 || height<wet)discard;
+          if(c.a<.06 || height<wet)discard;
           c.rgb=sRGBTransferOETF(c).rgb;
-          c.rgb=mix(c.rgb,vec3(1.,.74,.14)*(.4+dot(c.rgb,vec3(.34))),gold);
+          if(gold>.5) c.rgb=clamp(vec3(1.25,.93,.38)*(dot(c.rgb,vec3(.299,.587,.114))*1.35+.06),0.,1.);
+          if(gold<-.5) c.rgb=sRGBTransferOETF(vec4(tint,1.)).rgb;
           gl_FragColor=vec4(c.rgb,c.a*alpha${reverse?'*(1.-.67*height)':''});
         }`
     }));
-    const decals=[contact,ripple,ring].map(base=>{
-      const mat=base.clone();
-      mat.uniforms={clock,alpha:u.alpha};
-      return mat;
-    });
+    const decals=[contact.clone(),new T.ShaderMaterial(E.ripSpec({...E.ripU(),t:E.rippleClock,alpha:u.alpha},true))];
+    decals[0].uniforms={alpha:u.alpha};
     const body=mesh(false), mirror=mesh(true), shadow=new T.Mesh(mark,decals[0]);
     scene.add(body,shadow); reflections.add(mirror);
-    return {body,mirror,shadow,u,decals,label:{xy:[0,0],head:[0,0],alpha:1}};
+    return {body,mirror,shadow,u,decals,mark:{},label:{xy:[0,0],head:[0,0],alpha:1}};
   }
   // Existing routes are sampled without consuming their waypoints. The page
   // resumes from exactly the same x,y, script and reserved spot at time zero.
@@ -532,26 +672,15 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       return sample;
     };
   });
-  // Remember only the visible stretch of each actual rally, at 60 Hz. A
-  // second pass over that time samples the original throws in either direction.
-  const throws=[];
-  function propsAt(t,ball,disc){
-    const i=Math.round(t*60);
-    if(!throws[i]){
-      const current={ball:ball?.pos,disc:disc?.pos};
-      for(let j=throws.length;j<=i;j++) throws[j]=current;
-      throws[i]=current;
-    }
-    return throws[i];
-  }
   let count=0;
   function reset(){
-    labels.clear(); throws.length=0;
+    labels.clear(); feet.clear();
     for(const s of slots){s.u.art.value=null; s.body.visible=s.mirror.visible=s.shadow.visible=false;}
   }
-  function update(cam,t,active){
-    count=0; labels.clear();
-    clock.value=t;
+  function update(cam,t,active,ambient=0,roles=null){
+    count=0; labels.clear(); feet.clear();
+    right.setFromMatrixColumn(cam.matrixWorld,0);
+    up.setFromMatrixColumn(cam.matrixWorld,1);
     // (owner, 13 Dec 2026: "the emotes fade way too early when they get too close to the camera") the Close-up fade scales
     // all three fades below: 1 = the E1 fade, lower = later and smaller, 0 = none. The owner tried it on a panel slider
     // and picked 2% ("by default, the close-up fade should be at 2% ... remove that option from the control panel")
@@ -560,14 +689,14 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     const leaving=T.MathUtils.smoothstep(t,.8,2.4);
     const projection=cam.projectionMatrix.elements;
     const reflect=E.q.get('refl')!=='0' && (E.q.has('chrefl')?E.q.get('chrefl')!=='0':E.crowd.ctl.reflections!==false);
-    function place(sp,p,scale=1,w=null,lift=0){
+    function place(sp,p,scale=1,w=null,lift=0,role=null,extra=false){
       const tex=sp?.material?.map;
       if(!tex || !sp.visible) return;
       const h=sp.scale.y*scale, width=sp.scale.x*scale;
       // The hybrid lens has a nonzero parallel width at the start. Use
       // actual clip w for a resolution-independent 1080p stage footprint.
       let fade=1;
-      if(!w?.couple){
+      if(!role){
         const z=v.copy(p).applyMatrix4(cam.matrixWorldInverse).z;
         const span=projection[15]+projection[11]*z;
         if(span<=0) return;
@@ -578,72 +707,127 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
           (1-nearK*leaving*T.MathUtils.smoothstep(edge,925,1060));
         if(fade<.003) return;
       }
-      const {body,mirror,shadow,u,decals,label}=slots[count]??=slot(); count++;
+      const {body,mirror,shadow,u,decals,label,mark}=slots[count]??=slot(); count++;
       const bottom=p.z;
-      const wet=w?.wade||0;
+      const wet=role?0:sp.material.userData?.cut?.value||0;
       const angle=sp.material.rotation||0;
       u.art.value=tex; u.rect.value.set(tex.offset.x,tex.offset.y,tex.repeat.x,tex.repeat.y);
-      u.gold.value=w?.gold?1:0; u.wet.value=wet; u.alpha.value=sp.material.opacity*fade;
+      u.gold.value=extra && sp===w.glow ? -1 : !extra && w?.gold ? 1 : 0;
+      if(u.gold.value<0) u.tint.value.copy(sp.material.color);
+      u.wet.value=wet; u.pivot.value=extra ? sp.center.y : (!w && !role ? sp.center?.y||0 : 0);
+      u.alpha.value=sp.material.opacity*fade;
       body.visible=true; body.position.copy(p); body.position.z+=lift;
+      body.renderOrder=0; body.material.depthWrite=body.material.depthTest=true;
+      body.material.blending=T.NormalBlending;
+      if(w && !role && w.feet){
+        // Carry the actual page pose, including horizontal dance offsets and
+        // the submerged part of the cutout. Do not lower it a second time.
+        delta.copy(sp.position).sub(w.feet);
+        body.position.addScaledVector(right,delta.dot(SR.right)).addScaledVector(up,delta.dot(SR.up));
+        if(extra){
+          const kit=w.beach?.boardParts;
+          if(kit && (sp===kit.glint || sp===kit.wake || sp===kit.board || sp===kit.stroke)){
+            // These four painted waterline layers straddle sea level. Draw
+            // the entire deck under its rider, including its near edge.
+            body.material.depthTest=false;
+            body.renderOrder=sp===kit.glint?-5:sp===kit.wake?-4:sp===kit.board?-3:-2;
+          }else body.renderOrder=sp===w.glow || sp===w.aura ? -1 : 1;
+          body.material.depthWrite=false;
+          if(sp===w.glow) body.material.blending=T.AdditiveBlending;
+        }
+      }
       body.quaternion.copy(cam.quaternion); body.rotateZ(angle); body.scale.set(width,h,1);
-      mirror.visible=reflect && bottom<.4;
+      mirror.visible=reflect && bottom<.4 && (!extra || sp===w.hat || sp===w.drink);
       mirror.position.copy(body.position); mirror.position.z-=2*lift;
       mirror.scale.copy(body.scale); mirror.quaternion.copy(body.quaternion);
-      shadow.visible=bottom<.4;
+      shadow.visible=!extra && bottom<.4 && (!w || !!role || wet>.12);
       shadow.position.copy(p); shadow.position.z+=w?.couple ? .013 : .017;
       const d=Math.max(.24,Math.abs(width));
-      shadow.material=decals[wet ? 1 : w?.banded && !w.couple ? 2 : 0];
-      shadow.scale.set(d*1.14,d*(wet ? .7 : .55),1);
-      if(!w) return;
+      shadow.material=decals[wet>.12 ? 1 : 0];
+      if(wet>.12 && shadow.visible){
+        const rw=Math.round((w.emH||60)*(w.tex?.aspect||1)*C.SIZE*.95/2)*2;
+        const box=decals[1].uniforms.box.value.set(rw*1.9+8,24);
+        decals[1].uniforms.rw.value=rw;
+        shadow.rotation.z=shoreAngle;
+        shadow.scale.set(box.x*SR.k,box.y*SR.k/SR.sinElev,1);
+      }else{
+        shadow.rotation.z=0;
+        shadow.scale.set(d*1.14,d*.55,1);
+      }
+      if(extra || (!w && !role)) return;
+      if(!role){
+        mark.x=p.x; mark.y=p.y; mark.z=p.z; mark.alpha=fade;
+        feet.set(w,mark);
+      }
       const foot=v.copy(p).project(cam);
       if(Math.abs(foot.x)>1.1 || Math.abs(foot.y)>1.24 || Math.abs(foot.z)>1) return;
       const {xy,head}=label;
       xy[0]=960+960*foot.x; xy[1]=540-540*foot.y;
       label.alpha=fade;
-      label.covered=w.named && !w.couple && covered(cam,body,h*(1-2*wet));
-      const top=v.set(0,h*(1-wet),0).applyQuaternion(cam.quaternion).add(body.position).project(cam);
+      label.covered=t>0 && !role && w.named && covered(cam,body,h*(1-2*wet));
+      const top=v.set(0,h,0).applyQuaternion(cam.quaternion).add(body.position).project(cam);
       head[0]=960+960*top.x; head[1]=530-540*top.y;
-      labels.set(w,label);
-      if(w.couple){
-        const a=w.couple.at??=[0,0,0];
-        a[0]=xy[0]; a[1]=xy[1]; a[2]=(xy[1]-head[1]-10)/Math.max(1,w.hPx)/C.cam.z;
+      if(w) labels.set(w,label);
+      if(role){
+        const a=role.at??=[0,0,0,0];
+        a[0]=xy[0]; a[1]=xy[1]; a[3]=xy[1]-head[1]-10;
+        a[2]=a[3]/(C.H0*C.SIZE*C.cam.z);
       }
     }
-    for(const w of C.walkers.values()){
-      if(!w.sprite || !(w.beach||w.couple)) continue;
-      if(w.couple){
-        const {i,f}=w.couple;
-        const [x,y,z,k]=tracks[i](f);
-        place(w.sprite,pt.set(x,y,z+.003),k,w,f<1?.017*Math.abs(Math.sin(t*6+i)):0);
-      }else if(beachAlpha>0){
-        const bob=w.feet?v.copy(w.sprite.position).sub(w.feet).dot(SR.up):0;
-        // The beach pose already lowers waders. Remove its immersion
-        // offset once here before the depth-tested waterline clips them.
-        place(w.sprite,walk(w,t),1,w,bob+(w.wade||0)*w.sprite.scale.y);
-      }
+    if(roles && t>=27.5) for(const role of roles){
+      const {i,f}=role;
+      const [x,y,z,k]=tracks[i](f);
+      place(role.sprite,pt.set(x,y,z+.003),k,role.owner,f<1?.017*Math.abs(Math.sin(ambient*6+i)):0,role);
     }
+    if(beachAlpha>0) for(const w of C.walkers.values()){
+      if(!w.sprite?.visible || !w.beach || !w.feet) continue;
+      const p=walk(w,t);
+      const kit=w.beach.boardParts;
+      if(kit){
+        // Same stroke cell, grip point and heading as the page in both directions.
+        place(kit.glint,p,1,w,0,null,true);
+        place(kit.wake,p,1,w,0,null,true);
+        place(kit.board,p,1,w,0,null,true);
+        place(kit.stroke,p,1,w,0,null,true);
+      }
+      place(w.sprite,p,1,w);
+      if(w.glow?.visible) place(w.glow,p,1,w,0,null,true);
+      if(w.aura?.visible) place(w.aura,p,1,w,0,null,true);
+      if(w.hat?.visible) place(w.hat,p,1,w,0,null,true);
+      if(w.drink?.visible) place(w.drink,p,1,w,0,null,true);
+    }
+    floor();
     if(beachAlpha>0){
       const {ball,disc,boxArt,lifeguard}=E.props;
       const entries=E.endingEntries();
       const ballSprite=entries?.get(ball?.img)?.sp, frisbee=entries?.get(disc?.img)?.sp;
-      const cached=active ? propsAt(t,ball,disc) : {};
-      if(cached.ball && ballSprite){
-        const {x,y,h}=cached.ball;
+      if(ball?.pos && ballSprite){
+        const {x,y,h}=ball.pos;
         place(ballSprite,at(x,y,.026),1,null,Math.max(0,h*SR.k-ballSprite.scale.y*.5));
       }
-      if(cached.disc && frisbee){
-        const {x,y,gy}=cached.disc;
+      if(disc?.pos && frisbee){
+        const {x,y,gy}=disc.pos;
         place(frisbee,at(x,gy,.026),1,null,Math.max(0,(gy-y)*SR.k-frisbee.scale.y*.5));
       }
       if(boxArt?.el.sp) place(boxArt.el.sp,toBlender(boxArt.el.sp.position));
       if(lifeguard && entries){
         for(let i=0;i<2;i++){
-          const el=i?lifeguard.bi:lifeguard.em;
+          // SB.emoteEl wraps the painted span. The mirror indexes the inner
+          // element, while the binoculars are their own image.
+          const el=i?lifeguard.bi:lifeguard.em.firstElementChild;
           const sp=entries.get(el)?.sp;
           if(sp) {
             // The camera-facing plane needs clearance under the cabin eaves.
             const lens=el===lifeguard.bi;
-            place(sp,pt.set(4.42,-92.10-(lens ? .06 : 0),1.81+(lens ? .53*lifeguard.h*SR.k : 0)));
+            // Start at the guard's current projected feet, rather than the
+            // center of the deck. Preserve the scan and binocular offsets.
+            const pos=toBlender(sp.position);
+            const height=1.88+(lens ? .53*lifeguard.h*SR.k : 0);
+            const d=(height-pos.z)/SR.d.y;
+            pos.x+=d*SR.d.x; pos.y-=d*SR.d.z; pos.z=height;
+            const k=T.MathUtils.smoothstep(t,.8,4.);
+            pos.x+=(4.42-pos.x)*k; pos.y+=(-92.10-(lens ? .06 : 0)-pos.y)*k;
+            place(sp,pos);
           }
         }
       }
@@ -653,11 +837,9 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       const s=slots[count++]??=slot();
       s.body.visible=s.mirror.visible=s.shadow.visible=true;
       s.body.frustumCulled=s.mirror.frustumCulled=s.shadow.frustumCulled=false;
-      for(let i=1;i<=2;i++){
-        const temp=slots[count++]??=slot();
-        temp.body.visible=temp.mirror.visible=false;
-        temp.shadow.frustumCulled=false; temp.shadow.material=temp.decals[i];
-      }
+      const temp=slots[count++]??=slot();
+      temp.body.visible=temp.mirror.visible=false;
+      temp.shadow.frustumCulled=false; temp.shadow.material=temp.decals[1];
     }
     for(let i=count;i<slots.length;i++){
       const s=slots[i]; s.body.visible=s.mirror.visible=s.shadow.visible=false; s.u.art.value=null;

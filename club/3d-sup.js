@@ -125,7 +125,7 @@ export function makeSup(E, H) {
     const r = { w, parts: kit(), path, phase: 'walk', at: t, cycle: 0, dir: -1,
       angle: path[1].angle, index: 1, x: dock[0], y: dock[1], power: 0, alpha: 0 };
     riders.add(r);
-    w.beach = { spot: w.beach.spot, paddling: true };
+    w.beach = { spot: w.beach.spot, paddling: true, boardParts:r.parts };
     w.pose = null; w.zy = undefined; unwade(w);
     walkTo(w, dock[0], shore - 32, 1.4);
     w.path.push([w.tx, w.ty]);

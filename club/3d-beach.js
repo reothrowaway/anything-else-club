@@ -19,6 +19,7 @@
 // placed per frame from its spot table. The lifeguard, the ball and the frisbee stay page pieces in the layer that moves
 // with the page camera (as the events' pictures, M43).
 import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
+import { emoteTexture } from './3d-emotes.js';
 import { makeSup } from './3d-sup.js'; // R2
 import { power as partyPower, makeBoxLights, lightBox } from './3d-party.js'; // U1
 
@@ -1303,10 +1304,11 @@ export function makeBeach(E) {
   }
 
   // ---------- the lifeguard: a random emote with binoculars ----------
+  const safeBeachEmote = n => !/^(nathanWeeWoo|SPY)$/.test(n) && !/gun|blicky|knife|nuke|bomb|shoot|pistol|mop|peng|pingu/i.test(n);
   function makeLifeguard() {
     dropLifeguard();
     const a = P.s.lifeguard; if (!a) return;
-    const names = [...(C.SB.emotes?.names || [])].filter((n) => !/^(nathanWeeWoo|SPY)$/.test(n) && !/gun|blicky|knife|nuke|bomb|shoot|pistol|mop|peng|pingu/i.test(n));   // no weapons and no penguins (owner) on lifeguard duty
+    const names = [...(C.SB.emotes?.names || [])].filter(safeBeachEmote);   // no weapons and no penguins (owner) on lifeguard duty
     if (!names.length) return;
     const name = names[Math.floor(Math.random() * names.length)];
     const h = Math.round((P.s.lifeguardH || B.ph * C.K) * C.SIZE);
@@ -1863,7 +1865,7 @@ export function makeBeach(E) {
           const mod = await import('./3d-ending.js');
           const props = { get boxArt() { return boxArt; }, get lifeguard() { return lifeguard; },
             get disc() { return disc; }, get ball() { return ball; } };
-          const sunset = await mod.makeEnding({ ...E, props });
+          const sunset = await mod.makeEnding({ ...E, props, ripSpec, ripU, rippleClock });
           sunset.warm();
           B.ending = sunset;
           return;
@@ -1884,7 +1886,7 @@ export function makeBeach(E) {
     if (loopVideo) loopVideo.preload = 'auto';
   }
   async function playEnding() {
-    B.sup?.clear(); // R2
+    if (!B.ending) B.sup?.clear(); // Keep a live rider through the handoff.
     C.events.interrupt('ending');
     E.resetCamera();   // Q5B: the movie's anchors assume the landing shot without wheel zoom.
     clearBeachShot();
@@ -1943,7 +1945,8 @@ export function makeBeach(E) {
       live = true;
       overlay.style.display = 'block';
       document.getElementById('bubbles').style.visibility = 'hidden';
-      couple = { state: 'wait', who: [] };
+      couple = { state: 'wait', who: [], roles:preparePair() };
+      B.ending.roles = couple.roles;
       B.ending.begin(FADE_MS);
       note('ending: live sunset');
       return;
@@ -1972,6 +1975,7 @@ export function makeBeach(E) {
     if (!video && !B.ending) return;
     hideTitle();
     B.ending?.stop();
+    if (B.ending) B.ending.roles = null;
     if (video) { video.onended = video.onerror = null; video.pause(); video.style.display = 'none'; }
     overlay.style.display = 'none';
     if (loopVideo) { loopVideo.onerror = null; loopVideo.pause(); loopVideo.style.display = 'none'; }
@@ -2156,14 +2160,75 @@ export function makeBeach(E) {
   // two chatters walk in from the right along the sand and stand together looking at the sunset, hearts rising
   function restorePair(w) {
     const saved = w.couple.saved;
+    if (!saved) { w.couple = null; w.headOn = null; return; } // Live roles never change a walker's clothes.
     if (w.costume !== saved.costume || w.emote !== saved.emote) C.unwear?.(w);
     w.costume = saved.costume; w.pose = saved.pose; w.zy = saved.zy;
     setWade(w, saved.wade);
     if (saved.flip != null) w.flip = saved.flip;
     w.couple = null; w.headOn = null;
   }
+  // U5. DGG's current pictures were checked individually. Match exact names:
+  // e.g. PepeSteer currently depicts a snowman. Unknown additions need review.
+  const partners = [
+    ['ComfYEE','ComfyCat','ComfyDog','ComfyBuddy','ComfyFerret','TeddYEE','SoDoge','glorp','wcat','catJAM','YEEHAW','YeeSmug'],
+    ['pepoComfy','peepoShy','PepeLaugh','pepeSmug','PepoTurtle','PepoThink','PepOk','TeddyPepe','nathanPEPE',
+      'FeelsGoodMan','FeelsOkayMan','FeelsBirthdayMan','FeelsGimiMan','Hmm','NODDERS','NOPERS','POGGERS','Susge']
+  ];
+  function preparePair() {
+    // Start the two selected cutouts during the fade. Keep a second choice per
+    // slot in flight so a slow or broken sheet can't suppress a whole walker.
+    return partners.map((list,i) => {
+      const pool = list.filter(n => safeBeachEmote(n) && C.SB.emotes.names.has(n));
+      const first = pool.splice(Math.floor(Math.random()*pool.length),1);
+      const choices = first.concat(pool);
+      return { i, y:2200, choices, pending:[], at:null, owner:null, f:0, sprite:{
+        visible:true, scale:new THREE.Vector3(), material:{ map:null, rotation:0, opacity:1 }
+      } };
+    });
+  }
+  // With the emote relay completely unavailable, use two small, unnamed local
+  // silhouettes. No chat entry, badge or invented display name is ever added.
+  const reserves = [];
+  function reserve(i) {
+    if (reserves[i]) return reserves[i];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 16;
+    const g = cv.getContext('2d');
+    const ink = ['','#38243d',i?'#769c42':'#dc8b56','#fff4d2','#ee8663','#553757'];
+    const rows = i ? [
+      '','  1111 1111',' 13333133331',' 13113131131',' 13333133331','1222222222221','12222222222221',
+      ' 1444444444221','  11111111221','    12222221','   1555555551','  155335553351',' 1555335553351',' 1555555555551','  11111111111'
+    ] : [
+      '',' 11        11',' 1211    1121',' 123211112321',' 122222222221','12222222222221','12311222211321',
+      '12222344322221',' 122333333221','  1123333211','   15555551','  1553355351',' 155533553551',' 155555555551','  1111111111'
+    ];
+    rows.forEach((row,y) => { for(let x=0;x<row.length;x++) if(ink[row[x]]) { g.fillStyle=ink[row[x]]; g.fillRect(x,y,1,1); } });
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    return reserves[i] = {tex,aspect:1};
+  }
+  function loadPartner(role,enter) {
+    if (role.tex) return;
+    if (C.SB.emotes.css) {
+      if (!role.choices.length && !role.pending.length && !role.retried && C.SB.emotes.names.size) {
+        role.retried = true;
+        role.choices = partners[role.i].filter(n => safeBeachEmote(n) && C.SB.emotes.names.has(n));
+      }
+      while (role.choices.length && role.pending.length < 2) {
+        const name = role.choices.shift(), entry = emoteTexture({t:'emote',name},'sunset',()=>{});
+        if (!entry.pending && !entry.failed) role.pending.push({name,entry});
+      }
+      for (let i=role.pending.length-1;i>=0;i--) if (role.pending[i].entry.failed) role.pending.splice(i,1);
+    }
+    const pick = role.pending.find(p => p.entry.img && p.entry.drawn);
+    if (!enter && (!pick || pick !== role.pending[0])) return;
+    role.name = pick?.name || (role.i ? 'local frog' : 'local cat');
+    role.tex = pick?.entry || reserve(role.i);
+    role.sprite.material.map = role.tex.tex;
+    role.pending.length = role.choices.length = 0;
+  }
   function stepPair(seconds) {
-    const elapsed = seconds - 27.5;
+    const elapsed = seconds - 27.5, roles = couple.roles;
+    for (const role of roles) loadPartner(role,elapsed>=0);
     if (elapsed < 0) {
       if (couple.state === 'walk') {
         for (const w of couple.who) if (w.couple) restorePair(w);
@@ -2171,34 +2236,35 @@ export function makeBeach(E) {
       }
       return;
     }
-    if (couple.state === 'wait') {
-      const byLast = (a,b) => b.last - a.last;
-      const eligible = w => !w.jan && !w.leaving && C.walkers.get(w.key) === w;
-      couple.who = couple.who.filter(eligible);
-      if (couple.who.length < 2) {
-        const pool = [...C.walkers.values()].filter(w => eligible(w) && !couple.who.includes(w));
-        const recent = pool.filter(w => w.beach?.there).sort(byLast).concat(pool.filter(w => !w.beach).sort(byLast));
-        couple.who.push(...recent.slice(0, 2 - couple.who.length));
+    const eligible = w => w && !w.jan && !w.leaving && !w.removed && C.walkers.get(w.key) === w;
+    // Keep the walk and the costume independent of a chatter's mutable beach
+    // pose, visibility, chat texture, retirement and route. Fill vacant slots
+    // with real arrivals only, including walkers still on the way to the sand.
+    for (const role of roles) {
+      if (!eligible(role.owner)) {
+        if (role.owner?.couple === role) restorePair(role.owner);
+        let best = null;
+        for (const w of C.walkers.values()) {
+          if (!eligible(w) || w === roles[1-role.i].owner) continue;
+          if (!best || (w.beach?.there ? 1 : 0) > (best.beach?.there ? 1 : 0) ||
+            (!!w.beach?.there === !!best.beach?.there && w.last > best.last)) best = w;
+        }
+        role.owner = best;
       }
-      couple.who.forEach((w,i) => {
-        const saved = { pose:w.pose, zy:w.zy, wade:w.wade||0, costume:w.costume, emote:w.emote, flip:w.flip };
-        unwade(w); w.zy = undefined; w.pose = null;
-        C.wear?.(w, ['ComfYEE','pepoComfy'][i]);
-        w.couple = { i, saved };
-      });
-      couple.state = 'walk';
+      if (role.owner) role.owner.couple = role;
+      role.f = clamp((elapsed - .35*role.i)/(8.5 + .35*role.i),0,1);
+      const h = C.emHOf(role) * C.scaleAt(role) * E.SR.k;
+      role.sprite.scale.set(h*role.tex.aspect*(C.SB.emoteFacing(role.name)==='right'?-1:1),h,1);
     }
-    for (const w of couple.who) if (C.walkers.get(w.key) === w && w.couple) {
-      const c = w.couple;
-      c.f = clamp((elapsed - .35*c.i)/(8.5 + .35*c.i),0,1);
-      face(w,-1);
-    }
-    const age = elapsed - 11.5 - .7*(couple.who.length-1);
-    if (age >= 0 && couple.who.length && age%9 < 3.2) {
-      if (!couple.heart) couple.heart = heart(true);
-      if (couple.heart) couple.heart.currentTime = age%9*1000;
-    } else if (couple.heart) {
-      couple.heart.effect.target.remove(); couple.heart.cancel(); couple.heart = null;
+    if (couple.state === 'wait') note('Sunset couple: '+roles[0].name+' + '+roles[1].name);
+    couple.state = 'walk';
+    couple.who.length = 0;
+    for (const r of roles) if (r.owner) couple.who.push(r.owner);
+    // Heartbeats, like the waves, keep going forward. A direction change can
+    // take us out of the shot but must never scrub an existing pulse backward.
+    if (elapsed >= 12.2 && B.ending.ambient >= (couple.nextHeart || 0)) {
+      heart();
+      couple.nextHeart = B.ending.ambient + 9;
     }
   }
   function stepCouple(t) {
@@ -2323,10 +2389,10 @@ export function makeBeach(E) {
     title.style.display = 'none';
   }
   function heart(manual = false) {
-    const ps = couple.who.map((w) => w.couple?.at).filter(Boolean);
+    const ps = couple.roles ? couple.roles.map(r => r.at).filter(Boolean) : couple.who.map((w) => w.couple?.at).filter(Boolean);
     if (!ps.length) return;
     const x = ps.reduce((a, p) => a + p[0], 0) / ps.length, s = ps.reduce((a, p) => a + p[2], 0) / ps.length * C.cam.z;
-    const top = Math.min(...couple.who.map((w, k) => ps[k] ? ps[k][1] - (w.emH || 64) * C.SIZE * s : 1e9));
+    const top = couple.roles ? Math.min(...ps.map(p => p[1]-p[3])) : Math.min(...couple.who.map((w, k) => ps[k] ? ps[k][1] - (w.emH || 64) * C.SIZE * s : 1e9));
     const h = document.createElement('div');
     h.textContent = '❤️';
     h.style.cssText = `position:absolute;left:${x.toFixed(0)}px;top:${(top - 14 * s).toFixed(0)}px;font-size:${Math.round(30 * s)}px;line-height:1;transform:translate(-50%,-50%) scale(0);z-index:960000;pointer-events:none;filter:drop-shadow(0 0 6px rgba(255,120,160,.8))`;
@@ -2380,9 +2446,10 @@ export function makeBeach(E) {
   // them (the wader's cutout over the back half, a nearer chatter or prop), so they keep their place at the waterline
   const ripGeo = new THREE.PlaneGeometry(1, 1), ripPool = [];
   const HDR = E.hd || null;
-  const ripSpec = (uniforms) => ({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide, uniforms,
+  const rippleClock = {value:0};
+  const ripSpec = (uniforms, sunset = false) => ({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide, uniforms,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `${HDR ? HDR.glsl : ''}
+    fragmentShader: `${sunset ? 'uniform float alpha;' : HDR ? HDR.glsl : ''}
       uniform float t, rw; uniform vec2 box; varying vec2 vUv;
       // inside an ellipse of radii r, anti-aliased (1 = in)
       float ell(vec2 q, vec2 r) { float f = length(q / r) - 1.; float a = max(fwidth(f), 1e-4); return 1. - smoothstep(-a, a, f); }
@@ -2403,12 +2470,14 @@ export function makeBeach(E) {
         float top = step(0., q.y) * (1. - smoothstep(R.x - 6., R.x - 3., abs(q.x)));
         d = over(d, vec3(1., .925, .839), mix(.75, .35, top) * ring);
         if (d.a < .003) discard;
-        ${HDR ? 'if (hdHidden()) discard; gl_FragColor = vec4(d.rgb / d.a, d.a);' : 'gl_FragColor = vec4(d.rgb / d.a, d.a * .99);'}
+        ${sunset ? 'gl_FragColor = vec4(d.rgb / d.a, d.a * alpha);' :
+          HDR ? 'if (hdHidden()) discard; gl_FragColor = vec4(d.rgb / d.a, d.a);' : 'gl_FragColor = vec4(d.rgb / d.a, d.a * .99);'}
       }` });
   const ripU = () => ({ t: { value: 0 }, rw: { value: 56 }, box: { value: new THREE.Vector2(114, 24) } });
   const ripMat = new THREE.ShaderMaterial(ripSpec(ripU()));
   const rR = new THREE.Vector3(), rU = new THREE.Vector3(), rF = new THREE.Vector3();
   function stepRipples(t) {
+    rippleClock.value = t / 1000;
     let n = 0;
     if (B.mode !== 'club') for (const w of C.walkers.values()) {
       if (!((w.wade || 0) > 0.12) || !w.feet || !w.shown) continue;
