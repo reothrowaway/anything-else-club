@@ -455,9 +455,9 @@ export function makeCrowd(E) {
   function dressFromChat(w, tokens) {
     // U1: keep both the part and its saved costume intact. Ordinary beach
     // walkers and the entrance line also use scripted paths, but can dance.
-    if (ctl.partyLights) {
-      if (w.performer || w.costume || w.duel || w.partyDance || w.beach?.show ||
-          (w.script && !w.queued && !w.beach?.spot)) return;
+    // (U1 review r2, Claude: protected walkers skip only the dance override, then get the normal emote update below)
+    const held = w.performer || w.costume || w.duel || w.partyDance || w.beach?.show || (w.script && !w.queued && !w.beach?.spot);
+    if (ctl.partyLights && !held) {
       const dance = tokens.find(e => (e.t === 'emote' || e.t === 'img') && isDancer({ emote: e }));
       if (dance) { setEmote(w, dance); return; }
     }
