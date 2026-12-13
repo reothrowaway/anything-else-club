@@ -2167,18 +2167,19 @@ export function makeBeach(E) {
     if (saved.flip != null) w.flip = saved.flip;
     w.couple = null; w.headOn = null;
   }
-  // U5. DGG's current pictures were checked individually. Match exact names:
-  // e.g. PepeSteer currently depicts a snowman. Unknown additions need review.
-  const partners = [
-    ['ComfYEE','ComfyCat','ComfyDog','ComfyBuddy','ComfyFerret','TeddYEE','SoDoge','glorp','wcat','catJAM','YEEHAW','YeeSmug'],
-    ['pepoComfy','peepoShy','PepeLaugh','pepeSmug','PepoTurtle','PepoThink','PepOk','TeddyPepe','nathanPEPE',
-      'FeelsGoodMan','FeelsOkayMan','FeelsBirthdayMan','FeelsGimiMan','Hmm','NODDERS','NOPERS','POGGERS','Susge']
-  ];
+  // (owner, 13 Dec 2026: "two pools ... One is the pool for Yee, and the other one is the full pool for Pepe ... only Yee or
+  // only Pepe emotes. All of them that there are there on the chat") slot 0 = every Yee emote in chat, slot 1 = every Pepe
+  // emote in chat, read from the live emote list so new ones join. Pepe = the Pepe/Pepo/peepo/Feels...Man names plus the
+  // Pepe pictures with other names (checked by Astra in U5). PepeSteer and monkaSMEGA are snowmen this season, so they stay out.
+  const PEPE_ALSO = new Set(['Hmm','NODDERS','NOPERS','POGGERS','Susge','monkaS']);
+  const isYee = n => /yee/i.test(n);
+  const isPepe = n => n !== 'PepeSteer' && !isYee(n) && (/pepe|pepo|peepo|^feels\w*man$/i.test(n) || PEPE_ALSO.has(n));
+  const partnerPool = i => [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && (i ? isPepe(n) : isYee(n)));
   function preparePair() {
     // Start the two selected cutouts during the fade. Keep a second choice per
     // slot in flight so a slow or broken sheet can't suppress a whole walker.
-    return partners.map((list,i) => {
-      const pool = list.filter(n => safeBeachEmote(n) && C.SB.emotes.names.has(n));
+    return [0,1].map((i) => {
+      const pool = partnerPool(i);
       const first = pool.splice(Math.floor(Math.random()*pool.length),1);
       const choices = first.concat(pool);
       return { i, y:2200, choices, pending:[], at:null, owner:null, f:0, sprite:{
@@ -2211,7 +2212,7 @@ export function makeBeach(E) {
     if (C.SB.emotes.css) {
       if (!role.choices.length && !role.pending.length && !role.retried && C.SB.emotes.names.size) {
         role.retried = true;
-        role.choices = partners[role.i].filter(n => safeBeachEmote(n) && C.SB.emotes.names.has(n));
+        role.choices = partnerPool(role.i);
       }
       while (role.choices.length && role.pending.length < 2) {
         const name = role.choices.shift(), entry = emoteTexture({t:'emote',name},'sunset',()=>{});
