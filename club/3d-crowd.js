@@ -449,13 +449,20 @@ export function makeCrowd(E) {
     }
   }
   function emoteFor(w, tokens) {
-    // U1: a dance token anywhere in either chat takes priority while the lights are on.
-    if (ctl.partyLights) {
-      const dance = tokens.find(e => (e.t === 'emote' || e.t === 'img') && isDancer({ emote: e }));
-      if (dance) return dance;
-    }
     const own = tokens.find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img');
     return own || w.emote || lastEmote.get(w.key) || vipEmote(w.key) || poolEmote(w.nick);
+  }
+  function dressFromChat(w, tokens) {
+    // U1: keep both the part and its saved costume intact. Ordinary beach
+    // walkers and the entrance line also use scripted paths, but can dance.
+    if (ctl.partyLights) {
+      if (w.performer || w.costume || w.duel || w.partyDance || w.beach?.show ||
+          (w.script && !w.queued && !w.beach?.spot)) return;
+      const dance = tokens.find(e => (e.t === 'emote' || e.t === 'img') && isDancer({ emote: e }));
+      if (dance) { setEmote(w, dance); return; }
+    }
+    if (w.costume) w.costume = emoteFor(w, tokens) || w.costume;
+    else setEmote(w, emoteFor(w, tokens));
   }
   const lastEmote = new Map();
   function rememberEmote(key, tokens) {
@@ -1738,7 +1745,7 @@ export function makeCrowd(E) {
     if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); applySup(w); }
     vipArrival(w, nick);
     w.last = Date.now();
-    if (w.costume) w.costume = emoteFor(w, tokens) || w.costume; else setEmote(w, emoteFor(w, tokens));
+    dressFromChat(w, tokens); // U1: chat and votes still go through during shows
     if (!panelAdd && !meta.bot) reactions.chat(w, text); // L1: before the name-call walk
     if (text.startsWith('!')) return;
     if (!qv?.quiet) queueLine(w, tokens);

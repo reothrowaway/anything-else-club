@@ -11,9 +11,12 @@ export const tiles = { value: new Float32Array(48 * 3) };
 let beat = 0;
 
 export function stepParty(t, dt, enabled, quickdraw) {
-  power.value = quickdraw ? 0 : Math.max(0, Math.min(1, power.value + (enabled ? 1 : -1) * dt * 1.6));
-  if (!power.value) return;
+  // Fade the floor grade, returns, beams and crowd together before the duel.
+  const rate = quickdraw ? -1 / .3 : enabled ? 1.6 : -1.6;
+  power.value = Math.max(0, Math.min(1, power.value + dt * rate));
   beat = t * 118 / 60000;
+  sandCue.value.set(window.Beach?.ending?.active ? 0 : power.value, beat);
+  if (!power.value || window.Beach?.clubHidden) return;
   // Diagonal ribbons bend into concentric waves over an eight-bar phrase.
   const curl = .5 - .5 * Math.cos(beat * tau / 32);
   for (let i = 0; i < 48; i++) {
@@ -37,7 +40,8 @@ export function wash(out, x, y, skip) {
   const k = power.value * Math.max(0, 1 - u*u - v*v);
   const phase = beat*1.54 - u*7 + v*3;
   const mix = .5 + .5*Math.sin(phase);
-  return out.set(.37*mix, .31*(1-mix), sand ? .11 : .24).multiplyScalar(k);
+  if (sand) return out.set(.105*mix, .084*(1-mix), .036).multiplyScalar(k);
+  return out.set(.37*mix, .31*(1-mix), .24).multiplyScalar(k);
 }
 
 // The six shafts, lens flares, pools and mirror facets share one draw. Build
@@ -73,8 +77,9 @@ export function makeRig(scene, emitters, posAt, sr) {
         float light = exp(-4.5*r2) * (1.-smoothstep(.72,1.,r2));
         if (colorKind.a > 1.5) {
           float v = p.y * .5 + .5;
-          float x = p.x / (.16 + .84*v);
-          light = (.34*exp(-5.*x*x) + .66*exp(-36.*x*x)) * (1.-.84*v) * smoothstep(0.,.16,1.-v);
+          float x = abs(p.x) / (.095 + .905*v);
+          float cone = (1.-smoothstep(.42,.88,x)) * (.67 + .33*exp(-4.*x*x));
+          light = (.51*cone + .49*exp(-12.*x*x)) * (1.-.63*v) * smoothstep(0.,.23,1.-v);
         } else if (colorKind.a > .5) {
           light += exp(-62.*r2) * 2. + .56*exp(-52.*abs(p.x*p.y)-3.*r2);
         }
@@ -89,7 +94,9 @@ export function makeRig(scene, emitters, posAt, sr) {
   scene.add(mesh);
   const end = new THREE.Vector3(), side = new THREE.Vector3(), delta = new THREE.Vector3();
   const ball = posAt(874, 442, 3.92).addScaledVector(sr.d, -.56);
-  const colors = [cyan, pink, violet, cyan, pink, gold];
+  // Separate landing marks leave each fan legible even at the ends of its sweep.
+  const marks = [[354, 749, gold], [487, 764, pink], [615, 719, cyan],
+    [592, 625, cyan], [729, 688, pink], [871, 712, gold]];
   let count;
   function quad(a, b, x, halfWidth, y, halfHeight, color, strength, kind) {
     for (let i = 0; i < 4; i++) {
@@ -107,42 +114,41 @@ export function makeRig(scene, emitters, posAt, sr) {
     mesh.visible = true;
     count = 0;
     for (let i = 0; i < lamps.length; i++) {
-      const lamp = lamps[i], j = i % 3, dir = i < 3 ? 1 : -1;
-      const s = Math.sin(beat * tau / 8 + i * .38);
-      const x = 660 + dir * (54 + 85*s - j*62);
-      const y = (i < 3 ? 699 : 661) + (j-1)*81 + 22*Math.sin(beat*tau/12 + i*.65);
+      const lamp = lamps[i], [mx, my, color] = marks[i % marks.length];
+      const x = mx + (i < 3 ? 1 : -1)*53*Math.sin(beat*tau/8 + i*.28);
+      const y = my + 20*Math.sin(beat*tau/12 + i*.48);
       posAt(x, y, .085, end);
       side.crossVectors(delta.subVectors(end, lamp), sr.d).normalize();
-      const k = .76 + .22 * Math.cos(beat * Math.PI + i * 1.8);
-      quad(lamp, end, side, 1.55, sr.up, 0, colors[i], 1.25*k, 2);
-      quad(end, end, sr.rightFlat, 2.1, sr.toward, 2.1, colors[i], .62*k, 0);
-      star(lamp, 30, colors[i], 1.15*k);
+      const k = .68 + .16 * Math.cos(beat * Math.PI + i * 1.8);
+      quad(lamp, end, side, 2.32, sr.up, 0, color, k, 2);
+      quad(end, end, sr.rightFlat, 2.35, sr.toward, 2.6, color, .69*k, 0);
+      star(lamp, 33, color, 1.5*k);
     }
     if (dots) {
-      star(ball, 44, violet, .31);
+      star(ball, 78, violet, .31 + .08*Math.cos(beat*Math.PI));
       for (let i = 0; i < 3; i++) {
         const a = beat*1.6 + tau*i/3;
-        end.copy(ball).addScaledVector(sr.right, .36*Math.cos(a)).addScaledVector(sr.up, .28*Math.sin(a));
-        star(end, 15, i === 1 ? pink : cyan, .6 + .5*Math.sin(a));
+        end.copy(ball).addScaledVector(sr.right, .42*Math.cos(a)).addScaledVector(sr.up, .35*Math.sin(a));
+        star(end, 22, i === 1 ? pink : cyan, .74 + .32*Math.sin(a));
       }
       // The rear wall runs from the DJ stairs toward the bar. Let the top
       // facets run up the masonry in small clusters, separate from the floor.
       for (let i = 0; i < 24; i++) {
-        const a = beat*.31 + (i % 8)*tau/8 + Math.floor(i/8)*.1;
-        const x = 910 + (162 + i*2)*Math.cos(a), y = 334 + 121*Math.sin(a) - i%3*13;
+        const a = beat*.42 + (i % 8)*tau/8 + Math.floor(i/8)*.12;
+        const x = 888 + (213 + i*3)*Math.cos(a), y = 321 + 120*Math.sin(a) - i%3*14;
         const base = 481 - .15*(x-840);
         posAt(x, y, (base-y)*sr.k / sr.up.y, end);
-        star(end, 8, i % 2 ? pink : cyan, .34 + .24*Math.cos(beat*2 + i));
+        star(end, 16, i % 2 ? pink : cyan, .81 + .31*Math.cos(beat*2 + i));
       }
-      // Arcs of tiny glints. Keep them within the main floor, behind people.
+      // Arcs of glints. Keep them within the main floor, behind people.
       for (let i = 0; i < 144; i++) {
-        const row = i % 6, a = beat*.19 + (i-row)*tau/144 + row*.067;
+        const row = i % 6, a = beat*.24 + (i-row)*tau/144 + row*.067;
         const radius = 108 + 47*row;
         const x = 882 + Math.cos(a)*radius*1.52, y = 605 + Math.sin(a)*radius*.56;
         const k = .5 + .5*Math.sin(beat*2.7 + i*7.7);
         posAt(x, y, .084, end);
-        const size = .14 + .17*k;
-        quad(end, end, sr.rightFlat, size*1.35, sr.toward, size, i % 4 < 2 ? cyan : pink, .14 + .75*k*k, 1);
+        const size = .21 + .25*k;
+        quad(end, end, sr.rightFlat, size, sr.toward, size*1.28, i % 4 < 2 ? cyan : pink, .22 + 1.07*k*k, 1);
       }
     }
     geometry.setDrawRange(0, count / 4 * 6);
@@ -150,58 +156,69 @@ export function makeRig(scene, emitters, posAt, sr) {
   };
 }
 
-// U1: the beach plate is painted at half stage resolution. Broken arcs of
-// lantern light circle the fire, with a second, fainter pass on the wet sand.
-function glow(g, x, y, w, h, color) {
-  g.save();
-  g.translate(x, y); g.scale(w, h);
-  const fill = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-  fill.addColorStop(0, color); fill.addColorStop(1, color + '00');
-  g.fillStyle = fill; g.fillRect(-1, -1, 2, 2);
-  g.restore();
-}
-export function lightSand(g, x, y) {
-  if (!power.value) return;
-  const kick = .5 + .5*Math.cos(tau*beat);
-  g.save();
-  g.translate(x, y);
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha = power.value * (.48 + .25*kick);
-  glow(g, 0, -10, 87, 47, '#ff5310');
-  glow(g, 0, -23, 22, 23 + kick*11, '#ff9615');
-  glow(g, 102, -3, 43, 21, '#ff316c');
-  for (let i = 0; i < 32; i++) {
-    const a = i*tau/32 + beat*.35;
-    const color = i % 8 < 3 ? '#25f6ff' : i % 8 < 6 ? '#ff2685' : '#ff9221';
-    const px = Math.round(88*Math.cos(a)), py = Math.round(49*Math.sin(a));
-    const k = .65 + .35*Math.sin(beat*Math.PI - i*.83);
-    g.globalAlpha = power.value * .62*k;
-    glow(g, px, py, 18, 9, color);
-    g.fillStyle = color;
-    g.fillRect(px-3, py-1, 6, 2);
-    if (py > 0) for (let j = 1; j <= 9; j++) {
-      g.globalAlpha = power.value * .32*k*(1-j/10);
-      g.fillRect(px-3 + Math.round(3*Math.sin(i+j*3)), py+j*2, 7, 1);
+// U1: color the sand at the existing plate lookup. No extra pass, canvas
+// gradients or plate uploads. Quantize the marks to the beach art's pixels.
+export const sandCue = { value: new THREE.Vector2() };
+export const sandShader = `
+  uniform vec2 sandCue;
+  vec3 partySand(vec3 base, vec2 st) {
+    vec2 p = floor(st*.5) - floor(vec2(1053.,2238.)*.5); // FIRE in stage space
+    if (sandCue.x <= 0. || abs(p.x) > 156. || abs(p.y) > 91.) return base;
+    float b = sandCue.y;
+    vec2 q = p / vec2(90.,49.);
+    float r = length(q);
+    vec3 c = base;
+    if (r > .56 && r < 1.53) {
+      float a = atan(q.y,q.x) - b*.38;
+      float band = smoothstep(-.42,.42,sin(a*4.));
+      vec3 hue = mix(vec3(1.,.105,.255),vec3(.02,.95,.89),band);
+      float d = abs(r-1.);
+      float chase = .72 + .28*cos(a*8.+b*1.5);
+      float pool = 1.-smoothstep(.0,.37,d);
+      float lens = (1.-smoothstep(.02,.066,d))*smoothstep(-.28,.19,cos(32.*a));
+      float ripple = step(0.,q.y)*smoothstep(1.,1.05,r)*(1.-smoothstep(1.05,1.4,r));
+      ripple *= max(0.,cos(p.y*2.7 + sin(p.x*.22 + b))) * max(0.,cos(a*32.));
+      c = mix(base, hue*.76, pool*chase*.76);
+      c += hue * (lens*.65 + ripple*.37) * chase;
     }
-  }
-  for (let i = 0; i < 18; i++) {
-    const f = (beat*.39 + i*.618) % 1;
-    g.globalAlpha = power.value * Math.sin(Math.PI*f);
-    g.fillStyle = i % 2 ? '#ffba32' : '#ff611d';
-    g.fillRect(Math.round(12*Math.cos(i*13) + 10*f*Math.sin(i + 6*f)), -18-Math.round(52*f), 1, 2);
-  }
-  g.restore();
+    // Keep the firelight inside the stump circle. Small sparks climb
+    // independently of the mirrored color chase.
+    float kick = .5 + .5*cos(b*6.283185);
+    vec2 flame = (p+vec2(0.,20.)) / vec2(31.,31.+kick*12.);
+    c += vec3(.38,.095,.006) * max(0.,1.-dot(flame,flame)) * (.44+.56*kick);
+    if (abs(p.x)<22. && p.y < -18.) {
+      float i = floor((p.x+22.)*.25);
+      float u = fract(b*.36 + i*.618);
+      vec2 ember = vec2(4.*i-20.+sin(i+5.*u),-18.-u*57.);
+      c += vec3(1.,.45,.055) * (1.-smoothstep(.5,1.4,length(p-ember))) * sin(3.14159*u);
+    }
+    vec2 box = (p-vec2(103.,1.))/vec2(48.,19.);
+    c = mix(c, vec3(.98,.08,.42), max(0.,1.-dot(box,box)) * (.38+.24*kick));
+    return mix(base,c,sandCue.x);
+  }`;
+
+// Two cached speaker halos and bright segmented rims in the box cutout.
+export function makeBoxLights() {
+  return ['#00ffe1', '#ff205a'].map(color => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 32;
+    const g = cv.getContext('2d');
+    const fill = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+    fill.addColorStop(0, color+'be'); fill.addColorStop(1, color+'00');
+    g.fillStyle = fill; g.fillRect(0, 0, 32, 32);
+    g.fillStyle = color;
+    for (let i = 0; i < 10; i++) {
+      g.fillRect(15 + Math.round(5*Math.cos(tau*i/10)), 15 + Math.round(5*Math.sin(tau*i/10)), 2, 2);
+    }
+    return cv;
+  });
 }
-export function lightBox(g) {
+export function lightBox(g, lights) {
   if (!power.value) return;
   g.save();
-  g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 2; i++) {
-    g.globalAlpha = power.value * (.68 + .27*Math.cos(beat*tau + i*Math.PI));
-    const color = i ? '#ff207b' : '#16caff';
-    glow(g, 38 + i*19, 46 + i*3, 10, 9, color);
-    g.fillStyle = color;
-    g.fillRect(37 + i*19, 45 + i*3, 3, 3);
+    g.globalAlpha = power.value * (.79 + .21*Math.cos(beat*tau + i*Math.PI));
+    g.drawImage(lights[i], 22 + i*19, 30 + i*3);
   }
   g.restore();
 }

@@ -20,7 +20,7 @@
 // with the page camera (as the events' pictures, M43).
 import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
 import { makeSup } from './3d-sup.js'; // R2
-import { power as partyPower, lightSand, lightBox } from './3d-party.js'; // U1
+import { power as partyPower, makeBoxLights, lightBox } from './3d-party.js'; // U1
 
 export const R3_PACK = '/club/art/beach-j/r3/';
 export const F3_PACK = '/club/art/beach-j/r4/'; // F3
@@ -104,7 +104,7 @@ export function makeBeach(E) {
     const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
     boxArt = { el, cv, g, x, y, frames: m.frames.map((name) => files[name]),
       shadow: files.shadow, notes: [files['note-single'], files['note-double']],
-      voices: [], idleAt: 0, lastBeat: -1, phase: '', index: 0, count: 0, cut: false };
+      lights: makeBoxLights(), voices: [], idleAt: 0, lastBeat: -1, phase: '', index: 0, count: 0, cut: false };
   }
   function paintBox(t) {
     if (!boxArt) return;
@@ -125,7 +125,7 @@ export function makeBeach(E) {
     const g = box.g, a = box.frames[index];
     g.clearRect(0, 0, box.cv.width, box.cv.height);
     g.drawImage(a.im, 49 + a.offset[0], 55 + a.offset[1]);
-    if (!B.ending?.active) lightBox(g); // U1
+    if (!B.ending?.active) lightBox(g, box.lights); // U1
     // Repeat just the falling strokes across opaque prop pixels, at the same
     // world positions and time as the beach rain behind this depth layer.
     if (!box.cut) {
@@ -512,7 +512,6 @@ export function makeBeach(E) {
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (boxArt && !boxArt.onVideo) ctx.drawImage(boxArt.shadow.im, boxArt.x + boxArt.shadow.offset[0], boxArt.y + boxArt.shadow.offset[1]);
-    if (!B.ending?.active) lightSand(ctx, FIRE[0]/2, (FIRE[1]-CLUB_H)/2); // U1
     drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1, ctx);
     if (details) {
       E.BW.mat.uniforms.detailSun.value = B.sun;

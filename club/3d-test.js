@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeCrowd } from './3d-crowd.js';
-import { power as partyPower, tiles as partyTiles, stepParty, makeRig } from './3d-party.js'; // U1
+import { power as partyPower, tiles as partyTiles, stepParty, makeRig, sandCue, sandShader } from './3d-party.js'; // U1
 import { makeScreen } from './3d-screen.js';
 import { makeLife, limboImage } from './3d-life.js';
 import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
@@ -1434,9 +1434,10 @@ async function loadBeachWorld() {
   renderer.setRenderTarget(seenRT); renderer.clear(); renderer.render(tmp, tall);
   renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); depthMat.dispose(); if (clubDepth !== depthMat) clubDepth.dispose();
   BW.seen = seenRT;
-  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, sandCue, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
     vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
     fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
+      ${sandShader}
       #ifdef F3_TILES
         uniform sampler2D detailMap;
         uniform vec4 detailBox[F3_TILES];
@@ -1470,6 +1471,7 @@ async function loadBeachWorld() {
                 }
               }
             #endif
+            c = partySand(c, vSt.xy); // U1
           }
         }
         gl_FragColor = vec4(c, ${raw ? '.97' : '1.'});
