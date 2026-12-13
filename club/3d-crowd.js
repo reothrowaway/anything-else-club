@@ -7,6 +7,7 @@
 // the orthographic camera's crop, the same framing as the page's CSS zoom).
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
 import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
+import { isYee as isYeeName } from './3d-beach.js';
 import { makeClubShows } from './3d-shows2.js'; // Q5A
 import { wash, floorSampler, partyBounce, power as partyPower } from './3d-party.js'; // U1/U4
 import { makeCrowdLife } from './3d-crowd-life.js'; // L1
@@ -17,7 +18,6 @@ export function makeCrowd(E) {
   const { q, SB } = E;
   const scene = E.sceneJson;
   const chairs = q.get('wheelchair') === '0' ? null : wheelchairPool(E.scene3, E.occl, null, E.k, E.sinElev);
-  const rides = name => !!chairs && /yee/i.test(name);
   // Raised bar, its stair run and the DJ riser. Keep the door marks open.
   const raisedDeck = (x,y) => (x >= 1020 && x <= 1360 && y < 500) ||
     (x >= 1110 && x <= 1295 && y < 550) || (x >= 393 && x <= 736 && y < 582 - .2*(x-393));
@@ -60,7 +60,8 @@ export function makeCrowd(E) {
   setBubStyle(q.get('bubstyle') ?? 5);
   let pool = [], counts = { d: 0, k: 0 }, seven = {};
   let SIZE = clamp(Number(q.get('size')) || 125, 50, 200) / 100;
-  const ctl = { showers: true };
+  const ctl = { showers: true, yeeTrueForm: true };
+  const rides = name => !!chairs && ctl.yeeTrueForm && isYeeName(name);
   const life = () => E.life();
   const screen = () => E.screen();
   const tx = (k, d) => screen()?.tx?.(k, d) ?? d;
@@ -506,12 +507,13 @@ export function makeCrowd(E) {
     if (w.glow) { w.glow.material.map = w.tex.tex; w.glow.material.needsUpdate = true; }
     w.pic = e;
   }
-  function setEmote(w, e) {
-    if (w.emote && emoteKey(w.emote) === emoteKey(e) && rides(w.emote.name) === rides(e.name)) return;
-    const wasRiding = !!w.riding;
-    w.emote = e;
-    w.riding = !w.jan && rides(e.name);
-    if (wasRiding !== w.riding) {
+  // Both wardrobe changes and the live panel switch use the same transfer.
+  // Keep the texture, costume and chat state intact on a panel change.
+  function updateRide(w) {
+    const riding = !w.jan && rides(w.emote?.name);
+    const changed = !!w.riding !== riding;
+    w.riding = riding;
+    if (changed) {
       w.chair = w.sunChair = null;
       pathCache.delete(w);
       if (w.riding && w.beach) window.Beach?.mountChair?.(w);
@@ -525,11 +527,18 @@ export function makeCrowd(E) {
         if (w.group) leaveGroup(w);
       }
     }
+    const d = isDancer(w);
+    if ((w.dancer !== d || (changed && !w.leaving)) && !w.group && !w.script) {
+      freeSeat(w); go(w, newTarget(w)); w.pause = 0;
+    }
+    w.dancer = d;
+  }
+  function setEmote(w, e) {
+    if (w.emote && emoteKey(w.emote) === emoteKey(e) && isYeeName(w.emote.name) === isYeeName(e.name)) return;
+    w.emote = e;
     picture(w, e);
     w.flip = false; w.faceT = undefined;
-    const d = isDancer(w);
-    if ((w.dancer !== d || (wasRiding !== w.riding && !w.leaving)) && !w.group && !w.script) { w.dancer = d; freeSeat(w); go(w, newTarget(w)); w.pause = 0; }
-    w.dancer = d;
+    updateRide(w);
   }
   // the page's emH: a DGG emote's box at most H0 tall and MAXW wide; a Kick/7TV picture H0 unless wider than MAXW
   const emHOf = (w) => { if (w.jan) return JAN_H; const a = w.tex?.aspect || 1; return a > MAXW / H0 ? MAXW / a : H0; };
@@ -1880,7 +1889,13 @@ export function makeCrowd(E) {
     if (Number.isFinite(serverTime)) clockSkew = serverTime - Date.now();
     if (!v) return;
     if (Number.isFinite(rev)) { if (rev < settingsRev) return; settingsRev = rev; }
+    const wasTrueForm = ctl.yeeTrueForm;
     Object.assign(ctl, v);
+    if (chairs && wasTrueForm !== ctl.yeeTrueForm) {
+      for (const w of walkers.values()) {
+        if (!w.jan && isYeeName(w.emote?.name)) updateRide(w);
+      }
+    }
     if (!q.has('jan') && Number.isInteger(v.jannies)) JAN_MIN = clamp(v.jannies, 0, 6);
     if (!q.has('director')) { if (typeof v.director === 'boolean') { const was = director.on; director.on = v.director; if (director.on && !was) director.next = Math.min(director.next, performance.now() + 20_000); }
       if (Number.isFinite(v.directorEvery)) director.every = clamp(v.directorEvery, 30, 1800); }

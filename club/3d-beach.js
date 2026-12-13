@@ -26,6 +26,11 @@ import { power as partyPower, makeBoxLights, lightBox } from './3d-party.js'; //
 export const R3_PACK = '/club/art/beach-j/r3/';
 export const F3_PACK = '/club/art/beach-j/r4/'; // F3
 
+// The owner's Yee side is shared by the Sunset cast and the 3D crowd.
+// The panel changes how they travel, never which side they're on.
+const YEE_ALSO = new Set(['diNoThanks','diNOWAY','FeelsPeekMan','KYEK','YAM']);
+export const isYee = n => /yee/i.test(n) || YEE_ALSO.has(n);
+
 export function makeBeach(E) {
   const { q, THREE } = E;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1334,7 +1339,8 @@ export function makeBeach(E) {
   function makeLifeguard() {
     dropLifeguard();
     const a = P.s.lifeguard; if (!a) return;
-    const names = [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && !C.rides(n));   // no weapons and no penguins (owner) on lifeguard duty
+    // Keep the tower free of potential riders even if the panel turns chairs on mid-trip.
+    const names = [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && !isYee(n));
     if (!names.length) return;
     const name = names[Math.floor(Math.random() * names.length)];
     const h = Math.round((P.s.lifeguardH || B.ph * C.K) * C.SIZE);
@@ -2199,9 +2205,7 @@ export function makeBeach(E) {
   // (his DSA userscript): Yee = any "yee" name plus diNoThanks, diNOWAY, FeelsPeekMan, KYEK, YAM; Pepe = the Pepe/Pepo/peepo/Feels...Man
   // names plus that map's Pepe side (NoThanks, PARDNER, KEK, monkaS) and the Pepe pictures with other names (checked in U5).
   // PepeSteer and monkaSMEGA are snowmen this season, so they stay out.
-  const YEE_ALSO = new Set(['diNoThanks','diNOWAY','FeelsPeekMan','KYEK','YAM']);
   const PEPE_ALSO = new Set(['Hmm','NODDERS','NOPERS','POGGERS','Susge','monkaS','NoThanks','PARDNER','KEK']);
-  const isYee = n => /yee/i.test(n) || YEE_ALSO.has(n);
   const isPepe = n => n !== 'PepeSteer' && n !== 'monkaSMEGA' && !isYee(n) && (/pepe|pepo|peepo|^feels\w*man$/i.test(n) || PEPE_ALSO.has(n));
   const partnerPool = i => [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && (i ? isPepe(n) : isYee(n)));
   function preparePair() {

@@ -737,9 +737,12 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       const unit=role ? C.scaleAt(role)*SR.k*scale : (w?.s || 1)*SR.k;
       u.pull.value=riding ? seatPull(extra ? w.hPx*SR.k : h,unit) : 0;
       if (riding && !extra) {
-        chairs.draw(role || w,p,unit,dt,null,fade,reflect && bottom<.4);
+        // The last stretch faces away from the camera. Turn toward the
+        // partner at the stop so the backrest clears the rider's face.
+        const parkYaw=role?.f===1 ? .25 : null;
+        chairs.draw(role || w,p,unit,dt,null,fade,reflect && bottom<.4,parkYaw);
         if (role) lift=seatHeight*unit;
-      }
+      } else if (role) role.sunChair=null;
       body.visible=true; body.position.copy(p); body.position.z+=lift;
       if (riding && role) body.position.addScaledVector(right,seatOffset(role.name,width));
       body.renderOrder=0; body.material.depthWrite=body.material.depthTest=true;

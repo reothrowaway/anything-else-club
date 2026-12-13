@@ -33,7 +33,7 @@ function motion(x,z,yaw) {
 // Integrate displacement in the horizontal plane. The two sides have
 // different arc lengths, even on a turn in place. A caster follows its
 // kingpin's velocity with a lag proportional to the fork's actual trail.
-function advance(m,x,z,unit,dt,spin) {
+function advance(m,x,z,unit,dt,spin,parkYaw) {
   const dx=(x-m.x)/unit, dz=(z-m.z)/unit, d=Math.hypot(dx,dz);
   m.x=x; m.z=z;
   if (d>85) { m.spin=spin; return; } // restart / scene cut
@@ -42,7 +42,11 @@ function advance(m,x,z,unit,dt,spin) {
   m.spin=spin;
   if (d>.0001) {
     da=clamp(wrap(Math.atan2(dx,dz)-m.yaw),dt*10);
-  } else if (Math.abs(da)<.00001) return;
+  } else {
+    // At a marked stop, pivot on the rear wheels and ease into the final heading.
+    if (parkYaw!=null) da=clamp(wrap(parkYaw-m.yaw)*(1-Math.exp(-5*dt)),dt*2.7);
+    if (Math.abs(da)<.00001) return;
+  }
   const mid=m.yaw+da*.5;
   m.yaw=wrap(m.yaw+da);
   const travel=dx*Math.sin(mid)+dz*Math.cos(mid)<0 ? -d : d;
@@ -164,16 +168,16 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
     mesh.geometry.attributes.opacityA.setX(i,opacity);
     mesh.geometry.attributes.floorY.setX(i,floorY);
   }
-  function draw(owner,p,unit,dt,spin=null,fade=1,wet=false) {
+  function draw(owner,p,unit,dt,spin=null,fade=1,wet=false,parkYaw=null) {
     if (frame.count>=capacity) return;
     // The map's floor height eases across thin rails. Its depth must not
     // spin the wheels of a parked chair while that easing settles.
     const x=sunset?p.x:owner.x*stageK, z=sunset?-p.y:owner.y*stageK/sinElev;
-    const m=sunset ? (owner.sunChair ??= motion(x,z,owner.chair?.yaw ?? -.96))
+    const m=sunset ? (owner.sunChair ??= motion(x,z,parkYaw ?? owner.chair?.yaw ?? -.96))
       : (owner.chair ??= motion(x,z,owner.flip?-.96:.96));
     floorY=wet?(sunset?p.z:p.y):-1000;
     reflect ||= wet;
-    advance(m,x,z,unit,dt,spin);
+    advance(m,x,z,unit,dt,spin,parkYaw);
     line=owner.wz8 ?? 1e9; opacity=fade;
     root.makeRotationY(m.yaw).scale(size.setScalar(unit));
     if (sunset) root.premultiply(axis);
