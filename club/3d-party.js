@@ -1,4 +1,4 @@
-// U1. One silent cue for both rooms. Keep the 118 BPM clock running through a
+// U1. One silent cue for both rooms. Keep the crowd clock running through a
 // camera move or a show. Only the local lights pulse, never the exposure.
 import * as THREE from 'three';
 
@@ -9,14 +9,45 @@ const tau = 2 * Math.PI;
 export const power = { value: 0 };
 export const tiles = { value: new Float32Array(48 * 3) };
 let beat = 0;
+// U4. Compute the moving marks once, before the crowd poses. The rig draws
+// these same samples later in the frame. Both paths honor the mirror switch.
+const shafts = [];
+const facets = Array.from({ length: 168 }, () => ({}));
+const shaftWidth = 2.32;
+function sweep() {
+  for (let i = 0; i < shafts.length; i++) {
+    const s = shafts[i];
+    s.x = s.mx + (i < 3 ? 1 : -1)*53*Math.sin(beat*tau/8 + i*.28);
+    s.y = s.my + 20*Math.sin(beat*tau/12 + i*.48);
+    s.k = .68 + .16*Math.cos(beat*Math.PI + i*1.8);
+  }
+  for (let i = 0; i < 24; i++) {
+    const f = facets[144+i], a = beat*.42 + (i % 8)*tau/8 + Math.floor(i/8)*.12;
+    f.x = 888 + (213 + i*3)*Math.cos(a);
+    f.y = 321 + 120*Math.sin(a) - i%3*14;
+    f.color = i % 2 ? pink : cyan;
+    f.k = .81 + .31*Math.cos(beat*2 + i);
+  }
+  for (let i = 0; i < 144; i++) {
+    const f = facets[i], row = i % 6, a = beat*.24 + (i-row)*tau/144 + row*.067;
+    const radius = 108 + 47*row;
+    f.x = 882 + Math.cos(a)*radius*1.52;
+    f.y = 605 + Math.sin(a)*radius*.56;
+    f.color = i % 4 < 2 ? cyan : pink;
+    const k = .5 + .5*Math.sin(beat*2.7 + i*7.7);
+    f.k = .22 + 1.07*k*k;
+    f.size = .21 + .25*k;
+  }
+}
 
 export function stepParty(t, dt, enabled, quickdraw) {
   // Fade the floor grade, returns, beams and crowd together before the duel.
   const rate = quickdraw ? -1 / .3 : enabled ? 1.6 : -1.6;
   power.value = Math.max(0, Math.min(1, power.value + dt * rate));
-  beat = t * 118 / 60000;
+  beat = window.__club?.beatAt(t) ?? t * 118 / 60000;
   sandCue.value.set(window.Beach?.ending?.active ? 0 : power.value, beat);
   if (!power.value || window.Beach?.clubHidden) return;
+  sweep();
   // Diagonal ribbons bend into concentric waves over an eight-bar phrase.
   const curl = .5 - .5 * Math.cos(beat * tau / 32);
   for (let i = 0; i < 48; i++) {
@@ -30,18 +61,109 @@ export function stepParty(t, dt, enabled, quickdraw) {
   }
 }
 
-// Uplight on the cutouts, applied before premultiplication. Leave the gold
-// costume, rings, speech, name plates and the sunset sequence alone.
-export function wash(out, x, y, skip) {
-  if (!power.value || skip) return out.setScalar(0);
+// U4. The grid is skewed and widens toward the front. Cache each cell's
+// local axes so that interpolation follows the actual seams in stage space.
+export function floorSampler(grid) {
+  const cells = [];
+  if (grid) for (let i = 0; i < 48; i++) {
+    const r = i >> 3, c = i & 7;
+    const [x,y] = grid[r][c], right = grid[r][c+1], down = grid[r+1][c];
+    const u = right[0]-x, v = right[1]-y, a = down[0]-x, b = down[1]-y;
+    const det = u*b-v*a;
+    cells.push({ x: x+(u+a)/2, y: y+(v+b)/2, ux: b/det, uy: -a/det, vx: -v/det, vy: u/det });
+  }
+  return function sample(out, x, y) {
+    let total = 0;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i], dx = x-c.x, dy = y-c.y;
+      if (Math.abs(dx) > 100 || Math.abs(dy) > 50) continue;
+      const u = Math.abs(dx*c.ux+dy*c.uy), v = Math.abs(dx*c.vx+dy*c.vy);
+      if (u >= 1.15 || v >= 1.15) continue;
+      const weight = (1.15-u)*(1.15-v);
+      total += weight;
+      out.x += tiles.value[i*3]*weight;
+      out.y += tiles.value[i*3+1]*weight;
+      out.z += tiles.value[i*3+2]*weight;
+    }
+    out.multiplyScalar(1 / Math.max(.54, total));
+    return Math.min(1, total / .54);
+  };
+}
+
+// Keep the strongest crossing, so overlapping glints don't add up to white.
+const crossing = new THREE.Vector3();
+function clubHit(x, y, height, dots) {
+  let best = 0;
+  for (const s of shafts) {
+    const dx = s.x-s.lx, dy = s.y-s.ly, u = x-s.lx, v = y-height*.4-s.ly;
+    const t = (u*dx+v*dy)/(dx*dx+dy*dy);
+    if (t < 0 || t > 1.08) continue;
+    const d = Math.hypot(u-t*dx, v-t*dy) / (13 + s.width*(.095+.905*t));
+    const k = s.k * Math.max(0, 1-d*d*1.75) * Math.min(1, (1.08-t)*5);
+    if (k > best) { best = k; crossing.fromArray(s.color).multiplyScalar(k); }
+  }
+  if (!dots) return;
+  for (const f of facets) {
+    const dx = x-f.x;
+    if (Math.abs(dx) > 32) continue;
+    const dy = Math.max(0, Math.abs(y-height*.43-f.y)-height*.34);
+    const k = f.k * Math.max(0, 1 - dx*dx/1024 - dy*dy/484);
+    if (k > best) { best = k; crossing.fromArray(f.color).multiplyScalar(k); }
+  }
+}
+
+function sandLight(out, x, y) {
+  // Match partySand's quantized stage position, chase and rotating hue.
+  const u = (Math.floor(x*.5)-526)/90, v = (Math.floor(y*.5)-1119)/49;
+  const d = Math.abs(Math.hypot(u,v)-1);
+  if (d >= .62) return;
+  const a = Math.atan2(v,u)-beat*.38;
+  const k = THREE.MathUtils.smoothstep(Math.sin(a*4), -.42, .42);
+  const chase = .72 + .28*Math.cos(a*8+beat*1.5);
+  const spread = 1-THREE.MathUtils.smoothstep(d,.24,.62);
+  out.set(1-.98*k, .105+.845*k, .255+.635*k);
+  // Use the broad moving pools, not the fast individual LED dashes.
+  crossing.copy(out).multiplyScalar(spread*chase*chase);
+  out.multiplyScalar(spread*(.56+.56*chase));
+}
+
+export function wash(data, sample, x, y, height, dt, dots, skip) {
+  const out = data.partyWash.value, hit = data.partyHit.value;
+  out.setScalar(0);
+  // The interpolation footprint extends just beyond the last row of LEDs.
+  // Outside it the room's glints still travel, but don't light the guests.
   const sand = y > 1080;
-  const u = sand ? (x - 1053) / 305 : (x - 657) / 495;
-  const v = sand ? (y - 2238) / 164 : (y - 655) / 236;
-  const k = power.value * Math.max(0, 1 - u*u - v*v);
-  const phase = beat*1.54 - u*7 + v*3;
-  const mix = .5 + .5*Math.sin(phase);
-  if (sand) return out.set(.105*mix, .084*(1-mix), .036).multiplyScalar(k);
-  return out.set(.37*mix, .31*(1-mix), .24).multiplyScalar(k);
+  const reach = power.value && !skip && !sand && !window.Beach?.clubHidden
+    ? sample(out, x, y) : 0;
+  if (!power.value || skip || (!sand && !reach)) {
+    hit.setScalar(0);
+    data.partyPop = 0;
+    return;
+  }
+  crossing.setScalar(0);
+  if (sand) sandLight(out, x, y);
+  else {
+    clubHit(x, y, height, dots);
+    crossing.multiplyScalar(reach);
+  }
+  // Smooth short crossings separately from the master gain so Quickdraw
+  // and switch-off can still fade everything to zero together.
+  const before = hit.length();
+  hit.lerp(crossing, 1-Math.exp(-dt * (crossing.lengthSq() > before*before ? 18 : 8)));
+  // Follow the leading edge. A steady beam contributes no extra height.
+  const rise = (hit.length()-before) / Math.max(dt, .001);
+  data.partyPop = Math.max(THREE.MathUtils.smoothstep(rise, 1.5, 9),
+    (data.partyPop || 0) * Math.exp(-dt*10));
+}
+
+export function partyBounce(w, data, bob, scale, b) {
+  // Land on the integer beat, plant briefly, then take a parabolic hop.
+  const flight = Math.max(0, (b - Math.floor(b) - .12) / .88);
+  const pulse = 4 * flight * (1-flight);
+  const high = w.move === 'jump' ? 19 : w.move === 'sway' ? 9 : 13;
+  const lift = high + 2*Math.sin(w.phase + Math.floor(b)*Math.PI);
+  const hop = lift*pulse + 5*data.partyPop*Math.sqrt(pulse);
+  return bob + power.value * (scale * hop - bob);
 }
 
 // The six shafts, lens flares, pools and mirror facets share one draw. Build
@@ -97,6 +219,13 @@ export function makeRig(scene, emitters, posAt, sr) {
   // Separate landing marks leave each fan legible even at the ends of its sweep.
   const marks = [[354, 749, gold], [487, 764, pink], [615, 719, cyan],
     [592, 625, cyan], [729, 688, pink], [871, 712, gold]];
+  shafts.length = 0;
+  lamps.forEach((lamp, i) => {
+    const [mx, my, color] = marks[i % marks.length];
+    const r = lamp.clone().sub(sr.o0);
+    shafts.push({ mx, my, color, lx: r.dot(sr.rx)/sr.rx.lengthSq(),
+      ly: r.dot(sr.ry)/sr.ry.lengthSq(), width: shaftWidth/sr.k });
+  });
   let count;
   function quad(a, b, x, halfWidth, y, halfHeight, color, strength, kind) {
     for (let i = 0; i < 4; i++) {
@@ -114,13 +243,10 @@ export function makeRig(scene, emitters, posAt, sr) {
     mesh.visible = true;
     count = 0;
     for (let i = 0; i < lamps.length; i++) {
-      const lamp = lamps[i], [mx, my, color] = marks[i % marks.length];
-      const x = mx + (i < 3 ? 1 : -1)*53*Math.sin(beat*tau/8 + i*.28);
-      const y = my + 20*Math.sin(beat*tau/12 + i*.48);
+      const lamp = lamps[i], { x, y, color, k } = shafts[i];
       posAt(x, y, .085, end);
       side.crossVectors(delta.subVectors(end, lamp), sr.d).normalize();
-      const k = .68 + .16 * Math.cos(beat * Math.PI + i * 1.8);
-      quad(lamp, end, side, 2.32, sr.up, 0, color, k, 2);
+      quad(lamp, end, side, shaftWidth, sr.up, 0, color, k, 2);
       quad(end, end, sr.rightFlat, 2.35, sr.toward, 2.6, color, .69*k, 0);
       star(lamp, 33, color, 1.5*k);
     }
@@ -134,21 +260,16 @@ export function makeRig(scene, emitters, posAt, sr) {
       // The rear wall runs from the DJ stairs toward the bar. Let the top
       // facets run up the masonry in small clusters, separate from the floor.
       for (let i = 0; i < 24; i++) {
-        const a = beat*.42 + (i % 8)*tau/8 + Math.floor(i/8)*.12;
-        const x = 888 + (213 + i*3)*Math.cos(a), y = 321 + 120*Math.sin(a) - i%3*14;
+        const { x, y, color, k } = facets[144+i];
         const base = 481 - .15*(x-840);
         posAt(x, y, (base-y)*sr.k / sr.up.y, end);
-        star(end, 16, i % 2 ? pink : cyan, .81 + .31*Math.cos(beat*2 + i));
+        star(end, 16, color, k);
       }
       // Arcs of glints. Keep them within the main floor, behind people.
       for (let i = 0; i < 144; i++) {
-        const row = i % 6, a = beat*.24 + (i-row)*tau/144 + row*.067;
-        const radius = 108 + 47*row;
-        const x = 882 + Math.cos(a)*radius*1.52, y = 605 + Math.sin(a)*radius*.56;
-        const k = .5 + .5*Math.sin(beat*2.7 + i*7.7);
+        const { x, y, color, k, size } = facets[i];
         posAt(x, y, .084, end);
-        const size = .21 + .25*k;
-        quad(end, end, sr.rightFlat, size, sr.toward, size*1.28, i % 4 < 2 ? cyan : pink, .22 + 1.07*k*k, 1);
+        quad(end, end, sr.rightFlat, size, sr.toward, size*1.28, color, k, 1);
       }
     }
     geometry.setDrawRange(0, count / 4 * 6);
