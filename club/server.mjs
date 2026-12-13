@@ -488,7 +488,7 @@ const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const count = (v, hi = 100_000) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(hi, Math.round(Number(v)))) : 0);
 const cleanScreen = (b) => ({ path: str(b.path, 80), obs: !!b.obs, hidden: !!b.hidden, chatters: { dgg: count(b.chatters?.dgg), kick: count(b.chatters?.kick) },
   jannies: count(b.jannies, 1000), camera: str(b.camera, 80), event: str(b.event, 80), evstatus: str(b.evstatus, 200), scene: str(b.scene, 60),
-  look: str(String(b.look ?? ''), 12), rain: !!b.rain, poll: str(b.poll, 140), mascots: str(b.mascots, 200), fps: count(b.fps, 1000), sceneRev: count(b.sceneRev, 1e9) });
+  look: str(String(b.look ?? ''), 12), rain: !!b.rain, poll: str(b.poll, 140), mascots: str(b.mascots, 200), fps: count(b.fps, 1000), res: str(b.res, 32), sceneRev: count(b.sceneRev, 1e9) });
 // the server's start, so the panel's log notices a restart (its line numbers start again)
 const BOOT = Date.now().toString(36);
 // pages = club pages that reported in the last 15 s (/ctl/state) and are in front, not open connections: background

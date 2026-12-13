@@ -605,10 +605,11 @@
         const look = s.look === 'off' ? 'no filter' : (D.presets[Number(s.look)] || s.look || '?');
         // (Sol QA1 1, 9 Dec 2026: any page can post here, so only numbers go into the markup; text goes in as text)
         const num = (v) => Math.max(0, Math.round(Number(v) || 0));
-        d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${num(s.chatters?.dgg)} DGG + ${num(s.chatters?.kick)} Kick chatters, ${num(s.jannies)} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${num(s.fps) ? ` · ${num(s.fps)} fps` : ''}${num(s.age) > 6000 ? ` · last heard ${Math.round(num(s.age) / 1000)} s ago` : ''}`;
+        d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${num(s.chatters?.dgg)} DGG + ${num(s.chatters?.kick)} Kick chatters, ${num(s.jannies)} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${num(s.fps) ? ` · ${num(s.fps)} fps` : ''}${s.res ? ' · <span class="rs"></span>' : ''}${num(s.age) > 6000 ? ` · last heard ${Math.round(num(s.age) / 1000)} s ago` : ''}`;
         d.querySelector('b').textContent = s.label || (s.obs ? 'OBS' : s.path === '/club/index-qa.html' ? 'QA page' : s.path === '/classic.html' || s.path === '/club/index.html' ? 'regular club' : 'page');
         if (s.scene) d.querySelector('.sc').textContent = s.scene;
         d.querySelector('.c').textContent = s.camera;
+        if (s.res) d.querySelector('.rs').textContent = s.res;   // render resolution (owner, 13 Dec 2026)
         d.querySelector('.l').textContent = look;
         if (s.event) d.querySelector('.e').textContent = s.event;
         if (d.querySelector('.v')) d.querySelector('.v').textContent = s.evstatus;

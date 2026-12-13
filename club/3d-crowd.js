@@ -2612,7 +2612,7 @@ export function makeCrowd(E) {
       let st; try { st = getStats(); } catch { return; }
       const body = { id: PAGE_ID, obs: !!window.obsstudio, path: location.pathname, chatters: { dgg: [...walkers.values()].filter((w) => w.src === 'd' && !w.jan).length, kick: [...walkers.values()].filter((w) => w.src === 'k' && !w.jan).length },
         jannies: activeJannies().length, camera: st.cam, event: [events.running?.name, ...picks.lifeNow()].filter(Boolean).join(' + '), evstatus: events.status, hidden: document.hidden,
-        scene: window.Beach?.ending?.reversing ? 'reversing Sunset' : window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing Sunset', ended: 'Sunset loop' }[window.Beach.mode] || window.Beach.mode : 'in the club (3D page)', look: window.ClubLook?.current?.() ?? '', rain: (st.rain || 0) > 0.05, poll: E.screen?.()?.livePoll?.()?.question || '', mascots: st.mascots || '', fps: st.fps };
+        scene: window.Beach?.ending?.reversing ? 'reversing Sunset' : window.Beach ? { club: 'in the club', toBeach: 'going down to the beach', beach: 'at the beach', toClub: 'going back up to the club', ending: 'playing Sunset', ended: 'Sunset loop' }[window.Beach.mode] || window.Beach.mode : 'in the club (3D page)', look: window.ClubLook?.current?.() ?? '', rain: (st.rain || 0) > 0.05, poll: E.screen?.()?.livePoll?.()?.question || '', mascots: st.mascots || '', fps: st.fps, res: st.res || '' };
       fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
     };
     setInterval(send, 2000);

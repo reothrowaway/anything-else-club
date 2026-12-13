@@ -2308,7 +2308,8 @@ function frame() {
     draws: renderer.info.render.calls, fps, drinks: [...crowd.walkers.values()].filter((w) => w.drink?.visible).length,
     tileDancers: [...tileBoostU.value].filter((v) => v > 0).length, doorsOpen: doors.filter((d) => d.open > 0.5).length, rain: +(life?.weather.rain ?? 0).toFixed(2),
     mascots: life ? Object.entries(life.states()).filter(([k]) => ['cat', 'sheep', 'bouncer', 'vendor'].includes(k)).map(([k, v]) => `${k}:${v}`).join(' ') : '',
-    look: window.ClubLook?.current?.() ?? '', mirrored: mirror?.count() ?? null, heightMap: HM.data ? `${HM.filled} px` : 'ray casts', mode });
+    look: window.ClubLook?.current?.() ?? '', mirrored: mirror?.count() ?? null, heightMap: HM.data ? `${HM.filled} px` : 'ray casts', mode,
+    res: resText() });   // (owner, 13 Dec 2026: the panel shows each open page's render resolution)
   crowd.startState(window.stats);
   // a new deploy reloads open pages by itself (checked every 30 s), as the club page
   let ver = null;
