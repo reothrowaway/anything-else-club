@@ -363,6 +363,9 @@ const CTL_DEFS = {
   partyLights: { def: false, check: (v) => typeof v === 'boolean' }, // U1: silent, independent of timed shows
   // what the stream ending's neon title says (owner, 12 Dec 2026): "Stream ending", "Stream starting soon" or nothing
   endTitle: { def: 'ending', check: (v) => ['ending', 'soon', 'none'].includes(v) },
+  // how soon chatters fade as the Sunset camera comes close (owner, 13 Dec 2026: a panel slider to try it out): 100 =
+  // the U2/E1 fade, 0 = never
+  endFade: { def: 100, check: (v) => Number.isInteger(v) && v >= 0 && v <= 100 },
   // DinkDonk's general scene settings (owner, 7 Dec 2026: "anything that is not specific to dinkdonk should be also
   // here"; standby/shared/settings.js): bubble look and placement, bubbles on screen, wide shot zoom, janny clock-off,
   // most chatters, who walks in, and the screen text (the club's version of the lobby marquee's letterboard)

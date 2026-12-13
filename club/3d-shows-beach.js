@@ -268,7 +268,7 @@ export function makeBeachShows(H) {
 
   // ---------- life picks at the beach (L5; owner, 10-11 Dec 2026: the party yacht and the coconut cart) ----------
   // L2: the conga stays in the club. The beach shares the club's spill clock.
-  //   yacht  U2: ?yacht=0 off. Panel and timer both start immediately in the bottom left.
+  //   yacht  U2: ?yacht=0 off. Panel and timer both start immediately, sailing in from off screen at the bottom left.
   //          First pass after 90-180 s at the beach, then 6-10 min between passes.
   //   cart   ?cart=0 off. B2: a stand-in walker wearing DGG's FLIPMYBURGER (owner) pushes the coconut cart in by the
   //          beach access, stops at A (900, 2140) 90 s and B (1265, 1925) 60 s (NOTES-L2), leaves east; 35 px/s, one
@@ -309,9 +309,10 @@ export function makeBeachShows(H) {
     f.l5 = true; w.pose = f;
   }
   // ----- the party yacht -----
-  // U2: put the stern just inside the landing frame. Continue beyond the
-  // right edge of the stage so the wake trails out behind the hull.
-  const YACHT_Y = 2625, YACHT_X0 = landing[0] + 260, YACHT_X1 = 1920 + 223 + 308, YACHT_V = 65;
+  // U2: the run starts at once (no delay). Owner, 13 Dec 2026: it must sail IN from off screen at the bottom left, not
+  // pop up inside the frame: the bow (anchor + 260 stage px) starts just past the landing frame's left edge. Continue
+  // beyond the right edge of the stage so the wake trails out behind the hull.
+  const YACHT_Y = 2625, YACHT_X0 = landing[0] - 275, YACHT_X1 = 1920 + 223 + 308, YACHT_V = 65;
   const paddlerOut = () => { const p = window.BeachLife?.debug?.()?.beach?.paddler; return p == null ? null : p !== 'waiting'; };   // null: no paddleboarder
   const sand = B.sand = makeSandLife(H, l5Free, l5Peek, l5Unpeek); // L2
   const showOn = () => !!(C.events.running || C.events.queue || H.partyMarks || H.limboLane || sand.phase);

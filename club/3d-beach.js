@@ -364,9 +364,33 @@ export function makeBeach(E) {
     return Math.floor((t / 1000) * (a.fps || 12)) % n;
   }
   const namePieces = { get active() { return B.active; }, list: null, on: holdoutOn, frame: pieceFrame };
+  // (owner, 13 Dec 2026: "The small front rail on the lifeguard tower goes behind the emote. It should be in front") The
+  // tower's rail is one walk-behind piece: its front bar (the deck's fascia, a diagonal band) and the right side rail
+  // above it. R3 put the lookout in front of the whole piece so the side rail stops cutting through it (owner, 12 Dec);
+  // that also put the lookout's feet over the front bar. Split the piece: the side rail (right of mask col 80, above the
+  // band's top edge, ~row 19 at col 85 rising one row per 6.5 cols) goes 2 lines back, behind the lookout; the front bar
+  // keeps the rail's line, in front of it (makeLifeguard puts the lookout at the rail's line - 1).
+  const RAIL_BACK = 2;
+  function splitTowerRail(a) {
+    if (!/\.tower-rail$/.test(a.id) || !(a.im?.width > 0) || a.frames > 1) return [a];
+    const W = a.im.width, H = a.im.height, k = W / 106;   // the mask is 106 x 43 (2 stage px a pixel); scale if redrawn
+    const cut = (keepBack) => {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'); g.drawImage(a.im, 0, 0);
+      const d = g.getImageData(0, 0, W, H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const col = x / k, row = y / k, back = col >= 80 && row < 19 - (col - 85) / 6.5;
+        if (back !== keepBack) d.data[(y * W + x) * 4 + 3] = 0;
+      }
+      g.putImageData(d, 0, 0);
+      return c;
+    };
+    return [{ ...a, id: a.id + '#front', im: cut(false) }, { ...a, id: a.id + '#back', im: cut(true), base_y: a.base_y - RAIL_BACK }];
+  }
   B.namePieces = () => {
     if (!P) return null;
-    namePieces.list ??= P.assets.filter((a) => a.y >= CLUB_H && a.im && (a.role === 'walker-holdout' || (a.kind === 'depth' && Number.isFinite(a.base_y))));
+    namePieces.list ??= P.assets.filter((a) => a.y >= CLUB_H && a.im && (a.role === 'walker-holdout' || (a.kind === 'depth' && Number.isFinite(a.base_y))))
+      .flatMap(splitTowerRail);
     return namePieces;
   };
   function sheetDraw(g, a, f, dx, dy, dw, dh) {
@@ -1289,9 +1313,10 @@ export function makeBeach(E) {
     const d = document.createElement('div');
     d.className = 'beach-lifeguard';
     d.dataset.m3dFeet = '1';   // 3D (M45, 3d-mirror.js): stands at its feet on the deck (its z-index only sorts it on the page)
-    // R3: both the lookout and binoculars clear the rail's cover line. Keep it for people on the sand.
+    // R3: the lookout and binoculars clear the side rail (owner, 12 Dec 2026); the front bar stays in front of their feet
+    // (owner, 13 Dec 2026): between the split rail's two lines (splitTowerRail)
     const cabin = P.assets.find((x) => /tower-cabin/.test(x.id)), rail = P.assets.find((x) => /tower-rail/.test(x.id));
-    const zy = (rail?.base_y ?? cabin?.base_y ?? a[1] + 43) + 1;
+    const zy = rail ? rail.base_y - 1 : (cabin?.base_y ?? a[1] + 43) + 1;
     d.style.cssText = `position:absolute;left:${a[0]}px;top:${a[1]}px;width:0;height:0;pointer-events:none;z-index:${Math.round(zy * 8)}`;
     const em = C.SB.emoteEl(name, h);
     em.style.position = 'absolute'; em.style.left = `${-Number(em.dataset.w || h) / 2}px`; em.style.top = `${-h}px`;

@@ -552,7 +552,11 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
   function update(cam,t,active){
     count=0; labels.clear();
     clock.value=t;
-    const beachAlpha=1-T.MathUtils.smoothstep(t,5.25,6.5); // review nit: a short fade so no half-transparent ghosts linger over the sand
+    // (owner, 13 Dec 2026: "the emotes fade way too early when they get too close to the camera ... give me a slider ...
+    // from 0, so no fade at all, to whatever you have it right now") the panel's Close-up fade, 0-100%, scales all three
+    // fades below: 100% = as before; lower = later and smaller; 0 = none (they stay until they leave the frame)
+    const nearK=T.MathUtils.clamp((E.crowd?.ctl?.endFade??100)/100,0,1), late=(1-nearK)*3;
+    const beachAlpha=nearK>0 ? 1-T.MathUtils.smoothstep(t,5.25+late,6.5+late) : 1; // review nit: a short fade so no half-transparent ghosts linger over the sand
     const leaving=T.MathUtils.smoothstep(t,.8,2.4);
     const projection=cam.projectionMatrix.elements;
     const reflect=E.q.get('refl')!=='0' && (E.q.has('chrefl')?E.q.get('chrefl')!=='0':E.crowd.ctl.reflections!==false);
@@ -569,8 +573,9 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
         if(span<=0) return;
         const pixels=1920*Math.max(h,Math.abs(width)*.58)/span;
         const edge=540-540*v.applyMatrix4(cam.projectionMatrix).y;
-        fade=beachAlpha*(1-T.MathUtils.smoothstep(pixels,150,235))*
-          (1-leaving*T.MathUtils.smoothstep(edge,925,1060));
+        // the Close-up fade: 100% fades from 150-235 px tall as before, lower values let them come closer first
+        fade=beachAlpha*(nearK>0?1-T.MathUtils.smoothstep(pixels,150/nearK,235/nearK):1)*
+          (1-nearK*leaving*T.MathUtils.smoothstep(edge,925,1060));
         if(fade<.003) return;
       }
       const {body,mirror,shadow,u,decals,label}=slots[count]??=slot(); count++;
