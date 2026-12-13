@@ -4,7 +4,7 @@ import { makeSandLife } from './3d-life-c.js'; // L2
 export function makeBeachShows(H) {
   const { q, C, B, P, rnd, lerp, clamp, smoother, note, onSand, free, isWater, dryMark, atParty, danceSpots, overlap,
     held, spotsTaken, release, setOff, pickSpot, face, FIRE, rakeSpot, landingCam, landing, props, ball,
-    canCast, holdForShow, releaseFromShow, showPoint, walkTo, stageWalk, remove } = H;
+    canCast, holdForShow, releaseFromShow, walkTo, stageWalk, remove } = H;
   const { l5Sprite } = C;
   // ---------- chat reactions at the beach (L3; owner, 10 Dec 2026: "Yes, add them") ----------
   // The club page decides who named whom and who called a janny (index.html, l3OnChat); here the beach carries them
@@ -268,17 +268,8 @@ export function makeBeachShows(H) {
 
   // ---------- life picks at the beach (L5; owner, 10-11 Dec 2026: the party yacht and the coconut cart) ----------
   // L2: the conga stays in the club. The beach shares the club's spill clock.
-  //   yacht  ?yacht=0 off. B1 (club/art/life-b, NOTES-L4): the 520x200 party yacht on the lane at waterline y 2625,
-  //          either direction, x -300 to 2220 at 65 px/s (~30 s in frame); reflection, wake, hull, riders, cover, the
-  //          group bobbing 1 px every 2.4 s. 3-4 real recent chatters ride on deck at the manifest's deck spots (owner):
-  //          chatters on the sand who chatted in the last 3 min walk off the end of the beach the yacht comes from,
-  //          board out of sight, ride past, and come back down the beach access after it has gone. Waders and chatters
-  //          by the water wave while it is within 350 px of them; its wash reaches the shore ~6 s after the stern
-  //          passes and the waders bob 2.5x for 2 s. Beach-only timer (first pass 90-180 s after landing, then every
-  //          6-10 min) plus the panel. Takes turns with the paddleboarder (beach-life.js): the timer's yacht sets off
-  //          right after a paddleboarder's pass ends (its next one is 60 s or more later; the pass takes ~40 s); the
-  //          panel's waits up to 90 s for one on the water. Never starts once the ending is asked for; gone at once if
-  //          the ending or the trip back starts. The automatic camera takes no new turn while it is in frame.
+  //   yacht  U2: ?yacht=0 off. Panel and timer both start immediately in the bottom left.
+  //          First pass after 90-180 s at the beach, then 6-10 min between passes.
   //   cart   ?cart=0 off. B2: a stand-in walker wearing DGG's FLIPMYBURGER (owner) pushes the coconut cart in by the
   //          beach access, stops at A (900, 2140) 90 s and B (1265, 1925) 60 s (NOTES-L2), leaves east; 35 px/s, one
   //          anchor (48, 82) for both facings, the vendor at the manifest's vendor spot behind the handle cover. At each
@@ -295,9 +286,13 @@ export function makeBeachShows(H) {
     try {
       const m = await (await fetch(L5B + 'manifest.json', { cache: 'no-store' })).json();
       l5.art = Object.fromEntries(m.assets.filter((a) => a.room === 'beach').map((a) => [a.id, a]));
+      // U2: warm the sheets before the first panel press.
+      if (l5.yachtOn) for (const a of Object.values(l5.art)) {
+        if (a.id.startsWith('yacht')) new Image().src = L5B + a.file;
+      }
     } catch { l5.art = null; }
   }
-  const l5Free = (w) => canCast(w) && w.beach.there && !w.beach.l3 && !w.beach.l3jan && !l3Busy(w) && !w.l5coco && !w.l5ride && C.director.follow?.w !== w && ball?.fly?.to !== w && l3.ball?.fly?.to !== w;
+  const l5Free = (w) => canCast(w) && w.beach.there && !w.beach.l3 && !w.beach.l3jan && !l3Busy(w) && !w.l5coco && C.director.follow?.w !== w && ball?.fly?.to !== w && l3.ball?.fly?.to !== w;
   // waving at the yacht and the wash on top of the chatter's own pose (as l3Hop); a chatter without a pose cheers
   function l5Wrap(w, t) {
     if (!w.pose) { w.cheerUntil = Math.max(w.cheerUntil || 0, w.l5wave || 0); return; }
@@ -314,20 +309,16 @@ export function makeBeachShows(H) {
     f.l5 = true; w.pose = f;
   }
   // ----- the party yacht -----
-  // (L5b, review of the L5 videos) The riders now meet at the waterline at the end the yacht comes from, in view (the
-  // camera peeks there), wave out to sea and walk off that end; the yacht comes in at once from that edge with them on
-  // deck (no dead seconds), the peek lets go once it is well in, and the riders come back down the beach access under a
-  // second peek. No beach show starts or takes the camera from boarding until the riders are back on their spots
-  // (B.l5.busy, read by the club's stepEvents). The aft-deck rider stands AFT_LIFT higher so they show over the
-  // bulwark; the waders' waves are bubble-size plates.
-  const YACHT_Y = 2625, YACHT_X0 = -260, YACHT_X1 = 2180, YACHT_V = 65, AFT_LIFT = 14;
+  // U2: put the stern just inside the landing frame. Continue beyond the
+  // right edge of the stage so the wake trails out behind the hull.
+  const YACHT_Y = 2625, YACHT_X0 = landing[0] + 260, YACHT_X1 = 1920 + 223 + 308, YACHT_V = 65;
   const paddlerOut = () => { const p = window.BeachLife?.debug?.()?.beach?.paddler; return p == null ? null : p !== 'waiting'; };   // null: no paddleboarder
   const sand = B.sand = makeSandLife(H, l5Free, l5Peek, l5Unpeek); // L2
   const showOn = () => !!(C.events.running || C.events.queue || H.partyMarks || H.limboLane || sand.phase);
   // a peek the life pick owns (l5: the club's dance zoom leaves it alone); a show running keeps its camera
   function l5Peek(owner, name, x, y, z, ms) {
     const d = C.director;
-    if (!d.on || C.events.running) return null;
+    if (!d.on || C.events.running || l5.yacht) return null;
     C.endFollow(); d.turnAt = 0;
     owner.peek = d.spot = { name, l5: true, x, y, z, until: performance.now() + ms };
     return owner.peek;
@@ -337,178 +328,68 @@ export function makeBeachShows(H) {
     if (owner.peek && d.spot === owner.peek) { d.spot = null; d.next = Math.max(d.next, performance.now() + d.every * 1000 * rnd(0.4, 0.7)); }
     owner.peek = null;
   }
-  const shoreY = (x) => { let y = 2150; while (y < 2660 && !isWater(x, y)) y += 4; return y; };
-  function yachtRun(manual, dir) {   // a pass from the timer or the panel: first the paddleboarder's turn, then the riders board
+  function yachtRun(manual) {
     if (!l5.yachtOn) return 'off (?yacht=0)';
     if (!l5.art?.yacht) return 'not ready yet';
     if (B.mode !== 'beach' || H.pending === 'ending') return `only at the beach (now: ${B.mode})`;
-    if (l5.yacht) {
-      if (manual && l5.yacht.phase === 'wait') l5.yacht.manual = true;
-      return l5.yacht.phase === 'wait' ? 'already scheduled, waiting for its turn' : 'already sailing';
-    }
-    const t = performance.now();
-    l5.yacht = { id: ++l5.seq, phase: 'wait', manual, t0: t, check: 0, padSeen: false, riders: [], waves: 0, want: dir === 1 || dir === -1 ? dir : 0 };
-    if (manual) C.lifeStatus('Party yacht', 'waiting for its turn with the paddleboarder');
-    return l5.cart ? 'waiting for the coconut cart' : B.sup?.busy ? 'waiting for the paddleboarders to return' :
-      paddlerOut() ? 'waiting for the paddleboarder to finish (up to 90 s)' : showOn() ? 'waiting for the show to end' : 'setting off';
-  }
-  function yachtBoard(Y, t) {
-    Y.phase = 'board'; Y.tb = t; Y.dir = Y.want || (Math.random() < 0.5 ? 1 : -1);
-    const gx = Y.dir > 0 ? 300 : 1620, gy = shoreY(gx) - 44, now = Date.now();
-    Y.gather = [gx, gy];
-    const ok = [...C.walkers.values()].filter(l5Free), near = (a, b) => Math.abs(a.x - gx) - Math.abs(b.x - gx);
-    const n = Math.random() < 0.5 ? 3 : 4;
-    let pick = ok.filter((w) => now - w.last < 180_000).sort(near).slice(0, n);   // chatted in the last 3 min, nearest the end it comes from
-    if (pick.length < 3) pick = [...pick, ...ok.filter((w) => !pick.includes(w)).sort((a, b) => b.last - a.last)].slice(0, n);
-    pick.forEach((w, i) => {
-      holdForShow(w);
-      w.l5ride = Y.id;
-      const m = showPoint([gx + (i - (pick.length - 1) / 2) * 46, gy - (i % 2) * 26]);
-      walkTo(w, m[0], m[1], 1.5);
-    });
-    Y.riders = pick;
-    l5Peek(Y, 'party yacht', gx, 2390, 1.8, 90_000);   // (the camera's bounds put the stage edge in view)
-    C.lifeStatus('Party yacht', 'playing');
-    l5note(`yacht: ${Y.manual ? 'panel' : 'timer'}, sailing ${Y.dir > 0 ? 'left to right' : 'right to left'}; riders ${pick.map((w) => w.nick).join(', ') || 'none'} meet at the ${Y.dir > 0 ? 'west' : 'east'} end to board`);
-  }
-  function yachtOff(Y, t) {   // gathered: a wave out to sea, then off the end of the beach to the boat, one after another
-    Y.phase = 'off'; Y.to = t;
-    Y.riders.forEach((w, i) => {
-      if (C.walkers.get(w.key) !== w || w.l5ride !== Y.id) return;
-      face(w, -Y.dir);
-      w.l5offAt = t + 1500 + i * 450; w.l5off = false;
-      setTimeout(() => { if (C.walkers.get(w.key) === w && w.l5ride === Y.id) C.l5Float(w, i % 2 ? '🛥️' : '👋', '#ffe9a8', { emoji: true }); }, 150 + i * 280);
-    });
-  }
-  function yachtSail(Y, t) {
-    Y.phase = 'sail'; Y.ts = t; Y.x0 = Y.dir > 0 ? YACHT_X0 : YACHT_X1;
-    const A = l5.art, Zb = Math.round(YACHT_Y * 8);
-    // The mirror puts the hull at the sheet bottom (9 px below the waterline).
-    // Put the riders between it and the forward rail, keeping their projected feet.
+    if (l5.yacht) return 'already sailing';
+    const t = performance.now(), A = l5.art, Zb = YACHT_Y * 8;
+    const Y = l5.yacht = { id: ++l5.seq, t0: t, waves: 0, x: YACHT_X0 };
     Y.refl = l5Sprite(A['yacht-reflection'], Zb - 3); Y.wake = l5Sprite(A['yacht-wake'], Zb - 2);
     Y.hull = l5Sprite(A.yacht, Zb); Y.cover = l5Sprite(A.yacht, Zb + 160);
-    Y.cover.frame(0, Y.dir > 0 ? 2 : 3);
-    // the riders who made it off the end board (out of sight); anyone not there yet goes back to their spot
-    const side = Y.dir > 0 ? 'right' : 'left', spots = A.yacht.deck_spots[side];
-    const on = Y.riders.filter((w) => C.walkers.get(w.key) === w && w.l5ride === Y.id && (Y.dir > 0 ? w.x < -10 : w.x > 1930));
-    for (const w of Y.riders) if (!on.includes(w) && C.walkers.get(w.key) === w && w.l5ride === Y.id) { w.l5ride = null; releaseFromShow(w); }
-    // three ride the flybridge and one aft deck spot; four take all four (NOTES-L4 deck spots)
-    const order = on.length >= 4 ? [0, 1, 2, 3] : [2, 3, 0];
-    Y.riders = on.map((w, i) => ({ w, spot: spots[order[i]], lift: spots[order[i]].level === 'aft deck' ? AFT_LIFT : 0 }));
-    for (const r of Y.riders) {
-      const w = r.w;
-      w.zy = YACHT_Y + 12 + (r.spot.level === 'flybridge' ? 0.25 : 3.75);   // between the hull and the cover; the aft deck in front
-      w.pose = (tt) => { const b = C.beatAt(tt); return { bob: Math.abs(Math.sin(Math.PI * b)) * 3.5, tilt: Math.sin((Math.PI * b) / 2) * 6 }; };
-      face(w, Y.dir);
+    Y.cover.frame(0, 2);
+    // Include recent chatters still walking down. Never move or claim the originals.
+    const sources = [...C.walkers.values()].filter(w => !w.jan && !w.performer && !w.leaving &&
+      w.pic && w.tex && !w.tex.pending && !w.tex.failed).sort((a,b) => b.last - a.last).slice(0, Math.random() < .5 ? 3 : 4);
+    const order = sources.length === 4 ? [0, 1, 2, 3] : [2, 3, 0];
+    Y.riders = sources.map((source, i) => {
+      const spot = A.yacht.deck_spots.right[order[i]], aft = spot.level === 'aft deck';
+      const [dx, dy] = spot.feet_stage_px;
+      const lift = (aft ? 14 : 9) + Math.max(0, 30 - C.emHOf(source) * C.scaleAt({ y: YACHT_Y })) * .4;
+      // The hull ends 9 px below the waterline and the rail is 20 px in front.
+      return { w: C.deckCopy(source, YACHT_Y + (aft ? 15.75 : 12.25)), dx, dy: dy - lift };
+    });
+    // Release an automatic close-up. No yacht target or follow is installed.
+    const d = C.director;
+    if (d.on && !C.events.running) {
+      C.endFollow(); d.spot = null; d.turnAt = 0;
     }
-    l5note(`yacht: sails with ${Y.riders.length} on deck (${Y.riders.map((r) => r.w.nick).join(', ')})`);
+    stepYacht(Y, t);
+    C.lifeStatus('Party yacht', 'playing');
+    l5note(`yacht: ${manual ? 'panel' : 'timer'}, sailing left to right with ${Y.riders.length} on deck`);
+    return 'sailing';
   }
   function yachtEnd(Y, why) {
     l5.yacht = null;
-    l5Unpeek(Y);
-    for (const k of ['refl', 'wake', 'hull', 'cover']) Y[k]?.el.remove();
-    const top = P.s.route[P.s.route.length - 3] || P.s.route.at(-1) || [904, 1846];
-    for (const r of Y.riders || []) {
-      const w = r.w || r;
-      if (C.walkers.get(w.key) !== w || w.l5ride !== Y.id) continue;
-      w.l5ride = null; w.zy = undefined; w.pose = null; w.path = []; w.hidden = false;
-      if (B.mode === 'toClub' || B.mode === 'club') { [w.x, w.y] = top; w.tx = w.x; w.ty = w.y; w.beach = {}; continue; }   // the trip back takes them up
-      if (w.x < -20 || w.x > 1940 || Y.phase === 'sail' || Y.phase === 'return') { [w.x, w.y] = top; w.tx = w.x; w.ty = w.y; }
-      releaseFromShow(w);
-      // Q5B: the ending releases passengers before switching out of beach mode.
-      if (why === 'ending' || B.mode === 'ending' || B.mode === 'ended') {
-        const sp = w.beach?.spot;
-        if (sp) { w.path = []; w.x = w.tx = sp.x; w.y = w.ty = sp.y; }
-      }
-    }
+    for (const k of ['refl', 'wake', 'hull', 'cover']) Y[k].remove();
+    for (const r of Y.riders) r.w.drop();
     l5.yachtNext = performance.now() + rnd(360, 600) * 1000;
-    if (Y.phase !== 'wait' || Y.manual) C.lifeStatus('Party yacht', why, Y.t0);
+    C.lifeStatus('Party yacht', why, Y.t0);
     l5note(`yacht: ${why}`);
   }
   function stepYacht(Y, t) {
-    if (B.mode !== 'beach') { yachtEnd(Y, `gone (${B.mode === 'toClub' ? 'the trip back' : B.mode})`); return; }
-    if (Y.phase === 'wait') {
-      if (H.pending === 'ending') { yachtEnd(Y, 'not now (the ending was asked for)'); return; }
-      // R2: a chatter's lap counts as a pass. Take the next turn on the
-      // landing frame, before the background paddler can reclaim the lane.
-      if (B.sup?.busy) { Y.padSeen = true; return; }
-      if (t < Y.check) return;
-      Y.check = t + 1000;
-      const out = paddlerOut();
-      if (out) Y.padSeen = true;
-      // the timer's: right after a paddleboarder's pass (or none there); the panel's: when none is on the water, 90 s at
-      // most; both only when no beach show is on or asked for (L5b)
-      // (and not while the coconut cart is out: the two would take the camera from each other)
-      if (showOn() || l5.cart) { if (t - Y.t0 > (Y.manual ? 200_000 : 240_000)) yachtEnd(Y, `not now (${l5.cart ? 'the coconut cart is out' : 'a show is on'})`); return; }
-      const go2 = out === null || (Y.manual ? !out || t - Y.t0 > 90_000 : Y.padSeen && !out);
-      if (go2) yachtBoard(Y, t);
-      return;
-    }
-    C.director.next = Math.max(C.director.next, t + 3000);   // no new automatic camera turn from boarding to the riders' return
-    const mine = (w) => C.walkers.get(w.key) === w && w.l5ride === Y.id;
-    if (Y.phase === 'board') {
-      const left = Y.riders.filter((w) => mine(w) && !w.atMark).length;
-      if (!left || t - Y.tb > 16_000) yachtOff(Y, t);
-      return;
-    }
-    if (Y.phase === 'off') {
-      const ex = Y.dir > 0 ? -70 : 1990;
-      for (const w of Y.riders) if (mine(w) && !w.l5off && t > w.l5offAt) { w.l5off = true; walkTo(w, ex, clamp(w.y + rnd(-14, 14), 1960, 2480), 1.5); }
-      const gone = Y.riders.every((w) => !mine(w) || (Y.dir > 0 ? w.x < -10 : w.x > 1930));
-      if (gone || t - Y.to > 14_000) yachtSail(Y, t);
-      return;
-    }
-    if (Y.phase === 'sail') {
-      const e = (t - Y.ts) / 1000, x = Y.x0 + Y.dir * YACHT_V * e, y = YACHT_Y - Math.round(Math.sin((2 * Math.PI * e) / 2.4));
-      const row = Y.dir > 0 ? 0 : 1, hf = Math.floor(e * 6) % 4, wf = Math.floor(e * 8) % 6, A = l5.art;
-      Y.refl.frame(hf, row); Y.refl.at(x, y);
-      Y.wake.frame(wf, row); Y.wake.at(x + Y.dir * -222.3, y - 21.9, null, Y.dir > 0 ? A['yacht-wake'].anchor_stage_px : A['yacht-wake'].mirrored_left_anchor_stage_px);
-      Y.hull.frame(hf, row); Y.hull.at(x, y); Y.cover.at(x, y);
-      for (const r of Y.riders) {
-        const w = r.w;
-        if (C.walkers.get(w.key) !== w) continue;
-        w.x = w.tx = x + r.spot.feet_stage_px[0]; w.y = w.ty = y + r.spot.feet_stage_px[1] - r.lift; w.path = []; w.pause = 9999; w.atMark = true;
-      }
-      if (Y.peek && (Y.dir > 0 ? x > 560 : x < 1360)) l5Unpeek(Y);   // well in, riders on deck seen: back to the wide view
-      if (t > (Y.waveAt || 0)) {   // ~4 times a second: who waves, whose wash is on its way
-        Y.waveAt = t + 250;
-        for (const w of C.walkers.values()) {
-          const b = w.beach;
-          if (!b || b.show || !b.there || w.jan || w.couple || w.l5ride || C.walkers.get(w.key) !== w) continue;
-          if (!b.wet && !isWater(w.x, w.y + 120)) continue;
-          if (Math.abs(w.x - x) < 350 && w.l5waved !== Y.id && Y.waves < 14) {
-            w.l5waved = Y.id; Y.waves++; w.l5wave = t + rnd(1800, 2800); face(w, x - w.x); l5Wrap(w, t);
-            if (Y.waves <= 7) setTimeout(() => l5.yacht === Y && C.l5Float(w, Math.random() < 0.7 ? '👋' : '🎉', '#ffe9a8', { emoji: true }), rnd(0, 700));
-          }
-          if (b.wet && w.l5washed !== Y.id && (Y.dir > 0 ? x - 222 > w.x : x + 222 < w.x)) { w.l5washed = Y.id; w.l5washAt = t + 6000; l5Wrap(w, t); }
+    if (B.mode !== 'beach') { yachtEnd(Y, 'gone (' + B.mode + ')'); return; }
+    C.director.next = Math.max(C.director.next, t + 3000);
+    const e = Math.max(0, t - Y.t0) / 1000, x = Y.x = YACHT_X0 + YACHT_V * e;
+    if (x > YACHT_X1) { yachtEnd(Y, 'finished'); return; }
+    const y = YACHT_Y - Math.round(Math.sin((2 * Math.PI * e) / 2.4));
+    const hf = Math.floor(e * 6) % 4, beat = Math.PI * C.beatAt(t);
+    Y.refl.frame(hf, 0); Y.refl.at(x, y);
+    Y.wake.frame(Math.floor(e * 8) % 6, 0); Y.wake.at(x - 222.3, y - 21.9);
+    Y.hull.frame(hf, 0); Y.hull.at(x, y); Y.cover.at(x, y);
+    for (const r of Y.riders) r.w.place(x + r.dx, y + r.dy, beat);
+    if (t > (Y.waveAt || 0)) {   // ~4 times a second: who waves, whose wash is on its way
+      Y.waveAt = t + 250;
+      for (const w of C.walkers.values()) {
+        const b = w.beach;
+        if (!b || b.show || !b.there || w.jan || w.couple || C.walkers.get(w.key) !== w) continue;
+        if (!b.wet && !isWater(w.x, w.y + 120)) continue;
+        if (Math.abs(w.x - x) < 350 && w.l5waved !== Y.id && Y.waves < 14) {
+          w.l5waved = Y.id; Y.waves++; w.l5wave = t + rnd(1800, 2800); face(w, x - w.x); l5Wrap(w, t);
+          if (Y.waves <= 7) setTimeout(() => l5.yacht === Y && C.l5Float(w, Math.random() < 0.7 ? '👋' : '🎉', '#ffe9a8', { emoji: true }), rnd(0, 700));
         }
+        if (b.wet && w.l5washed !== Y.id && x - 222 > w.x) { w.l5washed = Y.id; w.l5washAt = t + 6000; l5Wrap(w, t); }
       }
-      if (Y.dir > 0 ? x > YACHT_X1 : x < YACHT_X0) {
-        Y.phase = 'return'; Y.tr = t;
-        for (const k of ['refl', 'wake', 'hull', 'cover']) { Y[k].el.remove(); Y[k] = null; }
-        for (const r of Y.riders) if (C.walkers.get(r.w.key) === r.w) { r.w.pose = null; r.w.hidden = true; }   // off the stage with it
-        const top = P.s.route[P.s.route.length - 3] || P.s.route.at(-1) || [904, 1846];
-        if (Y.riders.length) l5Peek(Y, 'party yacht riders back', top[0] + 30, top[1] + 200, 1.7, 40_000);
-      }
-      return;
-    }
-    if (Y.phase === 'return') {   // back down the beach access one after another, 2.5 s after it has gone
-      const k = Math.floor((t - Y.tr - 2500) / 1400);
-      const top = P.s.route[P.s.route.length - 3] || P.s.route.at(-1) || [904, 1846];
-      Y.riders.forEach((r, i) => {
-        const w = r.w;
-        if (i > k || r.back || C.walkers.get(w.key) !== w) return;
-        r.back = true; w.hidden = false; w.l5ride = null; w.zy = undefined; w.pose = null; w.path = [];
-        [w.x, w.y] = top; w.tx = w.x; w.ty = w.y; w.hold = 0.2;
-        releaseFromShow(w);
-      });
-      if (Y.riders.every((r) => r.back || C.walkers.get(r.w.key) !== r.w)) { Y.phase = 'home'; Y.th = t; }
-      return;
-    }
-    if (Y.phase === 'home') {   // back on the sand: until they are at their spots (15 s at most), still no show
-      if (Y.peek && t - Y.th > 5000) l5Unpeek(Y);
-      const there = Y.riders.every((r) => C.walkers.get(r.w.key) !== r.w || r.w.beach?.there || !r.w.beach?.spot);
-      if (there || t - Y.th > 15_000) yachtEnd(Y, 'finished');
     }
   }
   // ----- the coconut cart -----
@@ -524,7 +405,7 @@ export function makeBeachShows(H) {
     if (B.mode !== 'beach' || H.pending === 'ending') return `only at the beach (now: ${B.mode})`;
     if (l5.cart) return 'already here';
     if (showOn()) return manual ? 'a show is on, it comes after (up to 90 s)' : 'a show is on';
-    if (l5.yacht && l5.yacht.phase !== 'wait') return manual ? 'the party yacht is out, it comes after (up to 150 s)' : 'the party yacht is out';
+    if (l5.yacht) return manual ? 'the party yacht is out, it comes after (up to 150 s)' : 'the party yacht is out';
     const A = l5.art['coconut-cart'], S = A.spots_from_notes_l2, t = performance.now();
     // stop B (L5b): the approved spot moved down to CART_B with its queue places, if all of it is clear dry sand
     const sb = S.stop_b, dq = sb.queue.map((q) => [q[0] - sb.cart[0] + CART_B[0], q[1] - sb.cart[1] + CART_B[1]]);
@@ -597,7 +478,7 @@ export function makeBeachShows(H) {
   function cartBlocker(c, s) {
     const pts = [0, 14, 28, 42].map((d) => legAt(c.leg, s + d)[0]);
     for (const w of C.walkers.values()) {
-      if (w === c.vendor || w.l5ride || w.hidden || C.walkers.get(w.key) !== w || !w.beach) continue;
+      if (w === c.vendor || w.hidden || C.walkers.get(w.key) !== w || !w.beach) continue;
       if (!(w.pause > 0 || w.atMark || w.beach.there)) continue;   // walking past: they go on by
       if (pts.some((p) => Math.abs(w.x - p[0]) < 56 && w.y - p[1] > -36 && w.y - p[1] < 18)) return w;
     }
@@ -778,9 +659,10 @@ export function makeBeachShows(H) {
   B.l5 = {
     request, interrupt,
     spill: recent => l5.cart || l5.yacht || showOn() ? 'a show is on' : sand.start(recent), // L2
-    chat: cartChat, busy: () => (l5.yacht && l5.yacht.phase !== 'wait' ? 'party yacht' : ''), now: () => [l5.yacht && l5.yacht.phase !== 'wait' ? 'Party yacht' : '', l5.cart ? 'Coconut cart' : ''].filter(Boolean),
-    yacht: (dir) => yachtRun(true, dir), cart: () => cartRun(true),   // (test hooks; dir 1 / -1 picks the direction)
-    state: () => ({ yacht: l5.yacht ? { phase: l5.yacht.phase, dir: l5.yacht.dir, x: l5.yacht.ts ? Math.round(l5.yacht.x0 + l5.yacht.dir * YACHT_V * (performance.now() - l5.yacht.ts) / 1000) : null, riders: (l5.yacht.riders || []).map((r) => (r.w || r).nick), paddler: paddlerOut() } : null,
+    chat: cartChat, busy: () => (l5.yacht ? 'party yacht' : ''), now: () => [l5.yacht ? 'Party yacht' : '', l5.cart ? 'Coconut cart' : ''].filter(Boolean),
+    yacht: () => yachtRun(true), cart: () => cartRun(true),
+    state: () => ({ yacht: l5.yacht ? { phase: 'sail', dir: 1, x: Math.round(l5.yacht.x),
+      riders: l5.yacht.riders.map(r => r.w.nick), paddler: paddlerOut() } : null,
       yachtInS: Math.max(0, Math.round((l5.yachtNext - performance.now()) / 1000)), cart: l5.cart ? { stop: l5.cart.stop, pin: l5.cart.pin.map(Math.round), queue: l5.cart.queue.map((w) => w.nick), served: l5.cart.servedAll || 0 } : null,
       cartInS: Math.max(0, Math.round((l5.cartNext - performance.now()) / 1000)), landed: l5.landed, log: l5.log.slice(-12) }),
   };

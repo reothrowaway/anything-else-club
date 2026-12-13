@@ -269,6 +269,9 @@ export async function makeEnding(E) {
     play(dir){
       if(dir!==1 && dir!==-1) throw Error('Bad ending direction');
       start=performance.now(); offset=this.seconds; direction=dir;
+      // U2: after a long hold, skip whole repeats of the stationary shot.
+      // Keep its phase and one complete loop so the couple is already in place.
+      if (dir < 0 && offset >= duration + 2*period) offset = duration + period + this.loopTime;
     },
     stop(){
       direction=0; this.seconds=this.opacity=0; this.active=false;
