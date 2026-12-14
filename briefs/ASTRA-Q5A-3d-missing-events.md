@@ -5,11 +5,11 @@ answer to "what should be fixed first" after the ASTRA-QA4 review of the 3D club
 
 Read first: `AGENTS.md` (this repo) and `../standby/AGENTS.md` (the standing rules), the end of `PROGRESS.md`, and
 finding 2 plus the feature table of the QA4 report:
-`C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/qa/astra-4/REPORT.md` (read-only; its pictures are next to it).
+`%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/qa/astra-4/REPORT.md` (read-only; its pictures are next to it).
 
 ## Where you work
 
-- Your worktree: `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/q5a`, branch `astra-q5a`. Edit only files in
+- Your worktree: `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/q5a`, branch `astra-q5a`. Edit only files in
   this worktree. Commit your own changes on this branch when they work (`git add` the exact files, no `-A`); do not
   push, do not merge, do not touch `main` or the other worktree (`wt/q5b`, a second Astra job fixing bugs at the same time).
 - Test output (frames, videos, logs): `wt/q5a/qa-out/` (ignored by git). Frames show real public chat: never commit them.
@@ -59,7 +59,7 @@ Rules for the port:
 - Page: `http://127.0.0.1:18780/club/3d-test.html?everyone=1`. **Real chat only**, never `?demo=1`, no synthetic chat.
   Panel commands go through the server's control endpoints, as `control.html` does.
 - Headless Edge only, through `tools/edgeguard.mjs`. A ready driver with frame capture and recording:
-  `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/drafts/q1/drive.mjs` (env `BASE`, `PAGE`; in Git Bash set
+  `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/drafts/q1/drive.mjs` (env `BASE`, `PAGE`; in Git Bash set
   `MSYS_NO_PATHCONV=1` or `PAGE=/club/...` turns into a Windows path). FFmpeg: `logs/m07/tools/ffmpeg.exe` in the main
   checkout.
 - For each of the seven items: record one video of the whole event at 1920x1080 from the page with real chat, regular

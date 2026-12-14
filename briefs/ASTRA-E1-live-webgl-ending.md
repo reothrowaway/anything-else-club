@@ -70,7 +70,7 @@ cost in the notes.
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/e1`, branch `astra-e1`. Code: a new module (for
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/e1`, branch `astra-e1`. Code: a new module (for
   example `club/3d-ending.js`) with small hooks in `club/3d-beach.js`, `club/3d-beach-life.js`, `club/3d-test.js`; new
   art in a new folder (`club/art/ending3d-a/`) with manifest and SHA-256 checksums; exporters in `wt/e1/blender-e1/`.
   Never edit the masters in place (work on copies), never re-save or overwrite existing art. Don't touch regular-club

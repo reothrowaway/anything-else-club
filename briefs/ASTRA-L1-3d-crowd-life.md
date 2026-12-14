@@ -11,7 +11,7 @@ default club page; don't change regular-club files.
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/l1`, branch `astra-l1`. Edit only files there.
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/l1`, branch `astra-l1`. Edit only files there.
   Commit on this branch if the sandbox lets you (`git add` exact files, never `-A`); if git refuses, leave the changes
   uncommitted and say so: Claude commits them. Don't push, merge or touch `main` or other worktrees. In parallel,
   `wt/f1` (Astra, job F1) fixes the trip's road blend and the show texts in `club/3d-beach.js` and `club/3d-crowd.js`:

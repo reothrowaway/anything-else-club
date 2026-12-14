@@ -43,7 +43,7 @@ their height under water. Paddleboarders are the ones who go deep.
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/r2`, branch `astra-r2`. Edit only files there (Blender
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/r2`, branch `astra-r2`. Edit only files there (Blender
   working files under `wt/r2/blender-r2/`, ignored). Commit your own changes when they work if the sandbox lets you
   (`git add` exact files, never `-A`); if git refuses, leave them for Claude and say so. Don't push, merge or touch
   `main` or the other worktrees (`wt/r1`: Astra re-baking the club sign and dance floor; `wt/r3`: Astra fixing layering,

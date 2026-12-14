@@ -50,7 +50,7 @@ the pixel-art look and the full render resolution.
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/l2`, branch `astra-l2`. Edit only files there
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/l2`, branch `astra-l2`. Edit only files there
   (`club/3d-*.js`, `club/3d-test.html`, the new art folder, and only the Spill help text in `club/control.html`). Put new code in its own functions or module with small
   hooks. Commit on the branch if the sandbox lets you, otherwise leave it for Claude. Don't push, merge or touch `main`
   or other worktrees. Notes: `wt/l2/NOTES-L2.md`. Don't edit `PROGRESS.md`.

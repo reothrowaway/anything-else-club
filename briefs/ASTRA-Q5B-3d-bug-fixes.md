@@ -4,13 +4,13 @@ Model: GPT-6.3 Astra, high effort, normal speed. Orchestrator: Claude Opus 5.5. 
 answer to "what should be fixed first" after the ASTRA-QA4 review of the 3D club.
 
 Read first: `AGENTS.md` (this repo) and `../standby/AGENTS.md` (the standing rules), the end of `PROGRESS.md`, and
-section 2 of the QA4 report: `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/qa/astra-4/REPORT.md` (read-only;
+section 2 of the QA4 report: `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/qa/astra-4/REPORT.md` (read-only;
 its pictures and `live/` records are next to it). Claude checked each finding against the code and the pictures; all
 hold.
 
 ## Where you work
 
-- Your worktree: `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/q5b`, branch `astra-q5b`. Edit only files in
+- Your worktree: `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/q5b`, branch `astra-q5b`. Edit only files in
   this worktree. Commit your own changes on this branch when they work (`git add` the exact files, no `-A`); do not
   push, do not merge, do not touch `main` or the other worktree (`wt/q5a`, a second Astra job porting the missing shows
   at the same time).
@@ -54,7 +54,7 @@ Rules:
 - Page: `http://127.0.0.1:18785/club/3d-test.html?everyone=1`. **Real chat only**, never `?demo=1`, no synthetic chat;
   `?qdtest=1` (labeled test votes, owner-approved) is allowed for Quickdraw only.
 - Headless Edge only, through `tools/edgeguard.mjs`. A ready driver with frame capture and recording:
-  `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/drafts/q1/drive.mjs` (env `BASE`, `PAGE`; in Git Bash set
+  `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/drafts/q1/drive.mjs` (env `BASE`, `PAGE`; in Git Bash set
   `MSYS_NO_PATHCONV=1` or `PAGE=/club/...` turns into a Windows path). FFmpeg: `logs/m07/tools/ffmpeg.exe` in the main
   checkout.
 - For each fix: the same reproduction as in the report, before (from `main`, or the report's own frames) and after,

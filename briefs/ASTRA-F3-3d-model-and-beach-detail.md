@@ -45,7 +45,7 @@ memory cost and one A/B frame-time check like R1's (only with no other `blender.
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/f3`, branch `astra-f3`. Edit only files there
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/f3`, branch `astra-f3`. Edit only files there
   (code: the model / pack path lines in `club/3d-test.js` and `club/3d-beach.js` tagged `F3`; new art folders;
   builders in `wt/f3/blender-f3/`). Commit on the branch if the sandbox lets you, otherwise leave it for Claude.
   Don't push, merge or touch `main` or other worktrees. Notes: `wt/f3/NOTES-F3.md`. Don't edit `PROGRESS.md`.

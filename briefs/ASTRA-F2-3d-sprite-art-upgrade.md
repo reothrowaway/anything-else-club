@@ -45,7 +45,7 @@ checksums; never re-save or overwrite existing pack files. The page picks the ne
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/f2`, branch `astra-f2`. Edit only files there
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/f2`, branch `astra-f2`. Edit only files there
   (code: `club/3d-life.js`, `club/3d-beach.js` title sizing only, `tools/stream-ending-title.py`; new art folders).
   Commit on this branch if the sandbox lets you (`git add` exact files, never `-A`); otherwise leave it for Claude.
   Don't push, merge or touch `main` or other worktrees. Notes: `wt/f2/NOTES-F2.md`. Don't edit `PROGRESS.md`.

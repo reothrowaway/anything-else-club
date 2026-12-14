@@ -10,7 +10,7 @@ by default (1440p and 4K options).
 
 ## The owner's request
 
-Screenshots (read-only): `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/drafts/r-owner/5.png` (dance floor),
+Screenshots (read-only): `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/drafts/r-owner/5.png` (dance floor),
 `6.png` (the sign).
 
 - Dance floor: "Does the dance floor lights, these squares, have like a diffused effect, or is it just that they're low
@@ -40,13 +40,13 @@ frame cost (report both; the model is 39 MB today).
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/r1`, branch `astra-r1`. Edit only files there (plus
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/r1`, branch `astra-r1`. Edit only files there (plus
   Blender working files under `wt/r1/blender-r1/`, ignored). Commit your own changes when they work if the sandbox
   lets you (`git add` exact files, never `-A`); if git refuses, leave them for Claude and say so. Don't push, merge or
   touch `main` or the other worktrees (`wt/r2`: Astra designing a stand-up paddleboarder; `wt/r3`: Astra fixing
   layering, transition and routing bugs in `club/3d-*.js`).
 - Sources (main checkout, ignored by git, read-only: copy what you need into `wt/r1/blender-r1/`):
-  `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/blender/m38/` (club3d-b builder `build_model.py`, verifier,
+  `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/blender/m38/` (club3d-b builder `build_model.py`, verifier,
   compare script) and the M36 bakes it used (see `NOTES-M36.md`, `NOTES-M38.md`).
 - Code: only the default model path in `club/3d-test.js` (tag `R1`) if you switch it; nothing else in `club/3d-*.js`.
 - Test output: `wt/r1/qa-out/` (ignored). Notes: `wt/r1/NOTES-R1.md` (committed). Don't edit `PROGRESS.md`.

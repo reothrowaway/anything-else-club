@@ -9,7 +9,7 @@ Read first: `AGENTS.md` (this repo) and `../standby/AGENTS.md` (standing rules),
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/r3`, branch `astra-r3`. Edit only files there.
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/r3`, branch `astra-r3`. Edit only files there.
   Commit your own changes on this branch when they work if the sandbox lets you (`git add` exact files, never `-A`);
   if git refuses (index.lock in the main `.git`), leave them uncommitted and say so: Claude commits them. Don't push,
   merge or touch `main` or the other worktrees (`wt/r1`: Astra re-baking the club sign and dance floor; `wt/r2`: Astra
@@ -17,7 +17,7 @@ Read first: `AGENTS.md` (this repo) and `../standby/AGENTS.md` (standing rules),
   wading and the stream-ending title, `club/beach-shows.js` and `club/control.html` on `main`).
 - Test output: `wt/r3/qa-out/` (ignored). Frames show real public chat: never commit them.
 - Notes: `wt/r3/NOTES-R3.md` (committed). Don't edit `PROGRESS.md`.
-- The owner's screenshots: `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/drafts/r-owner/` (read-only):
+- The owner's screenshots: `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/drafts/r-owner/` (read-only):
   `2.png` lifeguard, `3.png` LED board, `4.png` bottom-left of the club.
 
 ## What to fix (owner's words in quotes)

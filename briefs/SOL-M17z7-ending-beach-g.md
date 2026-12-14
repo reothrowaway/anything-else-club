@@ -39,7 +39,7 @@ staged in `packs/beach-g/` (not live yet). The ending must show the same beach, 
 - **Don't deploy, don't commit or push, and don't touch `club/`** (including `club/art/ending/`): beach-g and this
   ending go live together, and the club panel session promotes them after its end-to-end test. (Last round you deployed
   and pushed on your own; that's Claude's and the club session's job, after a Kick live check.)
-- RunPod: the remaining credit is owner-approved (about $4.37; keep ~$0.25). Delete every pod and volume afterwards and
+- RunPod: the remaining credit is owner-approved (keep ~$0.25). Delete every pod and volume afterwards and
   confirm 0/0; write the spend to `drafts/m17/final-06/spend-g.json`. Local GPU only for quick checks when no other
   `blender.exe` runs.
 - Pause at a clean point at 95% Codex weekly usage. End with `STATUS: DONE`, `PAUSED - <where>` or `BLOCKED - <reason>`.

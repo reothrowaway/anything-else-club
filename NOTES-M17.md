@@ -818,7 +818,7 @@ The cove now has matching sand on the apron and footing, a front-facing western 
 
 The 9 checkpoint ID images counted zero unfinished or flagged backside pixels at 768 × 432. The 143 opening anchor feet match the beach-b stage coordinates within 0.00806 px. Full-length motion, flash, black-frame and ID checks, per-frame anchor occlusion, encoding and the staged ending-b pack follow the review gate.
 
-RunPod used 2 workers for the completed checkpoint. The first allocation was closed after material compilation stalled, and a later partitioned GPU could not provide memory telemetry. Native Cycles materials and the OptiX custom camera were used on the retry. Posted balance movement is 0.1123 USD and the conservative runtime estimate across the attempts is 0.1536 USD. The remaining balance is 5.83 USD, with 0 pods and 0 network volumes after cleanup.
+RunPod used 2 workers for the completed checkpoint. The first allocation was closed after material compilation stalled, and a later partitioned GPU could not provide memory telemetry. Native Cycles materials and the OptiX custom camera were used on the retry. Posted balance movement is 0.1123 USD and the conservative runtime estimate across the attempts is 0.1536 USD. 0 pods and 0 network volumes remained after cleanup.
 
 Research started with an image search for “low poly buildings Miami Beach” and local references for rounded corners, eyebrow awnings, projecting rooflines and recessed bays. The Google Images page was unavailable through the web tool, so the same query was also run in the available image search. [City of Miami Beach Art Deco](https://www.miamibeachfl.gov/architecture/art-deco/) · [City of Miami Beach MiMo](https://www.miamibeachfl.gov/architecture/mimo-miami-modern/) · [Miami Design Preservation League Ocean Drive references](https://mdpl.org/design-style/art-deco-design-style/) · [Blender OptiX custom-camera manual](https://docs.blender.org/manual/en/5.2/render/cycles/osl/camera.html)
 
@@ -828,7 +828,7 @@ The revised checkpoint filters reflective and palette inputs before quantization
 
 The registered opening remains 0.887 RGB levels from beach-b lit rest and exact to live phase zero. Direct Cycles now measures 2.927 levels from lit rest. The fade reaches full Cycles at frame 40. Continuity ends at frame 574, 19.10 s. The selected shutter is a centered, midpoint-weighted 2.0 frames during the move, with sharp exposures for the opening and end hold. [Hand-over strip](drafts/m17/final-06/stills/handover-strip.png) · [Shutter comparison](drafts/m17/final-06/stills/shutter-comparison-2.png)
 
-All 24 checkpoint masks count zero flagged pixels. The camera check covered 960 poses with 0.01040 stage px maximum error. The foam clearance check sampled 63,596 triangle centers across 26 frames. RunPod balance decreased by $0.1305 across Stills 2 and closed at $5.67, with zero pods and volumes. Full-length temporal QA follows approval. [Stills 2 QA](drafts/m17/final-06/stills-qa-2.json) · [Spend](drafts/m17/final-06/spend.json)
+All 24 checkpoint masks count zero flagged pixels. The camera check covered 960 poses with 0.01040 stage px maximum error. The foam clearance check sampled 63,596 triangle centers across 26 frames. RunPod spend for Stills 2 was $0.1305, with zero pods and volumes left. Full-length temporal QA follows approval. [Stills 2 QA](drafts/m17/final-06/stills-qa-2.json) · [Spend](drafts/m17/final-06/spend.json)
 
 ### Final delivery
 
@@ -836,7 +836,7 @@ The 32.0 s ending from draft 06 uses a centered 3.0-frame shutter during motion 
 
 The registered opening is exact to the beach-b phase-zero source before encoding. The decoded 1080p opening is 2.831 RGB levels from lit rest. The revised preview and assembled 960-frame final both passed the black-frame, flash and flicker checks, with zero visible unfinished or backside pixels. The repaired terrain uses exterior camera shading on the closed cove and hammock surfaces, and the 31 s glitter visibly shimmers. All 137,280 anchor records verify, with 0.0112 stage px maximum serialized opening error. [Final QA](drafts/m17/final-06/final-qa.json) · [Decoded checks](drafts/m17/final-06/final-decoded-qa.json)
 
-The staged ending-b pack includes the 1080p H.264 faststart video, anchors and verified checksums. The 720p share copy is also ready. RunPod balance decreased by $1.0029 from the lawn revision through final delivery, leaving $4.67. Confirmed zero pods and volumes. [Staged video](packs/ending-b/ending.mp4) · [Anchors](packs/ending-b/anchors.json) · [SHA-256 manifest](packs/ending-b/checksums.json) · [720p share copy](drafts/m17/share/ending-final-06-720p.mp4) · [Final report](logs/m17/sol-m17z6-final.md)
+The staged ending-b pack includes the 1080p H.264 faststart video, anchors and verified checksums. The 720p share copy is also ready. RunPod spend from the lawn revision through final delivery was $1.0029. Confirmed zero pods and volumes. [Staged video](packs/ending-b/ending.mp4) · [Anchors](packs/ending-b/anchors.json) · [SHA-256 manifest](packs/ending-b/checksums.json) · [720p share copy](drafts/m17/share/ending-final-06-720p.mp4) · [Final report](logs/m17/sol-m17z6-final.md)
 
 ## M17z6 follow-up
 

@@ -10,7 +10,7 @@ regular-club files (`club/index.html`, `club/beach.js`, `club/beach-life.js`).
 
 ## Where you work
 
-- Worktree `C:/Users/maxsp/Desktop/Angelthump_H264_4K/mrmouton/wt/f1`, branch `astra-f1`. Edit only files there.
+- Worktree `%USERPROFILE%/Desktop/Angelthump_H264_4K/mrmouton/wt/f1`, branch `astra-f1`. Edit only files there.
   Commit on this branch if the sandbox lets you (`git add` exact files, never `-A`); if git refuses (index.lock in
   the main `.git`), leave the changes uncommitted and say so: Claude commits them. Don't push, merge or touch `main`
   or other worktrees. In parallel, `wt/l1` (Astra, job L1) adds small crowd animations in `club/3d-crowd.js` and
