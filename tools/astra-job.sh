@@ -15,6 +15,8 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 USAGE="$HERE/../standby/roxy3d/tools/codex-usage.sh"
 mkdir -p "$(dirname "$LOG")"; ULOG="$(dirname "$LOG")/usage-watch.log"
 ARGS=(-m gpt-6.3-astra -c model_reasoning_effort=high -c sandbox_mode=workspace-write -c sandbox_workspace_write.network_access=true --skip-git-repo-check)
+# Fast mode until 31 Dec 2026 (owner, 16 Dec 2026: Fast costs the Standard rate until 1 Jan 2027).
+if [ "$(date +%Y%m%d)" -lt 20270101 ]; then ARGS+=(-c 'service_tier="fast"' -c features.fast_mode=true); fi
 (
   cd "$WT" || exit 97
   if [ "$SES" = new ]; then codex exec "${ARGS[@]}" "$PROMPT"; else codex exec resume "$SES" "${ARGS[@]}" "$PROMPT"; fi

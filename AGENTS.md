@@ -23,6 +23,8 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   "everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.3-astra -c
   model_reasoning_effort=high`). Read GPT-6.2 Astra, Sol and Terra below as GPT-6.3 Astra. Claude Opus 5.5 orchestrates
   and reviews.
+  **Fast mode until 31 Dec 2026** (owner, 16 Dec 2026; Fast costs the Standard rate until 1 Jan 2027): `tools/astra-job.sh`
+  adds `service_tier="fast"` before 1 Jan 2027; details in `../standby/AGENTS.md`.
 - **Run every Astra job through `tools/astra-job.sh`, started as a background task** (owner, 13 Dec 2026: "you're missing
   every time that Astra's finish with a job ... find another method of knowing when the Astra jobs are done"):
   `bash tools/astra-job.sh <worktree> <log> <new|session id> "<prompt>"` runs `codex exec` (or `resume`) on GPT-6.3 Astra
