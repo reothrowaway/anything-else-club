@@ -33,6 +33,29 @@ async function load(file) {
   return file.endsWith('.json') ? response.json() : response.arrayBuffer();
 }
 
+// B1: index the last run-up key in the couple's cove once. Each cell stores
+// the closest swash section and squared distance in meters, even on bends where
+// different sections share an X coordinate. Ignore the rest of the coast.
+function shoreMap(T, waves, cols, center) {
+  const width=192, height=96, cells=new Float32Array(width*height*2);
+  const top=new Float32Array(waves,10*cols*6*4,cols*6);
+  for(let i=1;i<cells.length;i+=2) cells[i]=9;
+  for(let col=0;col<cols;col++){
+    const x=(top[6*col+3]-center.x)*8+width/2-.5;
+    const y=(top[6*col+4]-center.y)*8+height/2-.5;
+    for(let v=Math.max(0,Math.ceil(y-24));v<=Math.min(height-1,y+24);v++){
+      for(let u=Math.max(0,Math.ceil(x-24));u<=Math.min(width-1,x+24);u++){
+        const i=2*(v*width+u), d=((x-u)**2+(y-v)**2)/64;
+        if(d<cells[i+1]){ cells[i]=(col+.5)/cols; cells[i+1]=d; }
+      }
+    }
+  }
+  const map=new T.DataTexture(cells,width,height,T.RGFormat,T.FloatType);
+  map.minFilter=map.magFilter=T.NearestFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
 export async function makeEnding(E) {
   const { THREE:T, renderer, endingSize, BW } = E;
   const [spec,path,data,pixels,waves] = await Promise.all(['manifest.json','camera.bin','coast.bin','panorama.bin','surf.bin'].map(load));
@@ -66,7 +89,17 @@ export async function makeEnding(E) {
   const time = { value:0 }, opening = { value:1 }, size = { value:new T.Vector2() };
   const {o0,ux,uy,dd,plate,seen} = BW.mat.uniforms;
   const skim = { value:0 };
+  // B1: one dampness value per cross-section of the first swash strip.
+  const damp = E.q.get('b1') === '0' ? null : new T.DataTexture(new Uint8Array(spec.foam[0].vertices/2),
+    spec.foam[0].vertices/2,1,T.RedFormat);
+  const cove=new T.Vector2().fromArray(spec.tracks[0].at(-1));
+  const shore=damp && shoreMap(T,waves,damp.image.width,cove);
+  if(damp) {
+    damp.minFilter=damp.magFilter=T.NearestFilter;
+    damp.needsUpdate=true;
+  }
   const uniforms = {o0,ux,uy,dd,plate,seen,time,opening,size,skim,noise:{value:noise},mirrorMap:{value:mirror.texture},
+    damp:{value:damp},shore:{value:shore},cove:{value:cove},
     lights:{value:spec.torch.slice(6).map(v=>new T.Vector4(...v))}};
   const rays = `
     varying vec3 ray;
@@ -109,6 +142,7 @@ export async function makeEnding(E) {
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
   scene.add(new T.Mesh(geometry,new T.ShaderMaterial({
+    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0' },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -117,6 +151,8 @@ export async function makeEnding(E) {
       uniform vec2 size;
       uniform vec3 o0,ux,uy,dd;
       uniform sampler2D plate,seen,noise,mirrorMap;
+      uniform sampler2D damp,shore;
+      uniform vec2 cove;
       uniform vec4 lights[6];
       void main(){
         float tag=floor(pigment.a*255.+.5);
@@ -158,6 +194,11 @@ export async function makeEnding(E) {
             c+=vec3(.067,.064,.071)*(slope+.48*(swell.g-.5));
             c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope);
             c+=vec3(.14,.08,.08)*exp(-band*.52)*step(.3,-r.x);
+            #ifdef SEA_CRESTS
+              // B5: only the short tops of the chop riding a longer swell.
+              float dash=smoothstep(.62,.84,swell.r)*smoothstep(.66,.88,chop.g);
+              c+=vec3(.08,.31,.29)*dash*smoothstep(.055,.20,incidence)*(1.-smoothstep(.0,.32,glaze));
+            #endif
           }else if(tag==4.){
             c=mix(vec3(.51,.31,.40),vec3(.78,.54,.52),smoothstep(.0,.32,p.z))+.045*(swell.r-.5);
           }else if(tag==5.){
@@ -166,8 +207,30 @@ export async function makeEnding(E) {
             c=pigment.rgb+.047*(swell.r-.5);
           }
           if(tag>=4.){
+            float reflection=.42;
+            #ifdef DAMP_EDGE
+              vec2 local=(p.xy-cove)/vec2(24.,12.);
+              float edge=max(abs(local.x),abs(local.y));
+              if(edge<.5 && p.z>.13 && p.z<.60){
+                vec2 bank=texture2D(shore,local+.5).rg;
+                float mask=(1.-smoothstep(3.24,7.84,bank.y))*(1.-smoothstep(.22,.50,edge));
+                float wet=texture2D(damp,vec2(bank.x,.5)).r;
+                // World-locked grains at mip zero and a 2x2 ordered pattern
+                // at native art resolution. Only the edge gets stippled.
+                vec2 coord=vec2(p.x*16.,(p.y+.34*p.x)*38.);
+                vec2 grain=textureLod(noise,(floor(coord)+.5)/256.,0.).rg-.5;
+                vec2 cell=mod(floor(uv*vec2(960.,540.)),2.);
+                float rank=2.*abs(cell.x-cell.y)+cell.y-1.5;
+                float level=p.z+.025*grain.x+.012*grain.y+.005*rank-.068*wet+.028*smoothstep(.15,.43,edge);
+                float dry=.5*(step(.337,level)+step(.365,level));
+                vec3 sand=mix(vec3(.736,.466,.458),vec3(.985,.714,.54),dry);
+                mask*=smoothstep(.13,.22,p.z)*(1.-smoothstep(.49,.60,p.z));
+                c=mix(c,sand+.019*grain.y,mask);
+                reflection+=.30*mask*(1.-dry);
+              }
+            #endif
             vec4 image=texture2D(mirrorMap,uv+ripple*.17);
-            c=mix(c,image.rgb,image.a*.42);
+            c=mix(c,image.rgb,image.a*reflection);
           }
           if(tag<=3. && skim>0.){
             vec4 image=texture2D(mirrorMap,uv+(tag==2.?vec2(0.):ripple));
@@ -250,7 +313,7 @@ export async function makeEnding(E) {
     fragmentShader:`varying vec3 tint;void main(){gl_FragColor=vec4(tint,.56);}`
   }));
   reflections.add(reflected);
-  const surf = makeSurf(T,scene,waves,spec.foam,time,noise);
+  const surf = makeSurf(T,scene,waves,spec.foam,time,noise,damp);
   const actors = makeActors(E,scene,reflections,spec,shadeGeo);
   const quad = new T.Mesh(screen,new T.ShaderMaterial({
     uniforms:{picture:{value:target.texture},fade:{value:1},size},depthWrite:false,depthTest:false,transparent:true,
@@ -359,12 +422,12 @@ export async function makeEnding(E) {
         this.draw();
         if(failed) throw Error('Sunset shader failed during warm-up');
       } catch(error) {
-        const resources=new Set([target,mirror,panorama,noise]);
+        const resources=new Set([target,mirror,panorama,noise,damp,shore]);
         for(const root of [scene,reflections,quad]) root.traverse(obj=>{
           if(obj.geometry) resources.add(obj.geometry);
           if(obj.material) resources.add(obj.material);
         });
-        for(const item of resources) item.dispose();
+        for(const item of resources) item?.dispose();
         throw error;
       } finally {
         renderer.setRenderTarget(previous);
@@ -377,7 +440,7 @@ export async function makeEnding(E) {
   return ending;
 }
 
-function makeSurf(T,scene,bytes,foam,time,noise){
+function makeSurf(T,scene,bytes,foam,time,noise,damp){
   let offset=0;
   const amount={value:0};
   const material=new T.ShaderMaterial({
@@ -429,11 +492,12 @@ function makeSurf(T,scene,bytes,foam,time,noise){
     strip.frustumCulled=false; strip.renderOrder=-1; scene.add(strip);
     // Connect the broken foam segments with a continuous film of water.
     // Follow the shallow bank in short spans so it cannot cut through a crest.
-    const film=layer===0 ? swash(T,scene,vertices,amount,time,noise) : null;
+    const film=layer===0 ? swash(T,scene,vertices,amount,time,noise,damp) : null;
     return t=>{
       strip.visible=amount.value>0;
       if(film) film.mesh.visible=strip.visible;
       if(!strip.visible) return;
+      if(film) film.begin(t);
       // Each pair of vertices follows the beach profile in all eleven keys.
       // Let a crest break along the cove, rush up, then drain more slowly.
       const smooth=T.MathUtils.smoothstep;
@@ -452,7 +516,7 @@ function makeSurf(T,scene,bytes,foam,time,noise){
         }
         if(film) film.section(j/2,keys,len,i,reach);
       }
-      if(film) film.position.needsUpdate=true;
+      if(film) film.finish(t);
       pos.needsUpdate=crest.needsUpdate=true;
     };
   });
@@ -463,7 +527,7 @@ function makeSurf(T,scene,bytes,foam,time,noise){
   };
 }
 
-function swash(T,scene,vertices,amount,time,noise){
+function swash(T,scene,vertices,amount,time,noise,damp){
   const rows=6, cols=vertices/2, count=rows*cols;
   const position=new T.BufferAttribute(new Float32Array(count*3),3);
   const uv=new Float32Array(count*2), indices=[];
@@ -497,7 +561,15 @@ function swash(T,scene,vertices,amount,time,noise){
       }`
   }));
   mesh.frustumCulled=false; mesh.renderOrder=-2; scene.add(mesh);
+  // Retain the high-water mark while the foam retreats. Use the same
+  // forward-running clock as the waves, even on the return to the beach.
+  const marks=damp && new Float32Array(cols);
+  let last=-1, drain=0;
   function section(col,keys,len,i,reach){
+    if(marks){
+      marks[col]=Math.max(reach*.1,marks[col]-drain);
+      damp.image.data[col]=Math.round(255*marks[col]);
+    }
     for(let row=0;row<rows;row++){
       const u=row/(rows-1), f=(reach+1)*u;
       const k=Math.min(9,Math.floor(f)), a=i+k*len, p=(col*rows+row)*3;
@@ -507,7 +579,12 @@ function swash(T,scene,vertices,amount,time,noise){
       position.array[p+2]=Math.max(-.07,keys[a+2]+(keys[a+len+2]-keys[a+2])*(f-k)-.12*toe);
     }
   }
-  return {mesh,position,section};
+  function finish(t){
+    position.needsUpdate=true;
+    if(damp){ damp.needsUpdate=true; last=t; }
+  }
+  function begin(t){ drain=t<last || last<0 ? 1 : (t-last)*.215; }
+  return {mesh,begin,finish,section};
 }
 
 // Independent cutouts share the page's animated textures. Only the captions
@@ -542,7 +619,7 @@ function labelCover(T,geometry){
 // per-quad translation carries its owner's fade. No second atlas or palette.
 function floorBatches(E,scene,feet){
   const {THREE:T}=E;
-  const batches=['shadow','wearD','wearK','ring'].map(key=>{
+  const batches=['shadow','fire','wearD','wearK','ring'].map(key=>{
     const geo=new T.BufferGeometry();
     const material=new T.ShaderMaterial({
       uniforms:{sheet:{value:null},cut:{value:key==='ring'?.5:.001}},
@@ -569,7 +646,7 @@ function floorBatches(E,scene,feet){
     });
     const mesh=new T.Mesh(geo,material);
     mesh.frustumCulled=false; mesh.visible=false;
-    mesh.renderOrder=key==='ring'?5:-1;
+    mesh.renderOrder=key==='ring'?5:key==='fire'?-2:-1;
     scene.add(mesh);
     return ()=>{
       const batch=E.decals[key];

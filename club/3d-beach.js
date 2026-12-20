@@ -540,6 +540,7 @@ export function makeBeach(E) {
       sheetDraw(ctx, a, frameOf(a, t), a.x / 2, (a.y - CLUB_H) / 2, a.w / 2, a.h / 2);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (scuffs) drawScuffs(t);
     if (boxArt && !boxArt.onVideo) ctx.drawImage(boxArt.shadow.im, boxArt.x + boxArt.shadow.offset[0], boxArt.y + boxArt.shadow.offset[1]);
     drawRain(t, vx0 / 2, vx1 / 2, cy0, cy1, ctx);
     if (details) {
@@ -818,6 +819,43 @@ export function makeBeach(E) {
   }
   const inClub = (w) => w.y < CLUB_H - 30 && !(P.s.crosswalk && inPoly(w.x, w.y, P.s.crosswalk));
   const FIRE = [1053, 2238];
+  // B2: hard-edged plum wedges like the torch shadows. Rows fade with distance, so
+  // the beach and the moving Sunset camera can share the same floor batch.
+  function fireMap() {
+    const sheet = document.createElement('canvas');
+    sheet.width = 32; sheet.height = 16 * 16;
+    const g = sheet.getContext('2d');
+    g.fillStyle = '#572742';
+    for (let row = 0; row < 16; row++) {
+      for (let x = 0; x < 32; x++) {
+        const radius = x < 27 ? 3 + Math.floor(x / 8) : 32 - x;
+        g.globalAlpha = (x < 24 ? .43 : .34) * (1 - row / 16);
+        g.fillRect(x, row * 16 + 8 - radius, 1, 2 * radius);
+      }
+    }
+    const map = new THREE.CanvasTexture(sheet);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false;
+    return map;
+  }
+  function castFire(batch, w, dc, ax, ay) {
+    const b = w.beach;
+    if (!b || b.paddling || w.riding) return;
+    const spot = b.there && b.spot;
+    if (spot && (spot.kind === 'towel' || spot.kind === 'wading')) return;
+    const { rightFlat, toward, k, sinElev } = E.SR;
+    const dx = w.x - FIRE[0], dy = (w.y - FIRE[1]) / sinElev;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 35 || d >= 270) return;
+    const x = dx / d, y = dy / d, len = 76;
+    if (isWater(w.x, w.y) || isWater(w.x + x * len, w.y + Math.max(0, y * len * sinElev) + 10)) return;
+    ax.copy(rightFlat).multiplyScalar(x).addScaledVector(toward, y).multiplyScalar(k * len);
+    ay.copy(rightFlat).multiplyScalar(-y).addScaledVector(toward, x).multiplyScalar(k * 38);
+    dc.copy(w.feet).addScaledVector(ay, -.5);
+    dc.y = (w.fy ?? .008) + .009;
+    const v = 1 - Math.floor(16 * THREE.MathUtils.smoothstep(d, 160, 270)) / 16;
+    batch.add(dc, ax, ay, 0, v - 1/16, 1, v, w.wz8, w);
+  }
   const POSES = {
     // ready stance, a jump as they hit the ball (stepBall sets cheerUntil)
     court: (ph, w) => (t) => (w.cheerUntil > t ? { bob: Math.sin(Math.PI * clamp(1 - (w.cheerUntil - t) / 450, 0, 1)) * 14, tilt: Math.sin(t / 90) * 3 } : { bob: Math.abs(Math.sin(t / 380 + ph)) * 2.5, tilt: Math.sin(t / 760 + ph) * 3 }),
@@ -1412,6 +1450,30 @@ export function makeBeach(E) {
   // With two or more chatters at the court the ball goes back and forth over the net in arcs (to the other side when
   // someone is there), spinning; the one it comes to hops. Fewer players: it lies on the sand by the net.
   let ball = null;
+  // B4: small cuts and a sunlit lip, in native plate pixels. A stamp
+  // stays at push-off as the hitter jumps. The plate already redraws at 24 Hz.
+  const scuffs = q.get('b4') === '0' ? null : Array.from({length:6}, () => ({t:-Infinity, x:0, y:0, dir:1}));
+  let nextScuff = 0;
+  function drawScuffs(t) {
+    for (let i = 0; i < scuffs.length; i++) {
+      const m = scuffs[i], age = (t - m.t) / 870;
+      if (age < 0 || age >= 1) continue;
+      const d = m.dir, x = m.x + d * 14, y = m.y;
+      ctx.globalAlpha = .8 * (1 - band(.16, 1, age));
+      ctx.fillStyle = '#8d484c';
+      ctx.fillRect(x, y, d * 11, 1);
+      ctx.fillRect(x + d * 4, y - 1, d * 9, 1);
+      ctx.fillRect(x + d * 3, y + 2, d * 6, 1);
+      ctx.fillStyle = '#ffcb8d';
+      ctx.fillRect(x + d * 6, y + 1, d * 6, 1);
+      ctx.fillRect(x + d * 11, y, d * 3, 1);
+      ctx.fillRect(x + d * 13, y - 2, d * 2, 1);
+      const hop = Math.min(1, age * 3), lift = Math.round(14 * hop * (1 - hop));
+      ctx.fillRect(x + d * (12 + Math.round(6 * hop)), y - 1 - lift, d, 1);
+      ctx.fillRect(x + d * (10 + Math.round(5 * hop)), y + 2 - lift, d * 2, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
   const NET_SIDE = (sp) => (/court-[12]$/.test(String(sp.i)) ? 0 : 1);
   function makeBall() {
     const A = props.ball, S = props['ball-shadow'];
@@ -1454,6 +1516,14 @@ export function makeBeach(E) {
       const to = pool[Math.floor(Math.random() * pool.length)];
       ball.fly = { a: [from.x, from.y], to, t0: t, dur: rnd(1100, 1600), peak: rnd(80, 130), h0: 46 };
       from.cheerUntil = t + 450;   // a hop as they hit it
+      if (scuffs && !from.riding) {
+        const m = scuffs[nextScuff];
+        nextScuff = (nextScuff + 1) % scuffs.length;
+        m.t = t; m.dir = to.x > from.x ? -1 : 1;
+        m.x = Math.round(from.x / 2); m.y = Math.round((from.y - CLUB_H) / 2);
+        // A same-side return from the near post kicks sand toward the net.
+        if (from.beach.spot.key === 'court-3' && m.dir < 0) m.y -= 5;
+      }
       face(from, to.x - from.x);
       gx = from.x; gy = from.y; hgt = 46; spin = true;
     } else {
@@ -2618,5 +2688,5 @@ export function makeBeach(E) {
   }
   B.screenPoint = screenPoint;
   B.overlayEl = () => overlay;   // M45: the ending's overlay (3d-mirror.js draws its pictures in the 3D picture)
-  return { B, frame, screenPoint };
+  return { B, frame, screenPoint, castFire, fireMap };
 }

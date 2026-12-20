@@ -506,6 +506,7 @@ export function makeCrowd(E) {
     if (w.reflMesh) { w.reflMesh.material.map = w.tex.tex; w.reflMesh.material.needsUpdate = true; }
     if (w.glow) { w.glow.material.map = w.tex.tex; w.glow.material.needsUpdate = true; }
     w.pic = e;
+    w.pixelFace = sharpFaces && !w.jan && pixelFaces.has(e.name);
   }
   // Both wardrobe changes and the live panel switch use the same transfer.
   // Keep the texture, costume and chat state intact on a panel change.
@@ -641,10 +642,21 @@ export function makeCrowd(E) {
     const e = scene.entries?.length ? scene.entries[Math.floor(Math.random() * scene.entries.length)] : null;
     return (e && onFloor(e.x, e.y)) ? [e.x, e.y] : randPoint();
   }
+  // A6. Both chats can wear DGG art, and Kick supplies its own pictures.
+  // Opt in known drawings only: even some 30px cutouts are photographs.
+  const sharpFaces = q.get('a6') === '1';
+  const pixelFaces = new Set([
+    'AlienPls', 'Dancer', 'GatoPls', 'RainbowPls', 'pepeJAM', 'MiyanoHype', 'WooYeah',
+    'PEPE', 'YEE', 'PepeLaugh', 'FeelsGoodMan', 'FeelsBadMan', 'FeelsStrongMan', 'NODDERS',
+    'monkaS', 'NOBULLY', 'AYAYA', 'DinkDonk', 'Clueless', 'PepOk', 'KEK', 'PepoG', 'PepoThink',
+    'anythingelsedancer', 'anythingelsepepe', 'anythingelsepepelaugh', 'anythingelsedinkdonk',
+    'anythingelsefeelsbadman', 'anythingelsefeelsstrongman', 'Sadge', 'peepoDJ', 'PeepoClap',
+  ]);
   const spriteMat = () => {
     const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .06, premultipliedAlpha: true, depthWrite: true, toneMapped: false });
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
+    const sharp = sharpFaces ? (mat.userData.sharp = { value: 0 }) : null;
     const guestLight = mat.userData.guestLight = { value: new THREE.Vector3() };
     const partyWash = mat.userData.partyWash = { value: new THREE.Vector3() }; // U1
     const partyHit = mat.userData.partyHit = { value: new THREE.Vector3() }; // U4
@@ -693,6 +705,24 @@ export function makeCrowd(E) {
         }
         gl_FragColor.rgb *= gl_FragColor.a;
       }`);
+      if (sharpFaces) {
+        s.uniforms.sharpFace = sharp;
+        // DinkDonk three-crowd: keep the bilinear transition one screen
+        // pixel wide. These canvases are one whole frame, with no mips.
+        s.fragmentShader = 'uniform float sharpFace;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+          #ifdef USE_MAP
+            vec2 faceUV = vMapUv;
+            if (sharpFace > 0.) {
+              vec2 size = vec2(textureSize(map, 0));
+              vec2 pixel = vMapUv * size;
+              vec2 footprint = clamp(fwidth(pixel), .001, 1.);
+              vec2 d = .5 - fract(pixel);
+              vec2 shift = sign(d) * min(abs(d), (.5 - abs(d)) * (1. / footprint - 1.));
+              faceUV += sharpFace * shift / size;
+            }
+            diffuseColor *= texture2D(map, faceUV);
+          #endif`);
+      }
     };
     E.occl?.patch(mat);   // M47c: covered by the page's walk-behind pieces at the page camera (3d-occl.js)
     return mat;
@@ -2343,7 +2373,7 @@ export function makeCrowd(E) {
     wash(w.sprite.material.userData, sampleFloor, w.x, w.y, hPx, dt, ctl.mirrorBall !== false, skipParty);
     const moving = w.pause <= 0;
     const beat = (t / 60000) * BPM * Math.PI * 2;
-    let bob = 0, tilt = 0, dx = 0, sx = 1;
+    let bob = 0, tilt = 0, dx = 0, sx = 1, upright = true;
     const b = beat / (Math.PI * 2);
     if (w.cheerUntil > t) { bob = Math.abs(Math.sin(t / 130 + w.phase)) * 11 * s; tilt = Math.sin(t / 260 + w.phase) * 5; }
     else if (w.seat) { bob = Math.abs(Math.sin(t / 900 + w.phase)) * 0.8 * s; }
@@ -2353,6 +2383,8 @@ export function makeCrowd(E) {
     else if (onDance(w.x, w.y) || (w.partyDance && w.beach?.show && w.atMark) ||
       (w.beach?.spot?.kind === 'dance' && w.beach.there && w.atMark && isDancer(w) && !w.couple)) {   // (M45: the page's branch, index.html:790-791: the bonfire party and the boombox dancers)
       const ph = w.phase * 0.2;
+      // A6: choose once per move, never from the changing tilt on each beat.
+      upright = w.move === 'jump' || w.move === 'shuffle';
       switch (w.move) {
         case 'sway': bob = Math.abs(Math.sin(beat / 2 + ph)) * 2.5 * s; tilt = Math.sin(beat / 4 + ph) * 13; dx = Math.sin(beat / 4 + ph) * 4 * s; break;
         case 'spin': bob = Math.abs(Math.sin(beat / 2 + ph)) * 3 * s; sx = Math.cos(Math.PI * frac(b / 4)) >= 0 ? 1 : -1; sx *= Math.max(0.15, Math.abs(Math.cos(Math.PI * 2 * frac(b / 4)))); break;
@@ -2440,6 +2472,9 @@ export function makeCrowd(E) {
     }
     sp.scale.set(wPx * k * sx * (w.flip ? -1 : 1), hPx * k, 1);
     sp.material.rotation = -tilt * Math.PI / 180;
+    // A6 is a club page experiment only. A look flip is still full width.
+    if (sharpFaces) sp.material.userData.sharp.value = w.pixelFace && upright && Math.abs(sx) === 1 &&
+      !w.gold && !w.pose && !over && E.pageMode() && !window.Beach?.active && !window.Beach?.ending?.active ? 1 : 0;
     sp.material.userData.gold.value = w.gold ? 1 : 0;
     // (M47c: at the page camera with the page's pieces the sea's depth no longer cuts a wader: the page's clip at the
     // waterline, as over the video)

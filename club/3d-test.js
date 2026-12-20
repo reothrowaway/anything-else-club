@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeCrowd } from './3d-crowd.js';
-import { power as partyPower, tiles as partyTiles, stepParty, makeRig, sandCue, sandShader } from './3d-party.js'; // U1
+import { power as partyPower, tiles as partyTiles, stepParty, makeRig, mirrorSweep, sandCue, sandShader } from './3d-party.js'; // U1
 import { makeScreen } from './3d-screen.js';
 import { makeLife, limboImage } from './3d-life.js';
 import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
@@ -628,7 +628,96 @@ const HOT_TILES =new Set(['1,3', '4,6', '5,1']);
 const BEAT = q.get('beat') !== '0';
 const tileBoostU = { value: new Float32Array(48) };
 const beatU = { value: 0 }, signT = { value: 0 }, signDip = { value: new THREE.Vector2(-1, 0) };
+const canopyKick = 'exp(-fract(clubBeat) * 4.)';
+const tileGlints = q.get('a4') !== '0';
+
+// V1R. Only split these receivers out of the baked atlas. The normal and
+// position attributes already survive the static merge in world space.
+function prepareRoomLight() {
+  const arches = q.get('a2') !== '0', steps = q.get('b3') !== '0';
+  const made = new Map();
+  for (const mesh of meshes) {
+    const names = nameOf(mesh), base = mesh.material;
+    let effect;
+    if (arches && names.some(n => /^(Entrance [12] .*arch|Entrance\.\d+\.(Shell|Pilasters)$)/.test(n))) effect = shellLight;
+    else if (tileGlints && names.some(n => /^Square mirror tessera/.test(n))) effect = tileGlint;
+    else if (steps && names.some(n => /^Bar entrance .*four curved risers/.test(n)) && /^page-/.test(base.name)) effect = stairLight;
+    else continue;
+    const key = effect.name + base.uuid;
+    if (!made.has(key)) {
+      const mat = base.clone();
+      mat.customProgramCacheKey = () => 'club-' + key;
+      mat.onBeforeCompile = effect;
+      made.set(key, mat);
+    }
+    mesh.material = made.get(key);
+  }
+}
+
+function shellLight(shader) {
+  // The two fans are different sizes. Measure from each fan's crown in
+  // the fixed page axes of club3d-d/club.glb, independent of view or zoom.
+  shader.vertexShader = 'varying vec3 fanLocal;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    #include <project_vertex>
+    vec3 wall = (modelMatrix * vec4(transformed, 1.)).xyz;
+    vec2 p = vec2(960. + 38. * wall.x, 540. - 34.154 * wall.y + 16.658 * wall.z);
+    vec2 fan = p.x < 540. ? p - vec2(287., 390.) : (p - vec2(813., 312.)) * 1.12;
+    fanLocal = vec3(fan, abs((mat3(modelMatrix) * normal).z));`);
+  shader.fragmentShader = 'varying vec3 fanLocal;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+    // Let the rim graze the stone cheeks and the arch below the narrow
+    // end. Preserve the bright glass, dark mullions and recessed sides.
+    vec2 f = fanLocal.xy;
+    float rim = f.y < 39. ? length(f - vec2(0.,39.)) - 39. :
+                abs(f.x) - max(0., 39. - .54 * (f.y - 39.));
+    float warm = exp(-.005 * rim * rim) * (1. - smoothstep(94., 121., f.y));
+    float cool = exp(-.00068 * (f.y + 6.) * (f.y + 6.)) * (1. - smoothstep(-8., 14., f.y));
+    float stone = smoothstep(.038, .10, outgoingLight.r) * (1. - smoothstep(.28, .54, max(outgoingLight.r, outgoingLight.g)));
+    float ridge = .12 + .88 * smoothstep(.3, .88, fanLocal.z);
+    outgoingLight += stone * ridge * (vec3(.27,.076,.032) * warm + vec3(.012,.18,.28) * cool);
+    #include <opaque_fragment>`);
+}
+
+function tileGlint(shader) {
+  // Each of the 158 squares has one flat normal. Two opposing highlights
+  // follow the wall dots across the rows on either side of the equator.
+  shader.uniforms.mirrorSweep = mirrorSweep;
+  shader.vertexShader = 'uniform vec3 mirrorSweep; varying vec3 glint;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    #include <project_vertex>
+    vec3 facet = normalize(mat3(modelMatrix) * normal);
+    float aim = dot(normalize(facet.xz), mirrorSweep.xy);
+    float hot = smoothstep(.82, 1., abs(aim)) * (1. - smoothstep(.04, .20, abs(abs(facet.y) - .16)));
+    glint = mix(vec3(1.70,.28,.84), vec3(.16,1.38,1.75), step(0.,aim)) * hot * mirrorSweep.z;`);
+  shader.fragmentShader = 'varying vec3 glint;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+    outgoingLight += glint;
+    #include <opaque_fragment>`);
+}
+
+function stairLight(shader) {
+  // The atlas primitive contains the four rolled lips plus the treads.
+  // Light the full pink edge, including the upper bevel, leaving the gaps.
+  shader.uniforms.stairCue = sandCue;
+  shader.vertexShader = 'uniform vec2 stairCue; varying vec2 stair;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    #include <project_vertex>
+    float h = (modelMatrix * vec4(transformed, 1.)).y;
+    float row = floor(h / .225 + .5);
+    float lip = vec4(.22, .44, .67, .91)[int(clamp(row - 1., 0., 3.))];
+    float phase = mod(stairCue.y, 32.) - row;
+    // Hold the top edge for one beat before it fades.
+    if (row == 4.) phase -= clamp(phase, 0., 1.);
+    // club3d-d/club.glb has 55 mm fronts. The 4 mm tolerance excludes
+    // the smaller roll at the foot of the next stair and the flat tread.
+    vec3 n = mat3(modelMatrix) * normal;
+    float edge = min(abs(abs(h - lip) - .0275), abs(h - lip - .055));
+    float front = step(edge, .004) * step(.3, n.z) * step(-.1, n.y);
+    stair = vec2(h - lip, front * stairCue.x * (1. - smoothstep(.08, .84, abs(phase))));`);
+  shader.fragmentShader = 'varying vec2 stair;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+    float line = 1. - smoothstep(.026, .05, abs(stair.x));
+    outgoingLight = mix(outgoingLight, vec3(1.35,.48,.20), line * stair.y);
+    #include <opaque_fragment>`);
+}
+
 function prepareLook() {
+  prepareRoomLight();
   // [name pattern, name pattern to leave out, saturation, linear multiplier, key]
   const grades = [
     // masonry toward violet: less green, a little less red, more saturated (target brick about 74,35,123)
@@ -696,7 +785,7 @@ function prepareLook() {
             // centred on the still's level)
             shader.uniforms.clubBeat = beatU;
             shader.fragmentShader = 'uniform float clubBeat;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
-              outgoingLight *= .90 + .22 * exp(-fract(clubBeat) * 4.);
+              outgoingLight *= .90 + .22 * ${canopyKick};
               #include <opaque_fragment>`);
           }
           if (key === 'sign' && BEAT) {
@@ -845,13 +934,18 @@ function prepareLook() {
 
 function prepareWindowGlass() {
   const glass = new Map();
+  const pulse = BEAT && q.get('a3') !== '0';
   for (const mesh of meshes) {
     if (![mesh.userData.name, mesh.parent?.userData.name].some(n => /^Ocean window \d .*glazed vista/.test(n || ''))) continue;
     const base = mesh.material;
     if (!glass.has(base)) {
       const mat = base.clone();
-      mat.customProgramCacheKey = () => 'ocean-glazing';
+      mat.customProgramCacheKey = () => 'ocean-glazing-' + pulse;
       mat.onBeforeCompile = shader => {
+        if (pulse) {
+          shader.uniforms.clubBeat = beatU;
+          shader.fragmentShader = 'uniform float clubBeat;\n' + shader.fragmentShader;
+        }
         shader.vertexShader = 'varying vec3 paneWorld;\n' + shader.vertexShader.replace(
           '#include <project_vertex>', '#include <project_vertex>\n paneWorld = (modelMatrix * vec4(transformed,1.)).xyz;');
         shader.fragmentShader = 'varying vec3 paneWorld;\n' + HASH + '\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -878,6 +972,9 @@ function prepareWindowGlass() {
           float bandRow = clubHash(floor(paneWorld.y * 19.) * 3.7 + floor((paneWorld.x + .32 * paneWorld.z) * 3.) * 1.3);
           float magBand = step(4.22, paneWorld.y) * step(paneWorld.y, 4.78) * mix(.55, 1., bandRow);
           float cyanLine = step(5.02, paneWorld.y) * step(paneWorld.y, 5.14) * mix(.3, 1., bandRow);
+          ${pulse ? `float reflected = .80 + .55 * ${canopyKick};
+          magBand *= reflected;
+          cyanLine *= reflected;` : ''}
           outgoingLight += pane * (vec3(.62, .03, .42) * magBand + vec3(.03, .20, .42) * cyanLine);
           #include <opaque_fragment>`);
       };
@@ -1617,7 +1714,8 @@ function quadBatch(mat, max, parent = scene) {
       pos[p + 3] = c.x + ax.x; pos[p + 4] = c.y + ax.y; pos[p + 5] = c.z + ax.z;
       pos[p + 6] = c.x + ax.x + ay.x; pos[p + 7] = c.y + ax.y + ay.y; pos[p + 8] = c.z + ax.z + ay.z;
       pos[p + 9] = c.x + ay.x; pos[p + 10] = c.y + ay.y; pos[p + 11] = c.z + ay.z;
-      uv.set([u0, v1, u1, v1, u1, v0, u0, v0], u);
+      uv[u] = uv[u + 6] = u0; uv[u + 2] = uv[u + 4] = u1;
+      uv[u + 1] = uv[u + 3] = v1; uv[u + 5] = uv[u + 7] = v0;
       wzA[n * 4] = wzA[n * 4 + 1] = wzA[n * 4 + 2] = wzA[n * 4 + 3] = wz;
       n++;
     },
@@ -1666,6 +1764,14 @@ const dc = new THREE.Vector3(), dax = new THREE.Vector3(), day = new THREE.Vecto
 function stepDecals() {
   if (!crowd) return;
   const S = decals.shadow, R = decals.ring, k = SR.k, dz = k / SR.sinElev;
+  if (S && beach?.B.active && !decals.fire && q.get('b2') !== '0') {
+    const mat = new THREE.MeshBasicMaterial({ map: beach.fireMap(), transparent: true, depthWrite: false,
+      toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, ...keepAlpha });
+    decals.fire = quadBatch(mat, 128);
+    decals.fire.mesh.renderOrder = -2;
+  }
+  const fire = decals.fire;
+  fire?.begin();
   S?.begin(); R?.begin(); decals.wearD?.begin(); decals.wearK?.begin();
   const bandsOn = R && (BAND_Q === '1' || (BAND_Q !== '0' && crowd.ctl.armbands !== false));
   basis(cam, dRight, dUp, dFwd);
@@ -1695,6 +1801,7 @@ function stepDecals() {
     // F1: keep both shadow styles and the ring under the same point on the prone torso.
     const prone = !ov && w.beach?.there && w.beach.spot?.kind === 'towel' && Math.abs(w.sprite.material.rotation) > 1;
     const inset = prone ? -Math.sin(w.sprite.material.rotation) * (w.emH || 60) * s * .36 : 0;
+    if (fire && !seated && !wading && !ov && beach.B.active) beach.castFire(fire, w, dc, dax, day);
     if (WR && !seated && !wading) floorQuad(WR, inset - 25 * s, -14 * s, 50 * s, 28 * s, 0, 0, 1, 1);
     else if (S && !seated && !wading) floorQuad(S, inset - 19 * s, -7 * s, 38 * s, 14 * s, 0, 0, 1, 1);
     // the ring (armband.js): no ring for stand-in jannies, show performers and cast
@@ -1706,7 +1813,6 @@ function stepDecals() {
     const growth = w.big || 1, step = growth < 1.25 ? 1 : growth < 1.75 ? 1.5 : 2, key = `${w.src === 'k' ? 'k' : 'd'}-${width}-${step}-`;
     const sc = s / growth * (w.riding ? 1.48 : 1), cell = (n) => decals.cells[key + n];
     const uvOf = (c) => [c.x / decals.atlasW, 1 - (c.y + c.h) / decals.atlasH, (c.x + c.w) / decals.atlasW, 1 - c.y / decals.atlasH];
-    const stump = !!(w.beach?.there && w.beach.spot?.kind === 'bonfire' && !/outer/.test(w.beach.spot.i));   // (M44: on a bonfire stump: the clasp)
     // (owner, 13 Dec 2026: the seated clasp read as an armband: "should always be ring at the feet") seated chatters and
     // the bonfire's stump sitters wear the same flat ring at their feet as everyone else; the clasp branch below is unused
     const clasp = false;
@@ -1724,6 +1830,7 @@ function stepDecals() {
       R.add(dc, dax.copy(dRight).multiplyScalar(c.w * 2 * sc * k), day.copy(dUp).multiplyScalar(-c.h * 2 * sc * k), u0, v0, u1, v1, wz);
     }
   }
+  fire?.end();
   S?.end(); R?.end(); decals.wearD?.end(); decals.wearK?.end();
 }
 // ---------- cameras ----------
@@ -2211,7 +2318,7 @@ function frame() {
   stageCam = pageCam.clone();
   stageCam.updateMatrixWorld(true);
   setupStageRays();
-  partyRig = makeRig(scene, lightsJson?.mesh_emitters || [], posAt, SR); // U1
+  partyRig = makeRig(scene, lightsJson?.mesh_emitters || [], posAt, SR, useBakedLight && tileGlints); // U1
   // M44: the beach model, in the same world, before the height map (the chatters stand on its sand too)
   label.textContent = 'loading the club… 92%';
   try { await loadBeachWorld(); } catch (e) { console.warn('beach model', e); }
@@ -2289,7 +2396,8 @@ function frame() {
   window.READY = true;
   // the room's life (M41, club/3d-life.js): loads its art while the room already runs; `life=0` leaves it out
   const loungeFlame = MODEL === '/club/art/club3d-d/club.glb' ? DIR + 'lounge-flame.png' : null; // F3
-  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl, loungeFlame }).then((l) => {
+  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl, loungeFlame,
+    roadSun: spillScene ? BW.sunK : null }).then((l) => {
     life = l;
     if (l) {
       for (const m of figures) m.visible = false;

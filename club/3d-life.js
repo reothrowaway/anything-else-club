@@ -28,7 +28,7 @@ const kickEnv = (b) => Math.exp(-frac(b) * 4);   // 1 on the beat, falls off bef
 const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
 const getJson = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
-export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null, loungeFlame = null }) {
+export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null, loungeFlame = null, roadSun = null }) {
   const t0 = performance.now();
   const tick12 = (t) => ((t - t0) / 1000) * 12;
   const musicTick = (t) => tick12(t) * (BPM / 120);
@@ -250,6 +250,59 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   }
   const traffic = [], laneNext = new Map();
   const cardPool = new Map();   // asset id -> free cards
+  // A5. One outline per pack-m body, in native frame pixels. Wheel frames
+  // share the cabin. Leave the taxi sign and cruiser light bar out of the roof.
+  const cabins = {
+    'vehicle.car.1':    ['M13 16L23 7 32 16 22 26Z', 'M23 7L45 2 55 11 32 16Z'],
+    'vehicle.car.2':    ['M19 17L28 8 37 17 28 26Z', 'M28 8L51 2 60 11 37 17Z'],
+    'vehicle.taxi.1':   ['M15 16L25 7 34 16 25 26Z', 'M25 7L46 2 57 11 34 16Z', 'M35 4L48 2 50 8 36 10Z'],
+    'vehicle.taxi.2':   ['M21 18L30 9 39 18 31 27Z', 'M30 9L53 3 62 12 39 18Z', 'M41 6L54 3 56 9 42 11Z'],
+    'vehicle.police.1': ['M15 19L25 10 34 19 25 29Z', 'M25 10L45 5 56 14 34 19Z', 'M35 6L43 4 52 13 44 15Z'],
+    'vehicle.police.2': ['M21 20L30 12 39 21 31 29Z', 'M30 12L53 4 63 15 39 21Z', 'M38 6L47 4 55 14 47 16Z'],
+  };
+  const cabinMasks = new Map();
+  function cabinMask(a) {
+    if (cabinMasks.has(a.id)) return cabinMasks.get(a.id);
+    const [glass, roof, fixture] = cabins[a.group];
+    const mask = document.createElement('canvas');
+    mask.width = a.w / 2; mask.height = a.h / 2;
+    const g = mask.getContext('2d');
+    g.fillRect(0, 0, mask.width, mask.height);
+    g.fillStyle = '#f00'; g.fill(new Path2D(glass));
+    g.fillStyle = '#0f0'; g.fill(new Path2D(roof));
+    if (fixture) { g.fillStyle = '#000'; g.fill(new Path2D(fixture)); }
+    const tex = new THREE.CanvasTexture(mask);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    cabinMasks.set(a.id, tex);
+    return tex;
+  }
+  function neonBand(c, a) {
+    const tex = cabinMask(a);
+    const mat = c.sp.material, patch = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+    const offset = c.neon = { value: 0 };
+    mat.customProgramCacheKey = () => key + '|neon';
+    mat.onBeforeCompile = function (s, r) {
+      patch.call(this, s, r);
+      s.uniforms.cabin = { value: tex }; s.uniforms.neonX = offset;
+      s.uniforms.roadSun = roadSun; // same crossfade as the street, even when traffic steps less often
+      s.vertexShader = 'varying vec2 cabinUV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n cabinUV = uv;');
+      s.fragmentShader = 'varying vec2 cabinUV; uniform sampler2D cabin; uniform float neonX, roadSun;\n' +
+        s.fragmentShader.replace('#include <opaque_fragment>', `
+          float night = (1. - roadSun) * (1. - smoothstep(30., 40., abs(neonX)));
+          if (night > 0.) {
+            vec2 size = vec2(textureSize(cabin, 0));
+            vec2 p = floor(cabinUV * size) + .5;
+            vec2 panel = texture2D(cabin, cabinUV).rg;
+            // Bend the reflected tube at the glass seam, on the art's pixel grid.
+            float d = abs(p.x - .5*size.x - neonX + (p.y-size.y+16.) * mix(.32,-.46,panel.r));
+            float band = 1.-smoothstep(.6, 4.8, d);
+            float spill = 1.-smoothstep(1., 9., d);
+            float shine = night * (.72*band + .28*spill) * dot(panel,vec2(.72,.48));
+            outgoingLight = mix(outgoingLight, vec3(.09,.84,1.), shine);
+          }
+          #include <opaque_fragment>`);
+    };
+  }
   async function vehicleCard(a) {
     const free = cardPool.get(a.id);
     if (free?.length) return free.pop();
@@ -257,6 +310,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (!tex) return null;
     const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter', 0, false, true);
     c.a = a;
+    if (roadSun && q.get('a5') !== '0' && a.id.endsWith('.body') && cabins[a.group]) neonBand(c, a);
     return c;
   }
   async function spawnVehicle(lane, t) {
@@ -300,6 +354,9 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
         else if (key === 'red' || key === 'blue') f = roll % (a.frames || 1);
         c.show(show);
         c.frame(f);
+        // The two blue road apertures in makeFixtureField, in stage pixels.
+        // Follow position rather than time so a stopped car holds the glint.
+        if (c.neon) c.neon.value = ((x < 1242 ? 824 : 1660) - x) * .5;
         c.place(p, x, by, a.x + dx, a.y + dy, a.w, a.h);
         c.box = show ? [a.x + dx, a.y + dy, a.x + dx + a.w, a.y + dy + a.h, Math.round(y)] : null;   // (M47: the page's markHoldouts box)
         c.wz(Math.round(y) * 8);   // (M47c: the page's z-index, index.html stepTraffic)

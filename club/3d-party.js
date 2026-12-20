@@ -8,6 +8,9 @@ const palette = [cyan, blue, violet, pink, gold, pink, violet, blue];
 const tau = 2 * Math.PI;
 export const power = { value: 0 };
 export const tiles = { value: new Float32Array(48 * 3) };
+// Horizontal direction of the wall sweep and its gain on the mirror ball.
+export const mirrorSweep = { value: new THREE.Vector3() };
+const wallSpeed = .42;
 let beat = 0;
 // U4. Compute the moving marks once, before the crowd poses. The rig draws
 // these same samples later in the frame. Both paths honor the mirror switch.
@@ -22,7 +25,7 @@ function sweep() {
     s.k = .68 + .16*Math.cos(beat*Math.PI + i*1.8);
   }
   for (let i = 0; i < 24; i++) {
-    const f = facets[144+i], a = beat*.42 + (i % 8)*tau/8 + Math.floor(i/8)*.12;
+    const f = facets[144+i], a = beat*wallSpeed + (i % 8)*tau/8 + Math.floor(i/8)*.12;
     f.x = 888 + (213 + i*3)*Math.cos(a);
     f.y = 321 + 120*Math.sin(a) - i%3*14;
     f.color = i % 2 ? pink : cyan;
@@ -168,7 +171,7 @@ export function partyBounce(w, data, bob, scale, b) {
 
 // The six shafts, lens flares, pools and mirror facets share one draw. Build
 // the ribbons between the actual lamp positions and marks on the floor.
-export function makeRig(scene, emitters, posAt, sr) {
+export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
   const lamps = emitters.filter(e => /^Truss\.\d\.\d\.Head$/.test(e.node))
     .sort((a, b) => a.node.localeCompare(b.node))
     .map(e => new THREE.Vector3().fromArray(e.parts[0].position));
@@ -238,6 +241,7 @@ export function makeRig(scene, emitters, posAt, sr) {
     quad(p, p, sr.right, size * sr.k, sr.up, size * sr.k, color, k, 1);
   }
   return function rig(visible, dots) {
+    mirrorSweep.value.z = 0;
     // Warm the material on the first frame even when the setting is off.
     if (!power.value || !visible) { mesh.visible = count == null; count = 0; geometry.setDrawRange(0, 0); return; }
     mesh.visible = true;
@@ -251,6 +255,8 @@ export function makeRig(scene, emitters, posAt, sr) {
       star(lamp, 33, color, 1.5*k);
     }
     if (dots) {
+      // The tiles catch the sweep underneath the original four flares.
+      if (tileGlints) mirrorSweep.value.set(Math.sin(beat*wallSpeed), Math.cos(beat*wallSpeed), power.value);
       star(ball, 78, violet, .31 + .08*Math.cos(beat*Math.PI));
       for (let i = 0; i < 3; i++) {
         const a = beat*1.6 + tau*i/3;
