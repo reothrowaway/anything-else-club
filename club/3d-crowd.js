@@ -60,7 +60,7 @@ export function makeCrowd(E) {
   setBubStyle(q.get('bubstyle') ?? 5);
   let pool = [], counts = { d: 0, k: 0 }, seven = {};
   let SIZE = clamp(Number(q.get('size')) || 125, 50, 200) / 100;
-  const ctl = { showers: true, yeeTrueForm: true };
+  const ctl = { showers: true, yeeTrueForm: true, guestLight: true };
   const rides = name => !!chairs && ctl.yeeTrueForm && isYeeName(name);
   const life = () => E.life();
   const screen = () => E.screen();
@@ -553,6 +553,89 @@ export function makeCrowd(E) {
     w.flip = (f === 'right') !== (dirX > 0);
   }
 
+  // V1A1. Sample at the floor mark, independent of the camera and dance pose.
+  // Use U4's footprint with the ordinary tile colors between party cues.
+  const guestLightOn = q.get('guestlight') !== '0';
+  const roomTiles = new Float32Array(48 * 3);
+  for (const { node, parts } of E.emitters || []) {
+    const tile = /^Dance tile .*row ([1-6]) col ([1-8])$/.exec(node);
+    if (!tile) continue;
+    const offset = ((tile[1] - 1) * 8 + (tile[2] - 1)) * 3;
+    const color = parts[0].color_linear;
+    roomTiles.set(color[0] > color[1] ? [.44, -.24, .24] : [-.24, .36, .40], offset);
+  }
+  const lamps = (scene.lights || []).filter(l => /^lantern\.1[3-6]$/.test(l.id));
+  const cyanHeads = (scene.lights || []).filter(l => l.kind === 'spot' && l.color === '#48dfff');
+  const doors = scene.doors || [];
+  function poolWeight(dx, dy) {
+    const f = Math.max(0, 1 - dx*dx - dy*dy);
+    return f*f;
+  }
+  function sampleRoom(out, x, y, foot) {
+    out.setScalar(0);
+    sampleFloor(out, x, y, roomTiles);
+    // Same radii and quadratic falloff as the floor shader, in world XZ.
+    const pools = E.floorPools?.value, colors = E.floorPoolColors?.value;
+    for (let i = 0; i < (pools?.length ?? 0); i++) {
+      const p = pools[i];
+      if (p.w > 0 && colors?.[i]) out.addScaledVector(colors[i], poolWeight((foot.x-p.x)/p.w, (foot.z-p.z)/p.w));
+    }
+    // Page-space lamps and door thresholds. Keep the warm pools overlapping
+    // across the bar stools and the cool light just below the truss heads.
+    let warm = 0, cyan = 0, shade = 0;
+    for (let i = 0; i < lamps.length; i++) {
+      const l = lamps[i];
+      warm = Math.max(warm, poolWeight((x-l.x)/185, (y-l.y-20)/135));
+    }
+    for (let i = 0; i < cyanHeads.length; i++) {
+      const l = cyanHeads[i];
+      cyan = Math.max(cyan, poolWeight((x-l.x)/122, (y-l.y-60)/98));
+    }
+    for (let i = 0; i < doors.length; i++) {
+      const d = doors[i].cross;
+      shade = Math.max(shade, poolWeight((x-d[0])/100, (y-d[1])/75));
+    }
+    // Signed channel changes relative to the violet light of the open floor.
+    out.x += -.045 + .46*warm - .10*cyan - .24*shade;
+    out.y += -.095 + .22*warm + .18*cyan - .19*shade;
+    out.z +=  .115 - .35*warm + .15*cyan - .17*shade;
+    out.clampScalar(-.30, .52);
+  }
+  function stepGuestLight(w, t, dt) {
+    const light = w.sprite.material.userData.guestLight.value;
+    if (!guestLightOn || w.jan || w.gold) {
+      light.setScalar(0);
+      w.lightAt = 0;
+      return;
+    }
+    if (!ctl.guestLight || w.y >= 1080 || window.Beach?.active) {
+      // Fade during the departure hold or a live panel change, then rest at exact zero.
+      w.lightAt = 0;
+      w.lightTarget.setScalar(0);
+      if (light.lengthSq() < 1e-6) { light.setScalar(0); return; }
+    } else if (t >= w.lightAt) {
+      sampleRoom(w.lightTarget, w.x, depthY(w), w.feet);
+      w.lightAt = t + (w.lightAt ? 250 : 250 * frac(w.phase));
+    }
+    light.lerp(w.lightTarget, 1 - Math.exp(-6 * dt)); // 95% of a step in half a second
+  }
+  // One uniform shared with the floor copy. Apply before premultiplication,
+  // preserving alpha, black detail and highlight headroom on both surfaces.
+  const guestShader = `
+    uniform vec3 guestLight;
+    uniform float partyPower;
+    vec3 roomTint(vec3 base, float height) {
+      vec3 shift = guestLight * (1. - partyPower) * (1. - .70*smoothstep(.04, .94, height));
+      float peak = max(base.r, max(base.g, base.b));
+      // Pale faces and whites take mostly the brightness change. Keep the
+      // colored bounce in the midtones without cutting a bright channel hard.
+      float pale = smoothstep(.35, 1., min(base.r, min(base.g, base.b)));
+      shift = mix(shift, vec3(dot(shift, vec3(.299, .587, .114))), .80*pale);
+      return base + min(shift, 0.) * base * (1. - .5*peak)
+                  + max(shift, 0.) * (1. - base) * (.06 + .70*peak);
+    }
+  `;
+
   // ---------- walkers ----------
   function entryPoint() {
     const e = scene.entries?.length ? scene.entries[Math.floor(Math.random() * scene.entries.length)] : null;
@@ -562,6 +645,7 @@ export function makeCrowd(E) {
     const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .06, premultipliedAlpha: true, depthWrite: true, toneMapped: false });
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
+    const guestLight = mat.userData.guestLight = { value: new THREE.Vector3() };
     const partyWash = mat.userData.partyWash = { value: new THREE.Vector3() }; // U1
     const partyHit = mat.userData.partyHit = { value: new THREE.Vector3() }; // U4
     // Q5C: blend the actual emote coverage over the finished room. Keep depth
@@ -570,7 +654,7 @@ export function makeCrowd(E) {
     // waterline, beach.js setWade; in the room the sea's own depth hides it)
     mat.onBeforeCompile = (s) => {
       s.uniforms.clubGold = gold; s.uniforms.clubCut = cut;
-      Object.assign(s.uniforms, { partyWash, partyHit, partyPower });
+      Object.assign(s.uniforms, { partyWash, partyHit, partyPower, guestLight });
       // (M45: three's sprites take the size of their scale, not its sign: a mirrored chatter (negative x scale: facing the
       // way they walk, emote-facing.json; the spin move) is mirrored here, in its picture's coordinates)
       s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -580,7 +664,8 @@ export function makeCrowd(E) {
         #endif`);
       // F1: r187's sprite has no premultiplied_alpha_fragment. Tint the output first,
       // then premultiply once for ONE blending, before Quickdraw applies its gain.
-      s.fragmentShader = 'uniform vec3 partyWash, partyHit; uniform float partyPower, clubGold, clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
+      s.fragmentShader = guestShader + 'uniform vec3 partyWash, partyHit; uniform float clubGold, clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` gl_FragColor.rgb = roomTint(gl_FragColor.rgb, clubV);
+        if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
         else if (partyPower > 0.) {
           // U4. Uplight falls off from the feet. A passing spot catches
@@ -650,7 +735,7 @@ export function makeCrowd(E) {
     const tagIn = document.createElement('span'); tagIn.textContent = nick; tagIn.style.color = color; tag.append(tagIn);
     E.labels.append(tag);
     const w = { key, src, nick, color, sprite, tag, x, y, tx: x, ty: y, pause: 0, last: Date.now(), born: performance.now(), emote: null, emH: H0,
-      phase: rnd(0, 6.3), path: [], at: { x, y }, to: null };
+      phase: rnd(0, 6.3), path: [], at: { x, y }, to: null, lightTarget: new THREE.Vector3(), lightAt: 0 };
     if (viaDoor) w.hold = 0.45;
     go(w, newTarget(w));
     return w;
@@ -2147,7 +2232,11 @@ export function makeCrowd(E) {
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     m.onBeforeCompile = (s) => {
-      s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ` float rv = vMapUv.y; gl_FragColor.a *= rv < .5 ? mix(.8, .45, rv * 2.) : mix(.45, 0., rv * 2. - 1.);\n}`);
+      s.uniforms.guestLight = w.sprite.material.userData.guestLight;
+      s.uniforms.partyPower = partyPower;
+      s.fragmentShader = guestShader + s.fragmentShader.replace(/}\s*$/, ` float rv = vMapUv.y;
+        gl_FragColor.rgb = roomTint(gl_FragColor.rgb, rv);
+        gl_FragColor.a *= rv < .5 ? mix(.8, .45, rv * 2.) : mix(.45, 0., rv * 2. - 1.);\n}`);
     };
     // M47c: the page draws the floor copies in one canvas between the room and the people layer: every drawn piece covers them
     // (M47d: line 0, not -1e9: the cover map is 0 where no piece is drawn, so -1e9 hid every floor copy at the page camera;
@@ -2312,6 +2401,7 @@ export function makeCrowd(E) {
     feetOf(w, feet);
     if (over) window.Beach.screenPoint(over[0], over[1], -0.9 - over[1] / 1080 * 0.05, feet);
     w.feet = (w.feet || new THREE.Vector3()).copy(feet);
+    stepGuestLight(w, t, dt);
     // M47c: the chatter's depth line as the page's z-index (index.html: 1/8 px plus the emote's priority, 0-23); over the
     // ending's video the page's copies are in their own layer: never covered there
     const occ = !!E.occlOn?.();

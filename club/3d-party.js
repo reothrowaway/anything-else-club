@@ -72,7 +72,7 @@ export function floorSampler(grid) {
     const det = u*b-v*a;
     cells.push({ x: x+(u+a)/2, y: y+(v+b)/2, ux: b/det, uy: -a/det, vx: -v/det, vy: u/det });
   }
-  return function sample(out, x, y) {
+  return function sample(out, x, y, colors = tiles.value) {
     let total = 0;
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i], dx = x-c.x, dy = y-c.y;
@@ -81,9 +81,9 @@ export function floorSampler(grid) {
       if (u >= 1.15 || v >= 1.15) continue;
       const weight = (1.15-u)*(1.15-v);
       total += weight;
-      out.x += tiles.value[i*3]*weight;
-      out.y += tiles.value[i*3+1]*weight;
-      out.z += tiles.value[i*3+2]*weight;
+      out.x += colors[i*3]*weight;
+      out.y += colors[i*3+1]*weight;
+      out.z += colors[i*3+2]*weight;
     }
     out.multiplyScalar(1 / Math.max(.54, total));
     return Math.min(1, total / .54);
