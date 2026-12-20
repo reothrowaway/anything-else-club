@@ -17,7 +17,7 @@ import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emo
 export function makeCrowd(E) {
   const { q, SB } = E;
   const scene = E.sceneJson;
-  const chairs = q.get('wheelchair') === '0' ? null : wheelchairPool(E.scene3, E.occl, null, E.k, E.sinElev);
+  const chairs = q.get('wheelchair') === '0' ? null : wheelchairPool(E.scene3, E.occl, null, E.k, E.sinElev, scene.doors);
   // Raised bar, its stair run and the DJ riser. Keep the door marks open.
   const raisedDeck = (x,y) => (x >= 1020 && x <= 1360 && y < 500) ||
     (x >= 1110 && x <= 1295 && y < 550) || (x >= 393 && x <= 736 && y < 582 - .2*(x-393));
@@ -2695,7 +2695,11 @@ export function makeCrowd(E) {
     const bx = [];
     for (const w of walkers.values()) {
       const sc = scaleAt(w), hw = (MAXW * sc) / 2 + 40;
-      bx.push([w.x - hw, w.y - ((w.emH || H0) + (w.riding ? seatHeight : 0)) * sc - 20, w.x + hw, w.y + 26, Math.round(depthY(w))]);
+      // Include the free corner at full extension and through a turn.
+      const flag = w.riding && chairs?.withFlag;
+      const half = flag ? Math.max(hw, 110 * sc) : hw;
+      const top = flag ? 190 : (w.emH || H0) + (w.riding ? seatHeight : 0);
+      bx.push([w.x - half, w.y - top * sc - 20, w.x + half, w.y + 26, Math.round(depthY(w))]);
     }
     return bx;
   }

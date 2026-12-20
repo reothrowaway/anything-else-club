@@ -1,7 +1,7 @@
 // U6 • model space is right, up, forward. One seated emote is 60 units tall.
 // Each group has a local origin at its actual joint. Rings run around X.
 export const rig = { rear: 25, track: 25, axle: -11, front: 7, kingpin: 23, trail: 5, seat: 31 };
-export function build() {
+export function build(withFlag = false) {
   const frame = [], wheel = [], fork = [], caster = [];
   const ink = 0x14102b, rubber = 0x252044, navy = 0x32306d, blue = 0x5454a1;
   const steel = 0x96a6e7, aqua = 0x46eaff, white = 0xe7fbff, hot = 0xff4385, coral = 0xff523e;
@@ -88,5 +88,23 @@ export function build() {
   ring(caster,12,[[-2.8,4,aqua],[-2.8,5.5,rubber],[-1.8,7,ink],[1.8,7,rubber],[2.8,5.5,aqua],[2.8,4,steel]]);
   tube(caster,[-5,0,0],[5,0,0],2.4,aqua,8);
   block(caster,0,0,4,5.7,1.6,3,white);
-  return { frame, wheel, fork, caster };
+  const parts = { frame, wheel, fork, caster };
+  if (withFlag) {
+    // Clamp the staff to the left push grip. The trailing edge runs out
+    // and back, broadside both at the club mark and at the Sunset stop.
+    const flag = parts.flag = [], x = -19, z = -35;
+    // Grow upward from the same lower tie to preserve head clearance.
+    const scale = 1.1, bottom = 108, top = bottom + 43*scale;
+    tube(flag,[x,61,z],[x,68,z],3.7,steel,8);
+    tube(flag,[x,68,z],[x,top+2,z],1.2,white);
+    tube(flag,[x,top+1,z],[x,top+4,z],1.9,white);
+    for (const y of [bottom,top]) tube(flag,[x,y-1,z],[x,y+1,z],1.7,navy);
+    // Cloth vertices include UVs. Only the free edge gets the full wave.
+    const cloth = (u,v) => [x-12*scale*u,bottom+(top-bottom)*v,z-64*scale*u,u,v];
+    for (let i=0;i<12;i++) {
+      const a=i/12, b=(i+1)/12;
+      flag.push([white,cloth(a,0),cloth(b,0),cloth(b,1),cloth(a,1)]);
+    }
+  }
+  return parts;
 }

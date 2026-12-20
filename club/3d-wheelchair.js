@@ -7,27 +7,105 @@ const clamp = (x,k) => Math.max(-k, Math.min(k,x));
 const turn = new T.Matrix4(), root = new T.Matrix4(), joint = new T.Matrix4(), hub = new T.Matrix4();
 const axis = new T.Matrix4().makeRotationX(Math.PI / 2); // Sunset is Z-up
 const size = new T.Vector3(), color = new T.Color();
-let parts;
+let parts, lettering;
+const withFlag = new URLSearchParams(location.search).get('yeeflag') !== '0';
 
 // Flat facets keep the highlights broad enough for the native pixel grid.
-function geometry(faces) {
-  const pos = [], rgb = [];
+function geometry(faces,flag) {
+  const pos = [], rgb = [], uv = [];
   for (const [tint,a,...rest] of faces) {
     color.setHex(tint);
     for (let i=1;i<rest.length;i++) {
-      pos.push(...a, ...rest[i-1], ...rest[i]);
-      for (let j=0;j<3;j++) rgb.push(color.r,color.g,color.b);
+      for (const p of [a,rest[i-1],rest[i]]) {
+        pos.push(p[0],p[1],p[2]);
+        rgb.push(color.r,color.g,color.b);
+        if (flag) uv.push(p[3] ?? -1,p[4] ?? -1);
+      }
     }
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  if (flag) geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.computeVertexNormals();
   return geo;
 }
 
+// One extra batch per pass. The staff and cloth use the frame's matrices,
+// cover lines and fade. A negative U marks the solid hardware.
+function flagMaterial(sunset,mirror,occl) {
+  if (!lettering) {
+    lettering=new T.TextureLoader().load('/club/art/wheelchair-a/flag.png');
+    lettering.colorSpace=T.SRGBColorSpace;
+    lettering.magFilter=lettering.minFilter=T.NearestFilter;
+    lettering.generateMipmaps=false;
+  }
+  const mat=new T.ShaderMaterial({
+    uniforms:{ lettering:{value:lettering} },
+    vertexColors:true, side:T.DoubleSide, transparent:true, toneMapped:false,
+    depthWrite:!mirror || sunset,
+    vertexShader:`
+      attribute float floorY, opacityA;
+      attribute vec3 flutter;
+      varying vec2 st;
+      varying vec4 paint;
+      void main() {
+        st=uv;
+        vec3 p=position;
+        vec3 tint=color;
+        if (uv.x>=0.) {
+          float phase=flutter.x-6.8*uv.x+.35*uv.y;
+          float wave=sin(phase);
+          p+=uv.x*(1.+.55*flutter.y)*vec3(3.2*wave,1.9*sin(phase+.9),-.6*wave);
+          tint=vec3(1.+.18*cos(phase));
+        } else {
+          vec3 n=normalize(mat3(modelViewMatrix*instanceMatrix)*normal);
+          tint*=.55+.65*abs(dot(n,normalize(vec3(.32,.85,.41))));
+        }
+        // Telescope into the clamp while passing under a door lintel.
+        if (p.y>68.) {
+          p.y=68.+(p.y-68.)*flutter.z;
+          if (uv.x>=0.) p.xz=mix(vec2(-19.,-35.),p.xz,flutter.z);
+        }
+        vec4 world=instanceMatrix*vec4(p,1.);
+        float alpha=opacityA;
+        ${mirror ? (sunset ? `
+          world.z=2.*floorY-world.z;
+          alpha*=1.-.006*p.y;` : `
+          world.z+=(world.y-floorY)*1.72;
+          world.y=floorY+.011;
+          alpha*=.16*(1.-p.y/215.);`) : ''}
+        paint=vec4(tint,alpha);
+        vec4 view=modelViewMatrix*world;
+        gl_Position=projectionMatrix*view;
+        ${mirror ? 'if (floorY < -100.) gl_Position=vec4(3.,3.,3.,1.);' : `
+          // A flat emote has no back. Keep the staff behind its cutout
+          // even when the grip turns toward the camera. Preserve screen XY.
+          vec4 seat=modelViewMatrix*instanceMatrix*vec4(0.,30.,0.,1.);
+          vec4 depth=projectionMatrix*seat;
+          gl_Position.z=max(gl_Position.z,depth.z/depth.w*gl_Position.w);`}
+      }`,
+    fragmentShader:`
+      uniform sampler2D lettering;
+      varying vec2 st;
+      varying vec4 paint;
+      void main() {
+        gl_FragColor=paint;
+        if (st.x>=0.) {
+          float u=${mirror?'!':''}gl_FrontFacing ? st.x : 1.-st.x;
+          gl_FragColor.rgb*=texture2D(lettering,vec2(u,st.y)).rgb;
+        }
+        ${sunset?'gl_FragColor=sRGBTransferOETF(gl_FragColor);':'#include <colorspace_fragment>'}
+      }`
+  });
+  mat.forceSinglePass=true;
+  occl?.patch(mat,{attr:true});
+  return mat;
+}
+
 function motion(x,z,yaw) {
-  return { x,z,yaw, left:0,right:0, steerL:yaw,steerR:yaw, frontL:0,frontR:0, spin:null };
+  return { x,z,yaw, left:0,right:0, steerL:yaw,steerR:yaw, frontL:0,frontR:0, spin:null,
+    phase:(x+z)%tau, rush:0 };
 }
 
 // Integrate displacement in the horizontal plane. The two sides have
@@ -36,6 +114,11 @@ function motion(x,z,yaw) {
 function advance(m,x,z,unit,dt,spin,parkYaw) {
   const dx=(x-m.x)/unit, dz=(z-m.z)/unit, d=Math.hypot(dx,dz);
   m.x=x; m.z=z;
+  if (withFlag) {
+    const speed=d>85 ? 0 : Math.min(1,d/Math.max(.001,dt*80));
+    m.rush+=(speed-m.rush)*(1-Math.exp(-6*dt));
+    m.phase=(m.phase+dt*(3+2*m.rush))%tau;
+  }
   if (d>85) { m.spin=spin; return; } // restart / scene cut
   // Don't catch up on a partial spin when entering or leaving a dance.
   let da=spin==null || m.spin==null ? 0 : wrap(spin-m.spin);
@@ -63,11 +146,11 @@ function advance(m,x,z,unit,dt,spin,parkYaw) {
   }
 }
 
-export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
+export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1,doors=[]) {
   const sunset=!!reflections;
   // Share the static attributes between the page and Sunset. Only matrices,
   // depth lines and fades belong to a particular pass.
-  parts ??= Object.entries(build()).map(([name,faces])=>[name,geometry(faces)]);
+  parts ??= Object.entries(build(withFlag)).map(([name,faces])=>[name,geometry(faces,name==='flag')]);
   const material = new T.ShaderMaterial({
     vertexColors:true, side:T.DoubleSide, transparent:true, toneMapped:false,
     vertexShader:`
@@ -136,11 +219,15 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
   }
   const capacity=288; // 250 guests plus staff, performers and departures
   for (const [name,base] of parts) {
-    const n=capacity*(name==='frame'?1:2);
+    const flag=name==='flag';
+    const n=capacity*(name==='frame'||flag?1:2);
     const geo=new T.BufferGeometry();
-    for (const attr of ['position','normal','color']) geo.setAttribute(attr,base.attributes[attr]);
-    for (const attr of ['occlWzA','opacityA']) geo.setAttribute(attr,new T.InstancedBufferAttribute(new Float32Array(n),1));
-    const mesh=new T.InstancedMesh(geo,material,n);
+    for (const [key,attr] of Object.entries(base.attributes)) geo.setAttribute(key,attr);
+    for (const attr of ['occlWzA','opacityA','floorY']) geo.setAttribute(attr,flag
+      ? batches.frame.geometry.attributes[attr] : new T.InstancedBufferAttribute(new Float32Array(n),1));
+    if (flag) geo.setAttribute('flutter',new T.InstancedBufferAttribute(new Float32Array(n*3),3));
+    const mesh=new T.InstancedMesh(geo,flag?flagMaterial(sunset,false,occl):material,n);
+    if (flag) mesh.instanceMatrix=batches.frame.instanceMatrix;
     mesh.name='Wheelchair '+name;
     mesh.frustumCulled=false;
     mesh.count=0; mesh.visible=false;
@@ -148,8 +235,7 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(mesh);
     {
-      geo.setAttribute('floorY',new T.InstancedBufferAttribute(new Float32Array(n),1));
-      const copy=new T.InstancedMesh(geo,mirror,n);
+      const copy=new T.InstancedMesh(geo,flag?flagMaterial(sunset,true,occl):mirror,n);
       copy.name='Wheelchair reflection '+name;
       copy.frustumCulled=false; copy.visible=false; copy.renderOrder=-2;
       copy.instanceMatrix=mesh.instanceMatrix;
@@ -159,7 +245,7 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
     }
     batches[name]=mesh;
   }
-  const {frame,wheel,fork,caster}=batches, list=Object.values(batches);
+  const {frame,wheel,fork,caster,flag}=batches, list=Object.values(batches);
   let line=0, opacity=1, floorY=0, reflect=false;
   function put(mesh,matrix) {
     const i=mesh.count++;
@@ -182,6 +268,15 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
     root.makeRotationY(m.yaw).scale(size.setScalar(unit));
     if (sunset) root.premultiply(axis);
     root.setPosition(p);
+    if (flag) {
+      let extension=1;
+      for (let i=0;i<doors.length;i++) {
+        const cross=doors[i].cross;
+        const d=Math.hypot(owner.x-cross[0],owner.y-cross[1]);
+        extension=Math.min(extension,.18+.82*T.MathUtils.smoothstep(d,8,42));
+      }
+      flag.geometry.attributes.flutter.setXYZ(frame.count,m.phase,m.rush,extension);
+    }
     put(frame,root);
     for (let sign=-1;sign<=1;sign+=2) {
       joint.makeTranslation(sign*rig.track,rig.rear,rig.axle);
@@ -196,11 +291,16 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
   }
   function begin() { reflect=false; for (let i=0;i<list.length;i++) list[i].count=0; }
   function end() {
+    if (flag) {
+      flag.count=frame.count;
+      if (flag.count) flag.geometry.attributes.flutter.needsUpdate=true;
+    }
     for (let i=0;i<list.length;i++) {
       const mesh=list[i];
       mesh.visible=mesh.count>0;
       mesh.reflection.visible=reflect;
       mesh.reflection.count=mesh.count;
+      if (mesh===flag) continue; // remaining attributes shared with frame
       if (reflect) mesh.geometry.attributes.floorY.needsUpdate=true;
       if (!mesh.visible) continue;
       mesh.instanceMatrix.needsUpdate=true;
@@ -208,7 +308,7 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1) {
       mesh.geometry.attributes.opacityA.needsUpdate=true;
     }
   }
-  return {begin,draw,end};
+  return {begin,draw,end,withFlag};
 }
 
 export const seatHeight=rig.seat;
