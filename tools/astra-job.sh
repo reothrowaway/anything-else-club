@@ -25,7 +25,8 @@ JOB=$!
 n=0
 while kill -0 "$JOB" 2>/dev/null; do
   if [ $((n % 10)) -eq 0 ]; then
-    r=$(bash "$USAGE" 2>&1 | tail -1); echo "$(date '+%d %b %H:%M') $r" >> "$ULOG"
+    full=$(bash "$USAGE" 2>&1); r=$(tail -1 <<<"$full"); echo "$(date '+%d %b %H:%M') $r" >> "$ULOG"
+    grep '^CODEX_RESET' <<<"$full" | sort -u | while read -r x; do grep -qF "$x" "$ULOG" || echo "$(date '+%d %b %H:%M') $x" >> "$ULOG"; done
     pct=$(echo "$r" | grep -o 'used: [0-9.]*' | grep -o '[0-9.]*$')
     if [ -n "$pct" ] && awk "BEGIN{exit !($pct>=90)}"; then echo "WARN90 (job still running, stop it at a clean point): $r"; exit 0; fi
   fi
@@ -35,4 +36,6 @@ wait "$JOB"; rc=$?
 echo "exit $rc" >> "$LOG"
 echo "ASTRA_DONE exit=$rc session=$(grep -m1 -o 'session id: .*' "$LOG" | cut -d' ' -f3) log=$LOG"
 grep -n 'STATUS' "$LOG" | tail -2
+# a Codex weekly reset not yet told to the owner (codex-usage.sh keeps it until `codex-usage.sh --told`)
+bash "$USAGE" 2>&1 | grep '^CODEX_RESET' | sed 's/^/TELL OWNER: /'
 tail -c 1500 "$LOG"
