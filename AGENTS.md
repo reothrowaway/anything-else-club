@@ -18,32 +18,12 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   local files, both hosted clubs and the repo (commit your own files only, push) in the same turn.
 - The owner's standing rules in `../standby/AGENTS.md` apply here too (art workflow, one question at a time, American
   English, dates like "5 Dec 2026", no computer use, no secrets in files, check Codex weekly usage and stop at 90%: owner, 10 Dec 2026).
-- **Every Codex job runs on GPT-6.3 Astra, high effort, and stops at 90% weekly usage** (owner, 11 Dec 2026, the day
-  GPT-6.3 Astra came out: "Switch all to 6.3"; it replaces the 10 Dec GPT-6.2 Sol rule. The 90% stop is from 10 Dec:
-  "everything stops after 90% usage"): design, code and QA jobs alike (`codex exec -m gpt-6.3-astra -c
-  model_reasoning_effort=high`). Read GPT-6.2 Astra, Sol and Terra below as GPT-6.3 Astra. Claude Opus 5.5 orchestrates
-  and reviews.
-  **Fast mode until 31 Dec 2026** (owner, 16 Dec 2026; Fast costs the Standard rate until 1 Jan 2027): `tools/astra-job.sh`
-  adds `service_tier="fast"` before 1 Jan 2027; details in `../standby/AGENTS.md`.
-- **Run every Astra job through `tools/astra-job.sh`, started as a background task** (owner, 13 Dec 2026: "you're missing
-  every time that Astra's finish with a job ... find another method of knowing when the Astra jobs are done"):
-  `bash tools/astra-job.sh <worktree> <log> <new|session id> "<prompt>"` runs `codex exec` (or `resume`) on GPT-6.3 Astra
-  high and only returns when the job ends (ASTRA_DONE with its STATUS) or at 90% weekly usage (WARN90), so the agent that
-  started it is woken either way. Don't start Codex jobs with a bare `&` and a separate log watcher.
-- **At 90% or more Codex weekly usage, Claude Opus 5.5 does the work instead** (owner, 10 Dec 2026: "when codex is at 90%
-  or more, opus 5.5 does it instead"): design, visual, Blender, code and QA work that would go to Codex is done by Claude
-  Opus 5.5 (itself or an Opus 5.5 subagent) from the same brief and workflow; a separate read-only Opus 5.5 agent still
-  does the independent review. Back to GPT-6.3 Astra once the weekly usage resets below 90%. Details in `../standby/AGENTS.md`.
-- **QA passes: GPT-6.1 Terra at ultra effort** (owner, 8 Dec 2026: "terra as QA was actually ok, we'll keep using it
-  in the future for QA"). Report only; Claude checks every finding against the code before fixing. Example brief:
-  `briefs/TERRA-QA1-full-pass.md`; first report: `qa/terra-1/REPORT.md` (local).
-  **8 Dec 2026 only** (owner): all of Astra's work is done by **GPT-6.2 Sol** instead (`-m gpt-6.2-sol`, high effort,
-  normal speed). From 9 Dec it goes back to Astra.
-  **Exception, the stream-ending camera move** (owner, 8 Dec 2026, after Astra's draft 2b came out jerky: "the camera
-  movements are now fucked ... have Fable 5.2 high do it"): Claude Fable 5.2 at high effort builds that move
-  (`briefs/FABLE-M17z4-ending-camera.md`), run by Claude as a subagent.
-  After 2c was rejected the owner moved it again (8 Dec 2026, "don't make Fable do this"; "6.2 sol xhigh"): the ten
-  fresh ending drafts (`briefs/SOL-M17z5-ten-drafts.md`) are GPT-6.2 Sol's at **xhigh** effort.
+- **Models, the 90% usage rule, Fast mode, reviews and QA are the same as in DinkDonk** and are written down only there:
+  "Who does what" in `../standby/AGENTS.md` and the steps in `../standby/docs/workflows/`. Old briefs here that name GPT-6.2
+  Astra, Sol, Terra, Fable or Opus 5.5 mean the models in that table.
+- **Run every Astra job through `tools/astra-job.sh`, started as a background task** (owner, 13 Dec 2026):
+  `bash tools/astra-job.sh <worktree> <log> <new|session id> "<prompt>"`. It returns when the job ends (ASTRA_DONE with its
+  STATUS) or at 90% weekly usage (WARN90). Don't start Codex with a bare `&` and a separate log watcher.
 - No likeness of real people (hosts, guests). The show's own mascots are fine: the fluffy sheep and the black cat.
 - **Make it alive** (owner, 6 Dec 2026): be thorough with animation, from common sense things (doors open when
   people pass, palms sway in the wind) to everything else a real club on a Miami night would show. The full list is in
