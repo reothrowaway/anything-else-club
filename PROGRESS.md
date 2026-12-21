@@ -1792,3 +1792,19 @@ The worktrees got copies of the untracked models `club/art/club3d-b/` and `club/
 - 20 Dec 2026 (Astra, session 01a2947f-b3f8-7233-a9c2-0f3501db9e95) **W1 fix 1** after the independent Opus PASS WITH NITS on ecc1522. Enlarged the cloth 10% upward and outward for room-size readability, extended the pole and added a one-pixel navy hem. Updated pack SHA-256 and checked the three real-chat 1080p stills in qa/w1/*-fix1.png. Door tuck, depth and switches unchanged.
 - 20 Dec 2026 (Claude): W1 independent Opus review of ecc1522: PASS WITH NITS (checksums match, no per-frame allocations, one batch for all flags, switches remove it, Comic Neue OFL baked to PNG, classic club untouched). Took the contrast nit: Astra f894f4b, flag +10% with a dark navy hem; checked the new stills and checksums. Not taken: the pole tucks down near door points (smooth, judged from code and stills), left for the owner. Waiting for the owner's ship OK.
 - 20 Dec 2026 (Claude): owner: "Ship it". **W1 Yee flag SHIPPED** (1c834b6, pushed; backups logs/bak-before-w1/). Brought astra-w1's files onto main (other agents' uncommitted PROGRESS.md and club/index-qa.html left alone). Real chat on 18773 from main: 75 walkers, 30 fps, no page errors (no Yee rider in chat at the time; Astra's runs cover riders). Kick not live; deployed club, testclub and test3dclub, 15 of 15 W1 files match by SHA-256, all three return 200. Test server and Edge stopped, ports free.
+
+## 21 Dec 2026 - Z1-Z3: held zoom-ins, Destiny for good, bubble tiers (Claude Opus 5.5, no Codex session)
+Owner asks (21 Dec 2026), mainly code, so Claude did them (20 Dec rule):
+- Z1 panel: the "Camera" card is now "Camera zoom-ins" and its row "Zoom in on:". With the director off, a zoom-in button
+  (Dance floor, DJ, Bar, Jukebox, Busiest group, Screen) holds the camera until the same button is pressed again (or Wide,
+  W/Esc, a follow, a panel show); the held button is lit on the panel (the page reports `[held <spot>]` in its camera text,
+  no server change). With the director on it stays the 7 s look. Club and beach (`club/3d-crowd.js` peek/stepHeldSpot,
+  `club/3d-beach.js` peekBeach). Busiest group re-aims every 3 s and falls back to the densest bunch when no talk group
+  exists. Timed shows leave a held view alone; turning the director on ends it like a normal look.
+- Z2 Destiny (DGG): top tier 3 for good (never leaves to make room, however quiet), and keeps the Dear Leader gold glow,
+  aura and title after his arrival show (his own emote comes back, the gold stays).
+- Z3 bubbles: ranked by text. Emote-only = tier 0 (5 s), short text tier 1 (7 s), 40+ letters tier 2 (7-12 s by length).
+  At the bubble limit the lowest tier goes first (oldest of it); an emote-only line outranked by all gives way itself;
+  overlap only drops equal or lower tiers.
+Checked locally (18773/18774, real chat, 94 chatters, 30 fps, 0 page/panel errors): hold, release, re-aim, director-on
+short look, tier 3 for Destiny. Backups: `logs/bak-before-z1/`.

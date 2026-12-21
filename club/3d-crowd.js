@@ -816,7 +816,7 @@ export function makeCrowd(E) {
       oldest.leaving = true; oldest.pause = 0; go(oldest, entryPoint()); going++;
     }
   }
-  setInterval(() => { for (const w of walkers.values()) applySup(w); if (!window.Beach?.active) retire(); }, 5000);
+  setInterval(() => { for (const w of walkers.values()) { applySup(w); if (isLeader(w) && !w.leaving) w.gold = true; } if (!window.Beach?.active) retire(); }, 5000);
 
   // ---------- who outranks whom ----------
   let vipCache = { src: null, map: new Map() };
@@ -836,7 +836,12 @@ export function makeCrowd(E) {
     if (SB.emotes.names.has(v.emote)) return { t: 'emote', name: v.emote };
     return seven[v.emote] ? { t: 'img', src: `/7tv/img/${seven[v.emote]}`, name: v.emote } : null;
   }
+  // Z2 (owner, 21 Dec 2026): Destiny (DGG) is the top tier for good: he never leaves to make room, however long he is quiet,
+  // and keeps the Dear Leader's gold glow and title once he is in (gold() in the 5 s check below)
+  const LEADER_KEY = 'd:destiny';
+  const isLeader = (w) => w.key === LEADER_KEY && !w.performer && !w.jan;
   function tierOf(w) {
+    if (isLeader(w)) return 3;
     if (vips().has(w.key) && Date.now() - w.last < (ctl.vipMinutes || 90) * 60_000) return 2;
     return supOf(w.key) ? 1 : 0;
   }
@@ -981,6 +986,22 @@ export function makeCrowd(E) {
   }
 
   // ---------- bubbles (the page's dialog box, its five looks and its three placement modes) ----------
+  // Z3 (owner, 21 Dec 2026): bubbles rank by what they say. Emote-only lines are the least important (tier 0, 5 s); text
+  // ranks higher (tier 1, 7 s) and long text highest (tier 2, 40+ letters), staying up longer the more it says (up to 12 s).
+  // When the screen holds its most bubbles, the lowest tier goes first, the oldest of it first; a new emote-only line
+  // that is outranked by every bubble up gives way itself.
+  function bubbleRank(tokens) {
+    let chars = 0;
+    for (const t of tokens) if (t.t !== 'emote' && t.t !== 'img') chars += String(t.v || '').replace(/\s+/g, ' ').trim().length;
+    chars = Math.min(chars, 120);   // (renderTokens shows at most 120)
+    const tier = chars === 0 ? 0 : chars < 40 ? 1 : 2;
+    return { tier, ms: tier === 0 ? 5000 : tier === 1 ? BUBBLE_MS : Math.min(12_000, BUBBLE_MS + (chars - 40) * 60) };
+  }
+  function lowestBubble() {
+    let low = bubbles[0];
+    for (const e of bubbles) if (e.tier < low.tier || (e.tier === low.tier && e.at < low.at)) low = e;
+    return low;
+  }
   function say(w, tokens) {
     const b = document.createElement('div');
     b.className = `bub ${w.src}`;
@@ -990,16 +1011,16 @@ export function makeCrowd(E) {
     renderTokens(bt, tokens, 24, 120);
     b.append(bn, bt);
     E.bubbleLayer.append(b);
-    const entry = { w, el: b, at: Date.now() };
+    const entry = { w, el: b, at: Date.now(), ...bubbleRank(tokens) };
     w.bubAt = entry.at;
     bubbles.push(entry);
     placeBubble(entry);
     const r = b.getBoundingClientRect();
     for (const o of bubbles.slice(0, -1)) {
       const s = o.el.getBoundingClientRect();
-      if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) dropBubble(o);
+      if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom && o.tier <= entry.tier) dropBubble(o);
     }
-    while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]);
+    while (bubbles.length > MAX_BUBBLES) dropBubble(lowestBubble());
   }
   // 3D: the head is the cutout's top projected through the camera that draws the picture (page camera or free fly)
   const headOf = (w) => w.head || [-999, -999];
@@ -1118,18 +1139,37 @@ export function makeCrowd(E) {
     if (sp('jukebox').length) { const [x, y] = avg(sp('jukebox')); S('jukebox', x, y - 40, 2.5, 1); }
     const g = groups.filter((x) => x.members.some((m) => m.arrived)).sort((a, b) => b.members.length - a.members.length)[0];
     if (g) { const [x, y] = groupCenter(g); S('talk', x, y - 40, 2.5, 1 + g.members.length * 1.5); }
+    else {   // Z1: no talk group right now: the busiest bunch of chatters on the floor
+      const here = [...walkers.values()].filter((w) => !w.leaving && w.placed && onFloor(w.x, w.y));
+      let best = [];
+      for (const w of here) { const near = here.filter((v) => Math.hypot(v.x - w.x, (v.y - w.y) * 1.4) <= 160); if (near.length > best.length) best = near; }
+      if (best.length) S('talk', best.reduce((a, w) => a + w.x, 0) / best.length, best.reduce((a, w) => a + w.y, 0) / best.length - 40, 2.5, 0.5);
+    }
     const c = scene.screen?.corners;
     if (c) S('screen', c.reduce((a, p) => a + p[0], 0) / 4, c.reduce((a, p) => a + p[1], 0) / 4 + 40, 2.1, screen()?.busy?.() ? 6 : 0.5);
     return out;
   }
-  function peek(name) {
+  // Z1 (owner, 21 Dec 2026): with the director off, a panel zoom-in holds (`hold`) until the same button is pressed
+  // again or Wide; `re` re-aims it every few seconds (the busiest group moves, the zoom slider may change)
+  function peek(name, hold) {
     const list = peekSpots(), sp = name ? list.find((x) => x.name === name) : null;
     let pick = sp;
     if (!pick) { let r = Math.random() * list.reduce((a, x) => a + x.w, 0); pick = list.find((x) => (r -= x.w) <= 0) || list[0]; }
     if (!pick) return false;
     director.follow = null; director.turnAt = 0;
-    director.spot = { ...pick, until: performance.now() + PEEK_LEN };
+    const key = pick.name;
+    director.spot = { ...pick, key, hold: !!hold, until: hold ? Infinity : performance.now() + PEEK_LEN,
+      re: () => peekSpots().find((x) => x.name === key) };
     return true;
+  }
+  function stepHeldSpot(now) {
+    const s = director.spot;
+    if (!s?.hold) return;
+    if (director.on) { s.hold = false; s.until = now + PEEK_LEN; return; }   // the director is back: it ends like a normal look
+    if (now < (s.reAt || 0)) return;
+    s.reAt = now + 3000;
+    const n = s.re?.();
+    if (n) { s.x = n.x; s.y = n.y; s.z = n.z; }
   }
   const DANCE_ZOOM = { on: q.get('dancezoom') !== '0', need: 5, wait: 3000, max: 30000, cool: 10000, since: 0, coolUntil: 0, spot: null };
   const dancersNow = () => { let n = 0; for (const w of walkers.values()) if (isDancer(w) && !w.leaving && w.placed && !(w.hold > 0)) n++; return n; };
@@ -1154,6 +1194,7 @@ export function makeCrowd(E) {
     Z.spot = director.spot = { ...d, until: now + Z.max, dance: true };
   }
   function stepDirector(now) {
+    stepHeldSpot(now);
     stepDanceZoom(now);
     if (DANCE_ZOOM.spot) return;
     const beach = window.Beach?.active ? window.Beach : null;   // M44: at the beach the beach picks the turns (club/3d-beach.js)
@@ -1804,7 +1845,7 @@ export function makeCrowd(E) {
         const w = s.c.w;
         if (s.beach && w.performer) removeWalker(w);
         else if (w.performer) { w.leaving = true; w.script = false; w.pause = 0; go(w, entryPoint()); }
-        else { gildLeader(w, false); showRelease(w); }
+        else { gildLeader(w, false); if (isLeader(w)) w.gold = true; showRelease(w); }   // Z2: his own emote back, the gold stays
       },
     },
   };
@@ -1853,7 +1894,8 @@ export function makeCrowd(E) {
     const show = SHOWS[kind];
     const c = show.cast(manual, who);
     if (!c) return false;
-    director.follow = null; director.spot = null;
+    director.follow = null;
+    if (manual || !director.spot?.hold) director.spot = null;   // Z1: a timed show leaves a held zoom-in alone
     if (beachShows()) director.turnAt = 0;   // pick a fresh automatic turn after this show
     const s = show.start(c);
     if (beachShows()) {   // M44: an audience gathers on the sand
@@ -2020,7 +2062,7 @@ export function makeCrowd(E) {
     if (typeof v.timedEvents === 'boolean') events.enabled = v.timedEvents;
     if (!q.has('bubstyle') && Number.isInteger(v.bubstyle)) setBubStyle(v.bubstyle);
     if (!q.has('bubmode') && BUB_MODES.includes(v.bubmode)) BUB_MODE = v.bubmode;
-    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > MAX_BUBBLES) dropBubble(bubbles[0]); }
+    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > MAX_BUBBLES) dropBubble(lowestBubble()); }
     if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 1.6);
     if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
     if (!q.has('max') && Number.isInteger(v.maxChatters)) { const was = MAX; MAX = clamp(v.maxChatters, 20, 250); if (MAX < was) retire(); }
@@ -2105,7 +2147,10 @@ export function makeCrowd(E) {
       else if (m.cmd === 'random') followSomeone();
       else if (m.cmd === 'follow') m.found = followSomeone(m.nick);
       else if (m.cmd === 'wide') { director.wantNext = false; director.spot = null; endFollow(); }
-      else if (m.cmd === 'peek') peek(m.spot);
+      else if (m.cmd === 'peek') {
+        if (!director.on && director.spot?.hold && director.spot.key === m.spot) { director.spot = null; m.peekSaid = 'back to the wide view'; }
+        else { peek(m.spot, !director.on); m.peekSaid = director.on ? 'a short look (the director is on)' : 'holding until you press it again'; }
+      }
     } else if (m.cmd === 'runEvent' && SHOWS[m.event]) { events.interrupt('panel run'); events.request(m.event); }
     else if (m.cmd === 'test') runTest(m.what, m.src === 'k' ? 'k' : 'd');
     else if (m.cmd === 'say') panelSay(m);
@@ -2114,6 +2159,7 @@ export function makeCrowd(E) {
     if (m.cmd === 'runEvent') return SHOWS[m.event] ? `got "${showName(m.event)}", starting it (it waits up to 90 s for chatters it can cast)` : `unknown show ${m.event}`;
     if (m.cmd === 'follow') return m.found ? `following ${m.nick}` : `${m.nick} is not in the club${director.follow ? ` (still following ${director.follow.w.nick})` : ''}`;
     if (m.cmd === 'reload') return 'reloading';
+    if (m.cmd === 'peek' && m.peekSaid) return `peek ${m.spot}: ${m.peekSaid}`;
     return `${m.cmd}: done`;
   }
   function panelSay(m) {
@@ -2687,7 +2733,7 @@ export function makeCrowd(E) {
     try { window.Beach?.step?.(t, dt); } catch (e) { console.warn('beach', e); }   // M44
     stepCamera(dt);
     const now = Date.now();
-    for (const e of [...bubbles]) if (now - e.at > BUBBLE_MS || !walkers.has(e.w.key)) dropBubble(e);
+    for (const e of [...bubbles]) if (now - e.at > (e.ms || BUBBLE_MS) || !walkers.has(e.w.key)) dropBubble(e);
   }
   const now2 = () => performance.now();
   // the page's markHoldouts boxes: each chatter's emote, name pill and a bubble's tail room, with its depth line
@@ -2831,7 +2877,7 @@ export function makeCrowd(E) {
     addEventListener('visibilitychange', send);
     addEventListener('pagehide', (e) => { if (e.persisted) return; closed = true; fetch('/ctl/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: PAGE_ID, closed: true }), keepalive: true }).catch(() => {}); });
   }
-  const camText = () => `${cam.z.toFixed(2)}${director.follow ? ' follow ' + director.follow.w.nick : director.spot ? ' spot ' + director.spot.name : events.camera ? ' show' : ''}${director.on ? '' : ' (director off)'}`;
+  const camText = () => `${cam.z.toFixed(2)}${director.follow ? ' follow ' + director.follow.w.nick : director.spot ? ' spot ' + director.spot.name + (director.spot.hold ? ` [held ${director.spot.key}]` : '') : events.camera ? ' show' : ''}${director.on ? '' : ' (director off)'}`;
   function stats() {
     const all = [...walkers.values()];
     return { walkers: walkers.size, dancers: all.filter(isDancer).length, onFloor: all.filter((w) => onDance(w.x, w.y)).length,

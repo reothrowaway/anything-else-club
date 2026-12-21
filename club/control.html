@@ -34,6 +34,7 @@
   .party span { flex: 1 1 260px; font-size: 14px; }
   #partyLights { flex: 1 1 290px; min-height: 60px; border-radius: 10px; border: 2px solid #ff85ec;
     background: linear-gradient(110deg,#772073,#422690 65%,#115477); font-weight: 800; font-size: 18px; }
+  [data-peek][aria-pressed=true] { color: #141327; border-color: #ffe2a3; background: #ffd27a; }
   #partyLights[aria-pressed=true] { color: #141327; border-color: #affff4; background: linear-gradient(110deg,#ff9fe9,#86fffb);
     box-shadow: 0 0 16px #27ffe452; }
   #partyLights:hover { border-color: white; }
@@ -139,8 +140,8 @@
   </section>
 
   <section class="camera">
-    <h2>Camera <span class="tag both">Club + beach</span></h2>
-    <p class="lead">The director moves the camera by itself; the buttons take over for a moment.</p>
+    <h2>Camera zoom-ins <span class="tag both">Club + beach</span></h2>
+    <p class="lead">The director moves the camera by itself. With it on, a zoom-in button takes over for a moment; with it off, a zoom-in stays until you press the same button again (or Wide).</p>
     <fieldset id="cset" disabled>
       <label><input type="checkbox" id="dir"> Camera director</label>
       <p class="help">Follows new arrivals and looks at busy spots (the dance floor, the bar, a talking group), then goes back to the wide view.</p>
@@ -152,10 +153,10 @@
         <button data-cmd="random">Someone now</button><span>A random chatter in the club.</span>
         <button data-cmd="wide">Wide</button><span>Back to the whole club.</span>
       </div>
-      <div class="row"><span class="note">Look at:</span><button data-peek="dance">Dance floor</button><button data-peek="dj">DJ</button><button data-peek="bar">Bar</button><button data-peek="jukebox">Jukebox</button><button data-peek="talk">Busiest group</button><button data-peek="screen">Screen</button></div>
+      <div class="row"><span class="note">Zoom in on:</span><button data-peek="dance">Dance floor</button><button data-peek="dj">DJ</button><button data-peek="bar">Bar</button><button data-peek="jukebox">Jukebox</button><button data-peek="talk">Busiest group</button><button data-peek="screen">Screen</button></div>
       <div class="row"><input id="nick" placeholder="chat name" size="16" autocomplete="off"><button id="follow">Follow this chatter</button></div>
     </fieldset>
-    <p class="help">At the beach the buttons pick the beach's spots: Dance floor = the bonfire, DJ = the lifeguard tower, Bar = the cafecito cart (or the bonfire), the others = the busiest group.</p>
+    <p class="help">Director off: the lit zoom-in button is the one holding the camera; press it again to go back to the wide view, or press another to move there. At the beach the buttons pick the beach's spots: Dance floor = the bonfire, DJ = the lifeguard tower, Bar = the cafecito cart (or the bonfire), the others = the busiest group.</p>
     <details><summary>Keys on the club page</summary><p class="help">Only when the club page is open in a browser with the keyboard on it (not in OBS): F follow the next arrival · R someone now · W or Esc wide · D director on/off · T stop the show · Alt+C opens this panel.</p></details>
   </section>
 
@@ -191,6 +192,7 @@
       </table>
       <div class="row"><button id="vipadd">+ Add a VIP</button></div>
       <label>VIPs keep their place for <input type="number" id="vipMinutes" min="5" max="600" step="5"> minutes after their last message</label>
+      <p class="help">Destiny is above every tier: once he is in, he never leaves to make room and keeps the Dear Leader's gold glow and title.</p>
       <h3>Supporters</h3>
       <label><input type="checkbox" id="supporters"> Supporters grow, glow and stay</label>
       <table class="facts">
@@ -231,6 +233,7 @@
       <label>Speech bubble style <select id="bubstyle"><option value="0">Old dialog box</option><option value="1">Marquee</option><option value="2">Ticket stub</option><option value="3">Neon</option><option value="4">Comic</option><option value="5">RPG window</option></select></label>
       <label>Where bubbles go <select id="bubmode"><option value="static">Right above the chatter (may overlap)</option><option value="leash">Kept apart, on a short leash</option><option value="stack">Stacked so none overlap</option></select></label>
       <label>At most <input type="number" id="bubbles" min="2" max="14" step="1"> bubbles on screen</label>
+      <p class="help">When that many are up, the least important go first: emote-only messages (5 s), then short text (7 s); long messages rank highest and stay longer (up to 12 s).</p>
       <div class="rng"><span>Resting view</span><input type="range" id="widezoom" min="1" max="1.6" step="0.01"><output id="widezoom-v"></output></div>
       <p class="help">The camera's view between shots: 1x = the whole club, 1.25x = the default. The director still goes to the parts outside it.</p>
       <h3>Living details</h3>
@@ -606,6 +609,7 @@
       const box = $('nowlist'); box.textContent = '';
       showWarn();
       if (!screens.length) { box.textContent = 'no club page is open on this club'; return; }
+      window.syncHeldPeek?.(screens);
       for (const s of screens.sort((a, b) => (b.obs - a.obs) || a.id.localeCompare(b.id))) {
         const d = document.createElement('div'); d.className = 'scr';
         const look = s.look === 'off' ? 'no filter' : (D.presets[Number(s.look)] || s.look || '?');
@@ -614,7 +618,7 @@
         d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${num(s.chatters?.dgg)} DGG + ${num(s.chatters?.kick)} Kick chatters, ${num(s.jannies)} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${num(s.fps) ? ` · ${num(s.fps)} fps` : ''}${s.res ? ' · <span class="rs"></span>' : ''}${num(s.age) > 6000 ? ` · last heard ${Math.round(num(s.age) / 1000)} s ago` : ''}`;
         d.querySelector('b').textContent = s.label || (s.obs ? 'OBS' : s.path === '/club/index-qa.html' ? 'QA page' : s.path === '/classic.html' || s.path === '/club/index.html' ? 'regular club' : 'page');
         if (s.scene) d.querySelector('.sc').textContent = s.scene;
-        d.querySelector('.c').textContent = s.camera;
+        d.querySelector('.c').textContent = String(s.camera || '').replace(/ \[held \w+\]/, ' (held)');
         if (s.res) d.querySelector('.rs').textContent = s.res;   // render resolution (owner, 13 Dec 2026)
         d.querySelector('.l').textContent = look;
         if (s.event) d.querySelector('.e').textContent = s.event;
@@ -671,7 +675,22 @@
     const r = await post('/ctl/cmd', { cmd: 'test', what: b.dataset.test, src: $('tsrc').value });
     if (r) toast(`Test: ${b.textContent} · ${told(r)}`);
   };
-  for (const b of document.querySelectorAll('[data-peek]')) b.onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'peek', spot: b.dataset.peek }); if (r) toast(`Looking at: ${b.textContent}`); };
+  // Z1 (owner, 21 Dec 2026): with the director off a zoom-in holds until its button is pressed again; the club page
+  // reports the held one in its camera text ("[held dance]"), so the lit button follows the page
+  let heldPeek = '', heldAt = 0;
+  const showHeld = () => { for (const p of document.querySelectorAll('[data-peek]')) p.setAttribute('aria-pressed', String(p.dataset.peek === heldPeek)); };
+  window.syncHeldPeek = (screens) => {
+    if (Date.now() - heldAt < 4000 || !screens.length) return;
+    const s = screens.find((x) => x.obs) || screens[0], m = /\[held (\w+)\]/.exec(String(s.camera || ''));
+    heldPeek = m ? m[1] : ''; showHeld();
+  };
+  for (const b of document.querySelectorAll('[data-peek]')) b.onclick = async () => {
+    const spot = b.dataset.peek, dirOn = $('dir').checked, release = !dirOn && heldPeek === spot;
+    const r = await post('/ctl/cmd', { cmd: 'peek', spot });
+    if (!r) return;
+    heldPeek = dirOn || release ? '' : spot; heldAt = Date.now(); showHeld();
+    toast(release ? 'Back to the wide view' : dirOn ? `Zooming in on: ${b.textContent} for a moment (turn the director off to keep it there)` : `Zoomed in on: ${b.textContent}. It stays until you press it again`);
+  };
   $('follow').onclick = async () => { const nick = $('nick').value.trim(); if (!nick) return; const r = await post('/ctl/cmd', { cmd: 'follow', nick }); if (r) toast(`Following ${nick} (if they're in the club)`); };
   for (const b of document.querySelectorAll('[data-cmd]')) b.onclick = async () => {
     const r = await post('/ctl/cmd', { cmd: b.dataset.cmd });

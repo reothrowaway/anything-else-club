@@ -1723,7 +1723,7 @@ export function makeBeach(E) {
     return best.length ? [best.reduce((n, w) => n + w.x, 0) / best.length,
       best.reduce((n, w) => n + w.y, 0) / best.length] : showCenter('sand');
   }
-  function peekBeach(name, crowd) {
+  function peekBeach(name, crowd, hold) {
     const spots = ['dance', 'dj', 'bar', 'jukebox', 'screen', 'talk'];
     const pick = spots.includes(name) ? name : spots[Math.floor(Math.random() * spots.length)];
     let at, label;
@@ -1736,7 +1736,9 @@ export function makeBeach(E) {
     } else { at = busyGroup(crowd); label = crowd.length ? 'busiest beach group' : 'open sand'; }
     C.endFollow();
     C.director.turnAt = 0;
-    C.director.spot = { name: label, x: at[0], y: at[1] - 42, z: C.director.zoom, until: performance.now() + 7000 };
+    // Z1 (owner, 21 Dec 2026): with the director off a panel zoom-in holds until pressed again; the busiest group is re-aimed
+    const re = () => { const p = pick === 'talk' || (pick !== 'dance' && pick !== 'dj' && pick !== 'bar') ? busyGroup(beachCrowd()) : at; return { x: p[0], y: p[1] - 42, z: C.director.zoom }; };
+    C.director.spot = { name: label, key: pick, hold: !!hold, re, x: at[0], y: at[1] - 42, z: C.director.zoom, until: hold ? Infinity : performance.now() + 7000 };
     return label;
   }
   // The page owns the director's settings, interval and choice of turn. Pick from walkers physically on the sand.
@@ -1761,7 +1763,8 @@ export function makeBeach(E) {
       note('wide: beach landing view');
     } else if (m.cmd === 'peek') {
       d.wantNext = false; nextArrivals = null;
-      note('peek: ' + peekBeach(m.spot, crowd));
+      if (!d.on && d.spot?.hold && d.spot.key === m.spot) { d.spot = null; note('peek: back to the beach view'); }
+      else { const label = peekBeach(m.spot, crowd, !d.on); note('peek: ' + label + (d.on ? ' (a short look, the director is on)' : ' (holding until you press it again)')); }
     } else {
       const w = m.cmd === 'follow' ? crowd.find((v) => v.nick.toLowerCase() === String(m.nick).toLowerCase()) :
         crowd[Math.floor(Math.random() * crowd.length)];
@@ -1783,7 +1786,7 @@ export function makeBeach(E) {
     if (d.follow && (!onSand(d.follow.w) || C.walkers.get(d.follow.w.key) !== d.follow.w ||
         t - d.follow.since > (d.follow.max || followSeconds * 1000))) C.endFollow();
     const L = landingCam(), f = d.follow;
-    const target = C.events.camera || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
+    const target = (d.spot?.hold && d.spot) || C.events.camera || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
     if (!beachShot) beachShot = { ...L, vx: 0, vy: 0, vz: 0 };
     const s = beachShot, z = clamp(target.z, 1, 3), h = P.m.stage?.[1] || 2688;
     const bounded = (x, y, zoom) => [clamp(x, 960 / zoom, 1920 - 960 / zoom), clamp(y, 540 / zoom, h - 540 / zoom)];
