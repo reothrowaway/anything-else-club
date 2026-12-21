@@ -1867,3 +1867,8 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   labeled images, the strips and a 47 s MP4. Owner: "Ship it". **X1 SHIPPED**: `club/3d-ending.js` and `NOTES-X1.md`
   from astra-x1 onto main (backup `logs/bak-before-x1/`); main checked headless (82 real chatters, live WebGL ending,
   0, 13, 16 and 30 s frames, 0 page errors); deployed club, testclub and test3dclub.
+
+## 21 Dec 2026 - Claude: rules trimmed (owner: "Yes merge and push")
+- `AGENTS.md`: models, the 90% rule, Fast mode, reviews and QA now live only in `../standby/AGENTS.md` and
+  `../standby/docs/workflows/`. The expired Terra, Sol and Fable exceptions are gone. `tools/astra-job.sh` uses the default
+  speed tier from 1 Jan 2027, when Fast counts double. Docs and tools only, no club deploy.
