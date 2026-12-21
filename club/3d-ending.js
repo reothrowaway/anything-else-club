@@ -728,23 +728,12 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     scene.add(body,shadow); reflections.add(mirror);
     return {body,mirror,shadow,u,decals,mark:{},label:{xy:[0,0],head:[0,0],alpha:1}};
   }
-  // Existing routes are sampled without consuming their waypoints. The page
-  // resumes from exactly the same x,y, script and reserved spot at time zero.
-  function walk(w,t){
-    let x=w.x,y=w.y;
-    if(w.pause<=0 && !w.atMark && Number.isFinite(w.tx+w.ty)){
-      let d=t*78*(w.slow||1);
-      const n=w.path?.length||0;
-      for(let i=0;i<=n;i++){
-        const a=i<n?w.path[i][0]:w.tx, b=i<n?w.path[i][1]:w.ty;
-        const len=Math.hypot(a-x,b-y), f=len?Math.min(1,d/len):1;
-        x+=(a-x)*f; y+=(b-y)*f;
-        d-=len;
-        if(d<=0) break;
-      }
-    }
+  // (owner, 21 Dec 2026: Sunset should start "seamless ... the emotes should move around like they do normally") the
+  // page keeps walking the beach chatters through the live ending, so each is drawn where the page has them right now.
+  // (It used to freeze them and sample their routes ahead, which showed the moment the button was pressed.)
+  function walk(w){
     const h=w.wade ? .058 : Math.max(.024,Math.min(.16,w.fy||0));
-    return at(x,y,h);
+    return at(w.x,w.y,h);
   }
   const tracks=spec.tracks.slice().reverse().map(points=>{
     let length=0;
@@ -894,7 +883,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     }
     if(beachAlpha>0) for(const w of C.walkers.values()){
       if(!w.sprite?.visible || !w.beach || !w.feet) continue;
-      const p=walk(w,t);
+      const p=walk(w);
       const kit=w.beach.boardParts;
       if(kit){
         // Same stroke cell, grip point and heading as the page in both directions.

@@ -2478,7 +2478,8 @@ export function makeCrowd(E) {
     }
     w.seq ??= walkerSeq++;
     // (owner, 13 Dec 2026: supporters' "name tags are always visible"; Dear Leader's too, with his title under it)
-    const named = NAMES === 'always' || w.sup || w.gold || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w));
+    const named = NAMES === 'always' || w.sup || w.gold || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w ||
+      w.sunsetName));   // (set at the Sunset press, cleared when it stops)
     // 3D: where the chatter stands, and the cutout
     w.fy = fy(w, E.heightAt(w.x, depthY(w)), dt);
     feetOf(w, feet);
@@ -2681,7 +2682,7 @@ export function makeCrowd(E) {
       // Show casts, door lines and the beach release walkers on their own clocks.
       if (ctl.partyLights && w.group && isDancer(w) && isFree(w) && !w.beach && !w.held && !w.l3Held && !E.quickdraw?.running) leaveGroup(w);
       soloSpeech(w, dt);
-      if ((w.beach || w.couple) && window.Beach?.ending?.active) continue;
+      if (w.couple && window.Beach?.ending?.active) continue;   // (21 Dec 2026: beach chatters keep walking through the live Sunset)
       if ((w.held || (w.l3Held && !w.script && !w.leaving)) && w.pause < 0.5) w.pause = 0.5; // Q5A
       if (w.pause > 0) {
         w.pause -= dt;

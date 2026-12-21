@@ -1828,3 +1828,19 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - Checked headless (real chat, 47-62 chatters, ports 18773/18774, 0 page errors): at 9, 11 and 13 s the chatters are on
   screen through the turn; the camera leaves them by about 14-15 s, so nothing is left on screen when the fade runs;
   the couple shows at 28 s. Backup: `logs/bak-before-endfade/`.
+
+## 21 Dec 2026 - Sunset starts seamlessly: chatters keep walking, bubbles and names stay (Claude Opus 5.5, no Codex session)
+
+- Owner: pressing Sunset made every emote freeze, their chat bubbles vanish and names go; it should be seamless, "people
+  that are looking at this don't even notice".
+- Causes: the live ending froze the page's beach chatters (`3d-crowd.js` and `3d-beach.js` skipped them while the
+  ending ran; `3d-ending.js` drew them at a route sampled ahead from the frozen spot), hid the whole bubble layer, and
+  the end of the director's follow took the followed chatter's name box with it.
+- Fix: the beach chatters keep their page life through the live Sunset (the couple still walks its own track) and the
+  ending draws each at the page's current spot; the bubble layer stays on (bubbles follow the heads in the sunset camera
+  and go when the chatter leaves the picture); the chatter being followed at the press keeps the name box until Sunset
+  stops (`w.sunsetName`). The `?ending=video` rollback is unchanged.
+- Checked headless (real chat, 31-44 chatters, ports 18773/18774, 0 page errors): over the 1.4 s handover no chatter's
+  head moved faster than 400 px/s between 60 ms samples (66 samples); bubbles 4-5 before, 3-5 during; the followed
+  chatter's name stays on from the press through the crossfade; Reverse Sunset back to the beach works, bubble layer on,
+  no names left forced. Backup: `logs/bak-before-endstart/`.

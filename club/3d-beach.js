@@ -1318,7 +1318,7 @@ export function makeBeach(E) {
         continue;
       }
       const b = w.beach;
-      if (B.ending?.active || !b || b.show || b.paddling || w.couple) continue;   // R2: riders, shows and the ending's couple walk their own paths
+      if (!b || b.show || b.paddling || w.couple) continue;   // R2: riders, shows and the ending's couple walk their own paths (21 Dec 2026: the rest go on through the live Sunset)
       if (b.gone) { if (w.atMark) { finishExit(w); } continue; }
       if (!picks.held(b) && refreshDance(w)) continue; // Q5A
       if (b.spot && !b.there && w.atMark) arrive(w, t);
@@ -1992,7 +1992,10 @@ export function makeBeach(E) {
     if (!B.ending) B.sup?.clear(); // Keep a live rider through the handoff.
     C.events.interrupt('ending');
     E.resetCamera();   // Q5B: the movie's anchors assume the landing shot without wheel zoom.
+    // (21 Dec 2026, seamless Sunset) the chatter the director was following keeps their name box through the ending
+    const followed = C.director.follow?.w;
     clearBeachShot();
+    if (followed && B.ending) followed.sunsetName = true;
     if (B.mode === 'ended') stopEnding();
     const L = landingCam(), from = { x: C.cam.x, y: C.cam.y, z: C.cam.z };
     if (Math.hypot(L.x - from.x, L.y - from.y, 500 * (L.z - from.z)) > 2) {
@@ -2047,7 +2050,8 @@ export function makeBeach(E) {
     if (B.ending) {
       live = true;
       overlay.style.display = 'block';
-      document.getElementById('bubbles').style.visibility = 'hidden';
+      // (owner, 21 Dec 2026: "we should still have the chat bubbles, the name tags") the live Sunset keeps the bubbles:
+      // each follows its chatter's head in the sunset camera and goes when they leave the picture
       couple = { state: 'wait', who: [], roles:preparePair() };
       B.ending.roles = couple.roles;
       B.ending.begin(FADE_MS);
@@ -2076,6 +2080,7 @@ export function makeBeach(E) {
   function restoreActorLayer(w) { w.over = null; }   // 3D: back to their own place in the room
   function stopEnding() {
     if (!video && !B.ending) return;
+    for (const w of C.walkers.values()) w.sunsetName = false;
     hideTitle();
     B.ending?.stop();
     if (B.ending) B.ending.roles = null;
