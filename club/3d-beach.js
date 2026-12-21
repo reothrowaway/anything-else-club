@@ -1755,6 +1755,7 @@ export function makeBeach(E) {
     const d = C.director, crowd = beachCrowd();
     C.events.interrupt('panel ' + m.cmd);
     if (m.cmd === 'next') {
+      if (d.spot?.hold) d.spot = null; if (d.follow?.hold) C.endFollow();   // Z4: a held view gives way
       d.wantNext = true; nextArrivals = new WeakSet(crowd);
       note('next: waiting for the next beach arrival');
     } else if (m.cmd === 'wide') {
@@ -1768,7 +1769,7 @@ export function makeBeach(E) {
     } else {
       const w = m.cmd === 'follow' ? crowd.find((v) => v.nick.toLowerCase() === String(m.nick).toLowerCase()) :
         crowd[Math.floor(Math.random() * crowd.length)];
-      if (w) { nextArrivals = null; C.startFollow(w); note(m.cmd + ': following ' + w.nick + ' at the beach'); }
+      if (w) { nextArrivals = null; C.startFollow(w, undefined, !d.on); note(m.cmd + ': following ' + w.nick + ' at the beach' + (d.on ? '' : ' (holding: the director is off)')); }
       else note(m.cmd + ': ' + (m.cmd === 'follow' ? m.nick + ' is not at the beach' : 'no beach chatters yet'));
     }
   }
@@ -1779,14 +1780,14 @@ export function makeBeach(E) {
       const w = beachCrowd().find((v) => !nextArrivals.has(v));
       if (w) {
         const manual = d.wantNext;
-        C.startFollow(w); nextArrivals = null;
+        C.startFollow(w, undefined, manual && !d.on); nextArrivals = null;
         if (manual) note('next: following ' + w.nick + ' at the beach');
       }
     }
     if (d.follow && (!onSand(d.follow.w) || C.walkers.get(d.follow.w.key) !== d.follow.w ||
-        t - d.follow.since > (d.follow.max || followSeconds * 1000))) C.endFollow();
+        (!d.follow.hold && t - d.follow.since > (d.follow.max || followSeconds * 1000)))) C.endFollow();
     const L = landingCam(), f = d.follow;
-    const target = (d.spot?.hold && d.spot) || C.events.camera || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
+    const target = (d.spot?.hold && d.spot) || (!f?.hold && C.events.camera) || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
     if (!beachShot) beachShot = { ...L, vx: 0, vy: 0, vz: 0 };
     const s = beachShot, z = clamp(target.z, 1, 3), h = P.m.stage?.[1] || 2688;
     const bounded = (x, y, zoom) => [clamp(x, 960 / zoom, 1920 - 960 / zoom), clamp(y, 540 / zoom, h - 540 / zoom)];

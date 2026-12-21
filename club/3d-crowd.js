@@ -1105,10 +1105,12 @@ export function makeCrowd(E) {
     const ch = c - target, tmp = (v + o * ch) * dt;
     return [target + (ch + tmp) * e, (v - o * tmp) * e];
   }
-  function startFollow(w, z) {
+  // Z4 (owner, 21 Dec 2026): a follow from the panel or the keys with the director off (`hold`) stays on the chatter until
+  // they leave, or Wide / another camera button / a panel show takes over; no 22 s limit
+  function startFollow(w, z, hold) {
     if (!w || walkers.get(w.key) !== w) return;
     director.spot = null;
-    director.follow = { w, since: performance.now(), lx: null, ly: null, ax: 0, ay: 0, tx: null, ty: null, endAt: 0, z };
+    director.follow = { w, since: performance.now(), lx: null, ly: null, ax: 0, ay: 0, tx: null, ty: null, endAt: 0, z, hold: !!hold };
     director.wantNext = false; director.turnAt = 0;
   }
   function endFollow() {
@@ -1119,12 +1121,12 @@ export function makeCrowd(E) {
   function directorArrival(w) {
     if (window.Beach?.active) return;
     if (director.follow || director.spot || events.running?.ownsCamera) return;
-    if (director.wantNext || (director.on && performance.now() >= director.next)) startFollow(w);
+    if (director.wantNext || (director.on && performance.now() >= director.next)) startFollow(w, undefined, director.wantNext && !director.on);
   }
-  function followSomeone(nick) {
+  function followSomeone(nick, hold) {
     const key = nick?.toLowerCase();
     const list = [...walkers.values()].filter((w) => !w.leaving && !(w.hold > 0) && (!key || w.nick.toLowerCase() === key));
-    if (list.length) startFollow(list[Math.floor(Math.random() * list.length)]);
+    if (list.length) startFollow(list[Math.floor(Math.random() * list.length)], undefined, hold);
     return list.length > 0;
   }
   function peekSpots() {
@@ -1162,7 +1164,10 @@ export function makeCrowd(E) {
       re: () => peekSpots().find((x) => x.name === key) };
     return true;
   }
+  function releaseHeld() { if (director.spot?.hold) director.spot = null; if (director.follow?.hold) endFollow(); }
   function stepHeldSpot(now) {
+    const f = director.follow;
+    if (f?.hold && director.on) { f.hold = false; f.since = now; }   // Z4: the director is back: the follow ends as usual
     const s = director.spot;
     if (!s?.hold) return;
     if (director.on) { s.hold = false; s.until = now + PEEK_LEN; return; }   // the director is back: it ends like a normal look
@@ -1218,7 +1223,7 @@ export function makeCrowd(E) {
     let tx0 = 960, ty0 = 540, tz = WIDE_Z;
     if (f) {
       const w = f.w, gone = walkers.get(w.key) !== w;
-      if (!f.endAt && (gone || w.leaving || now - f.since > (f.max || FOLLOW_MAX))) f.endAt = now + (gone ? 0 : 1600);
+      if (!f.endAt && (gone || w.leaving || (!f.hold && now - f.since > (f.max || FOLLOW_MAX)))) f.endAt = now + (gone ? 0 : 1600);
       if (f.endAt && now >= f.endAt) endFollow();
       else if (!gone) {
         const x = w.x, y = w.y - emHOf(w) * scaleAt(w) * 0.6;
@@ -1249,8 +1254,8 @@ export function makeCrowd(E) {
     const beachKey = { f: 'next', r: 'random', w: 'wide', escape: 'wide' }[k];
     if (beachKey === 'wide') E.resetCamera();
     if (beachKey && window.Beach?.active && window.Beach.onCmd({ cmd: beachKey })) return;
-    if (k === 'f') director.wantNext = true;
-    else if (k === 'r') followSomeone();
+    if (k === 'f') { releaseHeld(); director.wantNext = true; }
+    else if (k === 'r') followSomeone(undefined, !director.on);
     else if (k === 'w' || k === 'escape') { director.wantNext = false; director.spot = null; endFollow(); }
     else if (k === 'd') director.on = !director.on;
   });
@@ -1894,7 +1899,7 @@ export function makeCrowd(E) {
     const show = SHOWS[kind];
     const c = show.cast(manual, who);
     if (!c) return false;
-    director.follow = null;
+    if (manual || !director.follow?.hold) director.follow = null;   // Z4: a timed show leaves a held follow alone
     if (manual || !director.spot?.hold) director.spot = null;   // Z1: a timed show leaves a held zoom-in alone
     if (beachShows()) director.turnAt = 0;   // pick a fresh automatic turn after this show
     const s = show.start(c);
@@ -2143,9 +2148,9 @@ export function makeCrowd(E) {
     else if (m.cmd === 'reload') setTimeout(() => location.reload(), rnd(0, 3000));
     else if (['next', 'random', 'wide', 'follow', 'peek'].includes(m.cmd)) {
       events.interrupt('panel ' + m.cmd);
-      if (m.cmd === 'next') director.wantNext = true;
-      else if (m.cmd === 'random') followSomeone();
-      else if (m.cmd === 'follow') m.found = followSomeone(m.nick);
+      if (m.cmd === 'next') { releaseHeld(); director.wantNext = true; }
+      else if (m.cmd === 'random') followSomeone(undefined, !director.on);
+      else if (m.cmd === 'follow') m.found = followSomeone(m.nick, !director.on);
       else if (m.cmd === 'wide') { director.wantNext = false; director.spot = null; endFollow(); }
       else if (m.cmd === 'peek') {
         if (!director.on && director.spot?.hold && director.spot.key === m.spot) { director.spot = null; m.peekSaid = 'back to the wide view'; }

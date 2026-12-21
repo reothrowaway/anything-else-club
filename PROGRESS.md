@@ -1808,3 +1808,11 @@ Owner asks (21 Dec 2026), mainly code, so Claude did them (20 Dec rule):
   overlap only drops equal or lower tiers.
 Checked locally (18773/18774, real chat, 94 chatters, 30 fps, 0 page/panel errors): hold, release, re-aim, director-on
 short look, tier 3 for Destiny. Backups: `logs/bak-before-z1/`.
+
+## 21 Dec 2026 - Z4: follows hold with the director off (Claude Opus 5.5, no Codex session)
+Owner: "make follows stay on the chatter too when director is off". A follow started from the panel (Follow the next
+arrival, Someone now, Follow this chatter) or the keys (F, R) with the director off now stays on the chatter until they
+leave, or Wide / another camera button / a panel show; no 22 s limit (`hold` on `director.follow`, club and beach). Timed
+shows leave it alone; turning the director on lets it end as usual. "Follow the next arrival" first releases a held
+zoom-in or follow. Checked locally (real chat, 128 chatters, 30 fps, 0 errors): held 37 s+, Wide releases, next after a
+held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
