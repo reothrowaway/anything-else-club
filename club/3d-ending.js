@@ -778,8 +778,12 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     // (owner, 13 Dec 2026: "the emotes fade way too early when they get too close to the camera") the Close-up fade scales
     // all three fades below: 1 = the E1 fade, lower = later and smaller, 0 = none. The owner tried it on a panel slider
     // and picked 2% ("by default, the close-up fade should be at 2% ... remove that option from the control panel")
-    const nearK=.02, late=(1-nearK)*3;
-    const beachAlpha=nearK>0 ? 1-T.MathUtils.smoothstep(t,5.25+late,6.5+late) : 1; // review nit: a short fade so no half-transparent ghosts linger over the sand
+    const nearK=.02;
+    // (owner, 21 Dec 2026: the emotes vanished as the camera began its right turn at 8-9 s; "the emotes should fade later
+    // ... when you can see the beach to the right, and the sunset") the beach chatters stay through the turn and fade at
+    // 18.5-20 s, as the sun and the cove come into view and long after the camera has left them. A short fade keeps no
+    // half-transparent ghosts on the sand. The ending's couple (roles) never fades.
+    const beachAlpha=1-T.MathUtils.smoothstep(t,18.5,20);
     const leaving=T.MathUtils.smoothstep(t,.8,2.4);
     const projection=cam.projectionMatrix.elements;
     const reflect=E.q.get('refl')!=='0' && (E.q.has('chrefl')?E.q.get('chrefl')!=='0':E.crowd.ctl.reflections!==false);

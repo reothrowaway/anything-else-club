@@ -1816,3 +1816,15 @@ leave, or Wide / another camera button / a panel show; no 22 s limit (`hold` on 
 shows leave it alone; turning the director on lets it end as usual. "Follow the next arrival" first releases a held
 zoom-in or follow. Checked locally (real chat, 128 chatters, 30 fps, 0 errors): held 37 s+, Wide releases, next after a
 held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
+
+## 21 Dec 2026 - Ending: beach chatters stay through the right turn (Claude Opus 5.5, no Codex session)
+
+- Owner (voice, 21 Dec): in Sunset the emotes vanished as the camera began turning right; they should fade later, "when
+  you can see the beach to the right, and the sunset", and the ending's two emotes must not fade.
+- Cause: `club/3d-ending.js` faded every beach chatter by time alone, 8.2-9.4 s into the move (the E1 5.25-6.5 s fade,
+  pushed back by the 2% close-up setting), just as the turn speeds up. Not the camera distance.
+- Fix: the beach chatters' fade is now 18.5-20 s, as the sun and the cove come into view. The couple (roles, from
+  27.5 s) is drawn without any fade, as before.
+- Checked headless (real chat, 47-62 chatters, ports 18773/18774, 0 page errors): at 9, 11 and 13 s the chatters are on
+  screen through the turn; the camera leaves them by about 14-15 s, so nothing is left on screen when the fade runs;
+  the couple shows at 28 s. Backup: `logs/bak-before-endfade/`.
