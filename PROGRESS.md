@@ -1844,3 +1844,26 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   head moved faster than 400 px/s between 60 ms samples (66 samples); bubbles 4-5 before, 3-5 during; the followed
   chatter's name stays on from the press through the crossfade; Reverse Sunset back to the beach works, bubble layer on,
   no names left forced. Backup: `logs/bak-before-endstart/`.
+
+## 21 Dec 2026 - X1: wave glints during Sunset (Codex 01a299eb-1aa1-7f50-9916-bac8cc351893)
+
+- The parallel beach streaks and the two orange bands crossing open water at 16 s both came from fixed-axis shore
+  lights. Projecting the two western torch lines reproduced their positions. The sun glitter is separate.
+- In `club/3d-ending.js` each lamp now casts a short broken reflection toward the viewer. Open water catches teal and
+  peach highlights on moving wave tops. Reused the noise sample and skipped the lamps offshore. No extra pass or art.
+- Real-chat headless Edge checks covered 51 matched times in each of the before and after strips, a fixed view
+  through the ambient clock wrap, all four sizes, the opening, Reverse Sunset and the banner. Zero page errors.
+  Uncapped 1080p stats showed 120 fps with 18 and 19 chatters in short samples on a shared GPU.
+- Independent Opus review of `3d8430b` passed with nits. Fix 1 (21 Dec, same session) extends the viewer-aligned shore
+  reflections to 18 m with brighter, broken peaks. At 13 s the water is beyond the foreground torch, so the column
+  now catches crests there and fades as the camera passes the light. Tightened the cyan tips, dropped the tiny offset
+  and carried gold closer to the horizon. No new passes or textures.
+- Checked the revised 51-frame strip, wave clock wrap, time-zero match and Reverse Sunset from 16 s to the beach
+  with 90 real chatters. Zero page errors. All 12,864 banner water and surf samples matched. The 1080p page reported
+  119 fps with 71 chatters and 120 with 77. Test server on 18785 and muted Edge closed. Local branch only.
+  `NOTES-X1.md` links the `-fix1` pictures in `qa/x1/`.
+- 21 Dec 2026 (Claude): Opus re-review of fix1 36e0564: PASS WITH NITS; took the nit (the facet step's `fwidth` moved out
+  of the tag branches, 7be1868, rendered again with 117 real chatters, same frame, 0 errors). Sent the owner the three
+  labeled images, the strips and a 47 s MP4. Owner: "Ship it". **X1 SHIPPED**: `club/3d-ending.js` and `NOTES-X1.md`
+  from astra-x1 onto main (backup `logs/bak-before-x1/`); main checked headless (82 real chatters, live WebGL ending,
+  0, 13, 16 and 30 s frames, 0 page errors); deployed club, testclub and test3dclub.

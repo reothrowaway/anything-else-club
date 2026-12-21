@@ -154,6 +154,15 @@ export async function makeEnding(E) {
       uniform sampler2D damp,shore;
       uniform vec2 cove;
       uniform vec4 lights[6];
+      // The camera crosses the shoreline looking out to sea. Let scattered
+      // light reach crests beyond a foreground lamp as well as those between
+      // it and the eye. Fade the column as the viewer passes the lamp.
+      float column(vec2 delta,vec2 sight,float eye,float drift,float width){
+        float along=dot(delta,sight), reach=abs(along);
+        float side=dot(delta,vec2(-sight.y,sight.x));
+        float d=(side+drift)/(width+.072*reach);
+        return exp(-d*d)*smoothstep(.25,3.,eye+along)*(1.-smoothstep(1.,18.,reach));
+      }
       void main(){
         float tag=floor(pigment.a*255.+.5);
         vec3 r=normalize(ray), n=normalize(cross(dFdx(p),dFdy(p)));
@@ -161,6 +170,8 @@ export async function makeEnding(E) {
         // Integer texels/s on a 256-texel repeat. Positive y is shoreward.
         float flow=mod(time,256.);
         vec2 st=p.xy*mat2(.97,.253,-.253,.97);
+        // facetUV.y's screen-space step (flow is uniform), taken here: derivatives are undefined inside the tag branches
+        float facetStep=26.*fwidth(st.y);
         vec4 swell=texture2D(noise,(st*vec2(.82,3.8)-vec2(0.,2.)*flow)/256.);
         float shade=dot(n,vec3(-.72,-.38,.58));
         vec3 c=pigment.rgb*(.82+.27*shade);
@@ -197,7 +208,7 @@ export async function makeEnding(E) {
             #ifdef SEA_CRESTS
               // B5: only the short tops of the chop riding a longer swell.
               float dash=smoothstep(.62,.84,swell.r)*smoothstep(.66,.88,chop.g);
-              c+=vec3(.08,.31,.29)*dash*smoothstep(.055,.20,incidence)*(1.-smoothstep(.0,.32,glaze));
+              c+=vec3(.08,.31,.29)*dash*smoothstep(.055,.20,incidence)*(1.-smoothstep(.0,.32,glaze))*(1.-.85*skim);
             #endif
           }else if(tag==4.){
             c=mix(vec3(.51,.31,.40),vec3(.78,.54,.52),smoothstep(.0,.32,p.z))+.045*(swell.r-.5);
@@ -235,33 +246,48 @@ export async function makeEnding(E) {
           if(tag<=3. && skim>0.){
             vec4 image=texture2D(mirrorMap,uv+(tag==2.?vec2(0.):ripple));
             c=mix(c,image.rgb,image.a*(tag==2.?.15:.76));
-            // M27's practical returns run offshore along -Y, even as the lens
-            // pans across them. Break each ribbon into shifting wave facets.
-            vec2 facetUV=p.xy*vec2(1.7,7.)-vec2(0.,3.)*flow;
-            vec3 facets=texture2D(noise,(facetUV+swell.rg*1.3)/256.).rgb;
-            float drift=(facets.x-.5)*.51+(chop.a-.5)*.21;
-            float glint=smoothstep(.22,.80,facets.g*.74+chop.r*.26);
-            float wet=tag==2.?.055:1.;
-            float shelf=1.-smoothstep(124.,129.,-p.y);
-            vec3 light=vec3(0.);
-            for(int i=0;i<6;i++){
-              vec2 delta=lights[i].xy-p.xy;
-              float fire=lights[i].w;
-              float width=mix(.29,.82,fire);
-              float side=(delta.x+drift*(1.+fire))/width;
-              float ridge=exp(-side*side);
-              float brightness=.92+.10*sin(182.212374*fract(time)+lights[i].x);
-              float energy=exp(-length(delta)*1.12)+wet*shelf*ridge*smoothstep(-.4,.4,delta.y)*(.46+1.25*glint);
-              light+=vec3(1.13,.425+.19*fire,.149+.105*fire)*energy*brightness;
+            // Thin, broken crests in the same moving water as the swell.
+            // Keep the 256 s wrap integral, including on the way back.
+            vec2 facetUV=st*vec2(5.2,26.)-vec2(2.,12.)*flow;
+            vec3 facets=texture2D(noise,facetUV/256.).rgb;
+            vec2 sight=normalize(r.xy);
+            if(tag==1.){
+              // Wider swells take over as individual ripples get too fine.
+              float nearTip=smoothstep(.71,.88,facets.b)*smoothstep(.58,.83,chop.g);
+              float farTip=smoothstep(.68,.92,chop.b)*smoothstep(.56,.82,swell.g);
+              float resolved=1.-smoothstep(.35,1.,facetStep);
+              float tip=mix(farTip,nearTip,resolved*smoothstep(.095,.21,incidence));
+              float west=dot(sight,vec2(-.967,-.253));
+              float gold=smoothstep(.46,.72,west+.26*(swell.a-.5)-.55*incidence);
+              float distant=1.-smoothstep(.035,.09,incidence);
+              tip+=gold*distant*smoothstep(.60,.82,swell.b)*smoothstep(.54,.75,swell.r);
+              vec3 tint=mix(vec3(.13,.74,.72),vec3(1.53,.55,.09),gold);
+              float shelf=1.-smoothstep(124.,129.,-p.y);
+              c+=skim*(shelf*vec3(.042,.083,.101)*(.62+swell.g)+tint*tip);
             }
-            // Tower neon and the right parasol lamps. Their centers were
-            // measured by tracing the film highlights to the wading shelf.
-            float neon=(p.x-4.34+drift*.85)/.43;
-            float festoon=(p.x-10.24+drift)/.36;
-            light+=wet*shelf*(vec3(.99,.035,.49)*exp(-neon*neon)*(.59+.73*glint)
-                            +vec3(1.,.85,.61)*exp(-festoon*festoon)*(.39+.91*glint));
-            c+=light*skim;
-            if(tag==1.) c+=skim*shelf*vec3(.042,.083,.101)*(.62+swell.g);
+            // The outermost torch is at y = -115.2 m. Skip all lights
+            // beyond the 18 m falloff plus room for the column width.
+            if(p.y > -135.){
+              float eye=dot(p.xy-cameraPosition.xy,sight);
+              float drift=(facets.x-.5)*.43+(chop.a-.5)*.24;
+              float glint=smoothstep(.49,.79,facets.g*.67+chop.r*.33);
+              float wet=tag==2.?.055:1.;
+              vec3 light=vec3(0.);
+              float flash=wet*(.045+2.05*glint);
+              for(int i=0;i<6;i++){
+                vec2 delta=lights[i].xy-p.xy;
+                float fire=lights[i].w;
+                float ridge=column(delta,sight,eye,drift,mix(.21,.56,fire));
+                float brightness=.92+.10*sin(182.212374*fract(time)+lights[i].x);
+                float energy=exp(-length(delta)*1.12)+flash*ridge;
+                light+=vec3(1.13,.425+.19*fire,.149+.105*fire)*energy*brightness;
+              }
+              // Tower neon and parasol lamps at the wading shelf.
+              float neon=column(vec2(4.34,-109.)-p.xy,sight,eye,drift,.39);
+              float festoon=column(vec2(10.24,-108.)-p.xy,sight,eye,drift,.32);
+              light+=flash*(vec3(.99,.035,.49)*neon+vec3(1.,.85,.61)*festoon);
+              c+=light*skim;
+            }
           }else if(tag<=3.){
             vec4 image=texture2D(mirrorMap,uv+ripple);
             c=mix(c,image.rgb,image.a*.67);
