@@ -483,6 +483,7 @@ export function makeCrowd(E) {
       (w.script && !w.queued && !w.beach?.spot);
   }
   function dressFromChat(w, tokens) {
+    if (w.reeducating) return;
     // U1: keep both the part and its saved costume intact. Ordinary beach
     // walkers and the entrance line also use scripted paths, but can dance.
     // (U1 review r2, Claude: protected walkers skip only the dance override, then get the normal emote update below)
@@ -540,7 +541,10 @@ export function makeCrowd(E) {
     w.dancer = d;
   }
   function setEmote(w, e) {
-    if (w.reeducated && !w.costume && PEPE_OF[e?.name] && SB.emotes.names.has(PEPE_OF[e.name])) e = { t: 'emote', name: PEPE_OF[e.name] };   // V3: reeducated stays reeducated
+    if (w.reeducated && !w.costume && isYeeName(e?.name || '')) {   // V3: reeducated stays reeducated (a Yee without a Pepe of its own: plain PEPE)
+      const to = SB.emotes.names.has(PEPE_OF[e.name]) ? PEPE_OF[e.name] : 'PEPE';
+      if (SB.emotes.names.has(to)) e = { t: 'emote', name: to };
+    }
     if (w.emote && emoteKey(w.emote) === emoteKey(e) && isYeeName(w.emote.name) === isYeeName(e.name)) return;
     w.emote = e;
     picture(w, e);
@@ -552,7 +556,7 @@ export function makeCrowd(E) {
   // actually scaled up instead"): PARDNER and YEEHAW are 100 px wide sheets, mostly empty; the figure is 38 px of them. They
   // stand a little taller than the others, and rings, shadows and drinks go by the figure's width (figA), not the sheet's
   const WIDE_SHEET = /^(PARDNER|YEEHAW)$/, WIDE_H = Math.round(H0 * 1.1), FIG_A = 1.2;
-  const wideSheet = (w) => WIDE_SHEET.test(w.emote?.name || w.name || '');
+  const wideSheet = (w) => WIDE_SHEET.test(w.emote?.name || w.name || w.pic?.name || '');
   const emHOf = (w) => { if (w.jan) return JAN_H; if (wideSheet(w)) return WIDE_H; const a = w.tex?.aspect || 1; return a > MAXW / H0 ? MAXW / a : H0; };
   // 3D: SB.faceEmote mirrors the element; here the cutout is mirrored (emote-facing.json, as the page)
   function face(w, dirX) {
@@ -1610,7 +1614,8 @@ export function makeCrowd(E) {
       },
       start(c) {
         if (beachShows()) beachShows().hold(c.w);
-        else { c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.6, 3)); }
+        else { freeSeat(c.w); if (c.w.group) leaveGroup(c.w); c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.6, 3)); }
+        c.w.reeducating = true;   // (what they type meanwhile shows in a bubble, their look waits, as in DinkDonk)
         const s = { c, step: 0, at: performance.now() };
         c.w.pose = () => reeduPose(performance.now() - s.at);
         return s;
@@ -1634,7 +1639,7 @@ export function makeCrowd(E) {
         if (s.step === 2 && e >= REEDU.win) { s.step = 3; reeduFx.win(w.x, w.y - hh - 34 * k, k); }
         return e >= REEDU.total ? 'end' : 'play';
       },
-      end(s) { if (s.step < 3) reeduFx.clear(); s.c.w.pose = null; showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
+      end(s) { reeduFx.clear(); s.c.w.reeducating = false; s.c.w.pose = null; showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
     },
     party: {
       automatic: true, small: false,
@@ -2209,7 +2214,8 @@ export function makeCrowd(E) {
       }
     } else if (m.cmd === 'runEvent' && SHOWS[m.event]) { events.interrupt('panel run'); events.request(m.event); }
     else if (m.cmd === 'reeducate') {   // V3: the panel's Reeducate on one chatter, as DinkDonk's
-      const w = [...walkers.values()].find((o) => o.nick.toLowerCase() === String(m.nick).toLowerCase() && !o.leaving);
+      const same = [...walkers.values()].filter((o) => o.nick.toLowerCase() === String(m.nick).toLowerCase() && !o.leaving);
+      const w = same.find((o) => isYeeName(o.emote?.name || '') && !o.reeducated) || same[0];
       if (!w) return `Reeducate: ${m.nick} is not here`;
       if (w.reeducated) return `Reeducate: ${w.nick} already is`;
       if (!isYeeName(w.emote?.name)) return `Reeducate: ${w.nick} wears no Yee emote`;

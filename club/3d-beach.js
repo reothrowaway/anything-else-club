@@ -1817,9 +1817,9 @@ export function makeBeach(E) {
       return true;
     }
     if (m.cmd === 'beach' || m.cmd === 'club' || m.cmd === 'ending') { if (m.cmd !== 'ending') pending = null; go(m.cmd); remember(m.cmd === 'club' ? 'club' : 'beach'); return true; }   // (the ending is at the beach too: a reload during it stays there)
-    if (B.active && (CAMERA_COMMANDS.includes(m.cmd) || m.cmd === 'runEvent')) {
+    if (B.active && (CAMERA_COMMANDS.includes(m.cmd) || m.cmd === 'runEvent' || m.cmd === 'reeducate')) {
       if (B.mode !== 'beach') { note(m.cmd + ': unavailable during ' + B.mode); return true; }
-      if (m.cmd === 'runEvent') return false;
+      if (m.cmd === 'runEvent' || m.cmd === 'reeducate') return false;
       beachCameraCommand(m); return true;
     }
     return false;

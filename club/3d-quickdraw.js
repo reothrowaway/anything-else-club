@@ -1157,16 +1157,14 @@ export function makeQuickdraw(X) {
         if (me >= MOVE.END && !s.winEl) {
           // landed on the page camera: the neon "<winner> wins!" flash, the crowd floods back and cheers
           s.phase = 'after'; s.afterAt = t;
-          // V3 (owner, 22 Dec 2026): "it should say pepe wins", "fireworks or light effects": 3d-fireworks.js listens
-          window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelwin', side: s.result.w, ms: 8000 } }));
-          s.winEl = showTxt(s.result.w === 'P' ? 'winP' : 'winY', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.08)', offset: 0.03 }, { opacity: .55, offset: 0.05 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.07 }, { opacity: 1, offset: 0.93 }, { opacity: 0 }], { duration: 3200 + WIN_HOLD, fill: 'forwards' });
+          winTitle(s);
           s.light.dim = 1; X.labels.classList.remove('qd-dim'); plates(false); s.plates = false;
           restoreLoser();
           const win = s.result.w === 'P' ? a : b; win.pose = null; win.cheerUntil = t + 3500; C.floatAt(win, '🏆', '#ffe27a');
           floodBack(t);
           C.cheer?.('__quickdraw');
         }
-        if (s.phase === 'after' && t - s.afterAt > 3600 + WIN_HOLD) return 'end';
+        if (s.phase === 'after' && t - s.afterAt > 3600 + WIN_HOLD) { s.over = true; return 'end'; }
         return 'play';
       },
       end(s) { finish(s); },
@@ -1182,6 +1180,12 @@ export function makeQuickdraw(X) {
     clearProps();
   }
   // today's finish (the beach, or ?qdmove=0): DRAW!, BANG!, the loser spins down, with the vote's winner
+  // V3 (owner, 22 Dec 2026): "it should say pepe wins", "fireworks or light effects would be cool" (3d-fireworks.js listens)
+  function winTitle(s) {
+    const side = s.result.w;
+    s.winEl = showTxt(side === 'P' ? 'winP' : 'winY', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.08)', offset: 0.03 }, { opacity: .55, offset: 0.05 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.07 }, { opacity: 1, offset: 0.93 }, { opacity: 0 }], { duration: 3200 + WIN_HOLD, fill: 'forwards' });
+    window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelwin', side, ms: 8000 } }));
+  }
   function todayFinish(s, t) {
     const { a, b, near } = s.c, e = t - s.todayAt;
     if (!s.draw && e > 400) s.draw = C.evEl('banner draw', 'DRAW!', near[0], near[1] - C.personH(near[1]) * 2.2, 99999);
@@ -1194,7 +1198,8 @@ export function makeQuickdraw(X) {
     if (s.bang) {
       const d = (e - 1400) / 1000;
       s.lose.pose = () => ({ tilt: Math.min(90, d * 260), bob: -Math.min(6, d * 10), sx: Math.cos(d * 14) });
-      if (d > 3.5) return 'end';
+      if (d > 1.6 && !s.winEl) winTitle(s);   // (V3: at the beach too)
+      if (d > 1.6 + 8.2) { s.over = true; return 'end'; }
     }
     return 'play';
   }
@@ -1222,6 +1227,7 @@ export function makeQuickdraw(X) {
     if (!s || s !== S) return;
     s.noon?.remove(); s.drawEl?.remove(); s.bangEl?.remove(); s.flashIn?.remove(); s.draw?.remove(); s.bang?.remove(); s.gun?.remove();
     const winEl = s.winEl; if (winEl) setTimeout(() => winEl.remove(), 2600);
+    if (winEl && !s.over) window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelend' } }));   // (cut short: the lights fade with the title)
     const board = s.board; if (board) { board.classList.remove('on', 'shake'); board.classList.add('off'); }   // (kept, invisible, for the next one)
     for (const d of layer.querySelectorAll('.qdvote')) d.remove();
     restoreLoser();

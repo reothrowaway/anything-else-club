@@ -250,6 +250,8 @@ export function makeFireworks(q, scene, sr, posAt) {
   let pixels, paths, show;
   const win = { side: '', duration: 0, at: 0, time: 0, gain: 0 };
   window.addEventListener('club-moment', ({ detail }) => {
+    // the duel was cut short (a camera button, Restart): fade the winner's lights with its title
+    if (detail?.kind === 'duelend' && win.side) { win.duration = Math.min(win.duration, (performance.now()-win.at)*.001 + .65); return; }
     if (detail?.kind !== 'duelwin' || (detail.side !== 'P' && detail.side !== 'Y')) return;
     win.side = detail.side;
     win.at = performance.now();
