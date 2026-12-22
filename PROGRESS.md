@@ -1909,3 +1909,12 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - Checked: no pixel differs consistently between old and new drawing, independent code review (two small points taken), main with real chat. Backup
   `logs/bak-before-perf4/`.
 - Open: the full stream load (film and encoding) and live Kick chat weren't tested. Floor mirror, car reflections and dance floor lights weren't measured alone.
+
+## 22 Dec 2026 - Dear Leader: rotating titles and a glowing red name (Claude Opus 5.6, no Codex session)
+
+- Owner: several titles under his name box, and his name "like glowing red" as the DSA script renders it; then "Ship it" on the picture.
+- `club/3d-crowd.js` `LEADER_TITLES`: eight pairs (Kim Jong Il's honorifics from Wikipedia, and the DSA script's own line for him), a random one to start with, the next
+  every 20 s with a short fade. `club/3d-test.html`: the script's red and its 2.1 s aura. Only a layer's opacity moves, so the name isn't painted again. The blue DGG outline,
+  gold emote and gold titles stay.
+- Checked with real chat and the panel's arrival test in the club and at the beach, and in Sunset (a chatter made gold for the test): 0 page errors. Backup
+  `logs/bak-before-leader/`.
