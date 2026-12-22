@@ -99,7 +99,8 @@ function flagMaterial(sunset,mirror,occl) {
       }`
   });
   mat.forceSinglePass=true;
-  occl?.patch(mat,{attr:true});
+  if (mirror && occl) occl.patch(mat).value=0; else occl?.patch(mat,{attr:true});   // V3: see the frame's mirror
+  mat.userData.qdLit=true;
   return mat;
 }
 
@@ -174,6 +175,7 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1,do
   });
   material.forceSinglePass=true;
   occl?.patch(material,{attr:true});
+  material.userData.qdLit=true;   // V3: Quickdraw dims and lights the chairs with the people
   const batches = {};
   // A second pass shares the wheel matrices. Fold the silhouette onto
   // the floor along the page camera's view, fading away from contact.
@@ -215,8 +217,10 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1,do
       fragmentShader:material.fragmentShader
     });
     mirror.forceSinglePass=true;
-    occl?.patch(mirror,{attr:true});
+    // V3: line 0, as the guests' floor copies: every drawn piece (table, stools, rail) covers the reflection
+    if (occl) occl.patch(mirror).value=0;
   }
+  mirror.userData.qdLit=true;
   const capacity=288; // 250 guests plus staff, performers and departures
   for (const [name,base] of parts) {
     const flag=name==='flag';

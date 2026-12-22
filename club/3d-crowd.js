@@ -653,7 +653,10 @@ export function makeCrowd(E) {
     'anythingelsefeelsbadman', 'anythingelsefeelsstrongman', 'Sadge', 'peepoDJ', 'PeepoClap',
   ]);
   const spriteMat = () => {
-    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .06, premultipliedAlpha: true, depthWrite: true, toneMapped: false });
+    const mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: .06, premultipliedAlpha: true, depthWrite: true, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true });
+    // V3 (owner, 22 Dec 2026): Quickdraw's two stand in the room like cardboard cutouts: `stand` 1 = the picture lies in the
+    // plane of `standAxis` and the vertical instead of turning to the camera (thin, or gone, when the camera passes its edge)
+    const stand = mat.userData.stand = { value: 0 }, standAxis = mat.userData.standAxis = { value: new THREE.Vector3(1, 0, 0) };
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
     const sharp = sharpFaces ? (mat.userData.sharp = { value: 0 }) : null;
@@ -666,14 +669,16 @@ export function makeCrowd(E) {
     // waterline, beach.js setWade; in the room the sea's own depth hides it)
     mat.onBeforeCompile = (s) => {
       s.uniforms.clubGold = gold; s.uniforms.clubCut = cut;
-      Object.assign(s.uniforms, { partyWash, partyHit, partyPower, guestLight });
+      Object.assign(s.uniforms, { partyWash, partyHit, partyPower, guestLight, stand, standAxis });
       // (M45: three's sprites take the size of their scale, not its sign: a mirrored chatter (negative x scale: facing the
       // way they walk, emote-facing.json; the spin move) is mirrored here, in its picture's coordinates)
       s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
         clubV = uv.y;
         #ifdef USE_MAP
         if (determinant(mat3(modelMatrix)) < 0.) vMapUv = (mapTransform * vec3(1. - uv.x, uv.y, 1.)).xy;
-        #endif`);
+        #endif`).replace('mvPosition.xy += rotatedPosition;', `mvPosition.xy += rotatedPosition;
+        if (stand > 0.) mvPosition = mix(mvPosition, viewMatrix * vec4(modelMatrix[3].xyz + standAxis * rotatedPosition.x + vec3(0., rotatedPosition.y, 0.), 1.), stand);`);
+      s.vertexShader = 'uniform float stand; uniform vec3 standAxis;\n' + s.vertexShader;
       // F1: r187's sprite has no premultiplied_alpha_fragment. Tint the output first,
       // then premultiply once for ONE blending, before Quickdraw applies its gain.
       s.fragmentShader = guestShader + 'uniform vec3 partyWash, partyHit; uniform float clubGold, clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` gl_FragColor.rgb = roomTint(gl_FragColor.rgb, clubV);
@@ -1855,7 +1860,7 @@ export function makeCrowd(E) {
     },
   };
   // OPUS-Q1 (11 Dec 2026): the Quickdraw chat vote (club/3d-quickdraw.js) replaces the show above when the page made it
-  if (E.quickdraw) SHOWS.quickdraw = E.quickdraw.attach({ walkers, events, director, cam, get WIDE_Z() { return WIDE_Z; }, k: E.k, go, cast, release,
+  if (E.quickdraw) SHOWS.quickdraw = E.quickdraw.attach({ seatHeight, seatOffset, walkers, events, director, cam, get WIDE_Z() { return WIDE_Z; }, k: E.k, go, cast, release,
     showCast, showRelease, fillRole, wear, unwear, face, floatAt, personH, onFloor, onDance, randPoint, nearestClear, inClubFloor, freeSeat, atDoor,
     isDancer, beachShows, evEl, showCandidates, cheer });
   // the Dear Leader is the golden WEOW: 3D: the cutout's face turns gold, with a gold halo and the aura behind it
@@ -1972,6 +1977,18 @@ export function makeCrowd(E) {
   // pixel confetti: 2x2 art pixels, the club's neon colours, falling and fluttering (over the picture, as the page)
   const confetti = [];
   let confCv = null, confG = null;
+  // V3: one beach thank-you at a time (two subs close together printed over each other); shorter while others wait
+  const thanks = []; let thanksOn = false;
+  function nextThanks() {
+    const next = window.Beach?.active && thanks.shift();
+    thanksOn = !!next;
+    if (!next) { thanks.length = 0; return; }
+    const z = cam.z || 1, el = evEl('thanks', '', cam.x, cam.y - 300 / z, 99999);
+    el.textContent = next[0];
+    const sm = document.createElement('small'); sm.textContent = next[1]; el.append(sm);
+    el.style.transform += ` scale(${(1 / z).toFixed(3)})`;
+    el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: thanks.length ? 4000 : 8000, fill: 'forwards' }).onfinish = () => { el.remove(); nextThanks(); };
+  }
   function celebrate(kind, nick, n = 1, src = 'd') {
     if ((kind === 'GIFTSUB' || kind === 'MASSGIFT') && ctl.vipBottle !== false) life()?.vip?.();
     if (!confCv) {
@@ -1991,11 +2008,9 @@ export function makeCrowd(E) {
     const small = kind === 'KICKS' ? what : what === 'SUBSCRIBED' ? `SUBSCRIBED ${src === 'k' ? 'ON' : 'TO'} ${where}` : `${what} ON ${where}`;
     screenNote({ big: `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`, small, ms: 12_000, cls: 'live' });
     if (window.Beach?.active) {   // M44: the club's screen is off camera at the beach: the thank-you shows over the sand
-      const z = cam.z || 1, el = evEl('thanks', '', cam.x, cam.y - 300 / z, 99999);
-      el.textContent = `THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`;
-      const sm = document.createElement('small'); sm.textContent = small; el.append(sm);
-      el.style.transform += ` scale(${(1 / z).toFixed(3)})`;
-      el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 8000, fill: 'forwards' }).onfinish = () => el.remove();
+      thanks.push([`THANK YOU ${String(nick).toUpperCase().slice(0, 18)}!`, small]);
+      if (thanks.length > 6) thanks.shift();
+      if (!thanksOn) nextThanks();
     }
     window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'support', nick } }));
   }
@@ -2243,7 +2258,7 @@ export function makeCrowd(E) {
   }
 
   // ---------- the 3D drawing of a chatter (the page's place(): size, bounce, dance moves, poses) ----------
-  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camFwd = new THREE.Vector3(), feet = new THREE.Vector3(), v3 = new THREE.Vector3();
+  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camFwd = new THREE.Vector3(), viewRay = new THREE.Vector3(), feet = new THREE.Vector3(), v3 = new THREE.Vector3();
   const flatFwd = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
   const HOLD_P = clamp(Number(q.get('holding') ?? 0.5), 0, 1);
   const WEAR_GLOW = q.get('wear') === 'glow';   // the page's optional ?wear=glow: every chatter glows in their chat's colour
@@ -2305,7 +2320,7 @@ export function makeCrowd(E) {
     return out;
   }
   const reflOn = () => (q.has('chrefl') ? q.get('chrefl') !== '0' : ctl.reflections !== false) && q.get('refl') !== '0';
-  const reflGeo = new THREE.PlaneGeometry(1, 1);
+  const reflGeo = new THREE.PlaneGeometry(1, 1), REFL_LEAN = q.get('refllean') !== '0', reflX = new THREE.Vector3();
   function reflMaterial(w) {
     // F1: the chatter's mirror image on the wet floor, under the feet, fading out (0.8 at the feet, 0.45 halfway, 0); it
     // keeps the picture's alpha marker (the floor's grade)
@@ -2504,16 +2519,33 @@ export function makeCrowd(E) {
       // One smooth revolution across four beats, then twelve beats at rest.
       const u = Math.min(1, frac((b + Math.floor(w.phase)*2)/16)*4);
       const spin = dance ? Math.PI*2*u*u*(3-2*u) : null;
-      chairs.draw(w, feet, s*k, dt, spin, 1, wetFloor && E.pageMode());
+      // V3: a duelist's chair faces the other one
+      const o = w.qdFoe, park = o ? Math.atan2(o.x - w.x, (o.y - w.y) / E.sinElev) : null;
+      chairs.draw(w, feet, s*k, dt, o ? null : spin, 1, wetFloor && E.pageMode(), park);
     }
-    sp.position.copy(feet).addScaledVector(camRight, dx * k).addScaledVector(camUp, bob * k);
+    const st = sp.material.userData, standTo = w.qdAxis ? 1 : 0;
+    w.standK = Math.abs(standTo - (w.standK || 0)) < .004 ? standTo : (w.standK || 0) + (standTo - (w.standK || 0)) * (1 - Math.exp(-6 * dt));
+    if (w.qdAxis) st.standAxis.value.copy(w.qdAxis);
+    st.stand.value = w.standK;
+    sp.position.copy(feet).addScaledVector(camRight, dx * k * (1 - w.standK)).addScaledVector(st.standAxis.value, dx * k * w.standK).addScaledVector(camUp, bob * k);
+    let near = 1;   // V3: how much a rider's pull toward a perspective camera would enlarge the cutout
     if (riding) {
       sp.position.y += seatHeight*s*k;
       // The chair's local +Z is forward. Pull only along the viewing ray
       // so a rear view clears the backrest without lifting the rider.
       const yaw = w.chair?.yaw;
       const away = yaw != null && Math.sin(yaw)*camFwd.x + Math.cos(yaw)*camFwd.z > 0;
-      sp.position.addScaledVector(camFwd, -seatPull(hPx,s,away)*k);
+      const pull = seatPull(hPx,s,away)*k*(1 - w.standK);   // (a standing cutout sits in the chair)
+      sp.position.y += SEAT_UP*s*k*w.standK;
+      // V3: Quickdraw's camera is a perspective one: pull along its own ray to the seat and shrink by the same amount, so the
+      // face stays on the seat at the same size (along the view axis it slid off the chair and grew as the lens came close)
+      viewRay.copy(camFwd);
+      if (viewCam?.isPerspectiveCamera) {
+        const dist = viewRay.copy(sp.position).sub(viewCam.position).length();
+        viewRay.divideScalar(dist || 1); near = Math.max(.2, 1 - pull / Math.max(dist, .01));
+      }
+      sp.position.addScaledVector(viewRay, -pull);
+      if (sp.material.userData.qdPull) sp.material.userData.qdPull.value = pull;   // (the duel's light finds the seat again)
     }
     // M47b: the west wall return and the vendor's cart are never in front of a chatter (the page's WALL_NEVER_OVER and
     // /mascot-vendor/; owner, 8 and 10 Dec 2026): a cutout they would cover comes forward along the view to just in front of
@@ -2522,7 +2554,7 @@ export function makeCrowd(E) {
       const pull = E.wallPull(sp.position, w.x + dx - wPx / 2, w.y - bob - hPx, w.x + dx + wPx / 2, w.y - bob);
       if (pull > 0) sp.position.addScaledVector(E.viewDir, -pull);
     }
-    sp.scale.set(wPx * k * sx * (w.flip ? -1 : 1), hPx * k, 1);
+    sp.scale.set(wPx * k * sx * near * (w.flip ? -1 : 1), hPx * k * near, 1);
     sp.material.rotation = -tilt * Math.PI / 180;
     // A6 is a club page experiment only. A look flip is still full width.
     if (sharpFaces) sp.material.userData.sharp.value = w.pixelFace && upright && Math.abs(sx) === 1 &&
@@ -2606,6 +2638,15 @@ export function makeCrowd(E) {
         // local x along the camera's right (mirrored like the emote), local y from the feet toward the viewer on the floor
         m.makeBasis(v3.copy(E.stageRightFlat).multiplyScalar(wid), flatFwd.copy(E.towardViewer).multiplyScalar(len), UPV);
         const p = v3.copy(feet).addScaledVector(E.stageRightFlat, dx * k).addScaledVector(E.towardViewer, len / 2 + (riding ? seatHeight*s*k*1.72 : bob * k / E.sinElev * 0.5));
+        // V3: a leaning guest's floor copy leans with it, about the feet (Limbo, the fight's loser). The mirror image turns the
+        // other way; the floor's depth is stretched by 1/sin(elevation), so the turn is made in picture pixels
+        if (REFL_LEAN && Math.abs(tilt) > 1 && !riding) {
+          const r = tilt * Math.PI / 180, c = Math.cos(r), n = Math.sin(r), e = E.sinElev;
+          // width axis (px right, px down) and length axis, both turned by the mirrored angle
+          m.makeBasis(reflX.copy(E.stageRightFlat).multiplyScalar(wid * c).addScaledVector(E.towardViewer, -wid * n / e),
+            flatFwd.copy(E.stageRightFlat).multiplyScalar(len * e * n).addScaledVector(E.towardViewer, len * c), UPV);
+          p.copy(feet).addScaledVector(E.stageRightFlat, dx * k).addScaledVector(flatFwd, 0.5).addScaledVector(E.towardViewer, bob * k / e * 0.5);
+        }
         p.y = (w.fy ?? 0.008) + 0.012;
         m.setPosition(p);
         w.reflMesh.matrixWorldNeedsUpdate = true;
@@ -2661,7 +2702,10 @@ export function makeCrowd(E) {
   // R3: the return camera estimates walking time with the same pace as the walkers.
   const walkSpeed = (y, scripted) => personH(y) * 0.55 * (scripted ? 1.8 : 1);
   // ---------- the frame ----------
+  let viewCam = null;
+  const SEAT_UP = 9;   // V3: a standing cutout sits this much higher, clear of the near wheel
   function step(t, dt, camera) {
+    viewCam = camera;
     E.basis(camera, camRight, camUp, camFwd);
     if (now2() - (step.retry || 0) > 2000) {   // emotes that waited for the emote list
       step.retry = now2();
@@ -2751,7 +2795,7 @@ export function makeCrowd(E) {
       const flag = w.riding && chairs?.withFlag;
       const half = flag ? Math.max(hw, 110 * sc) : hw;
       const top = flag ? 190 : (w.emH || H0) + (w.riding ? seatHeight : 0);
-      bx.push([w.x - half, w.y - top * sc - 20, w.x + half, w.y + 26, Math.round(depthY(w))]);
+      bx.push([w.x - half, w.y - top * sc - 20, w.x + half, w.y + (w.riding ? 120 * sc : 26), Math.round(depthY(w))]);   // (V3: a chair's floor copy reaches the furniture in front)
     }
     return bx;
   }

@@ -183,7 +183,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     const full = hd || px <= 1;
     for (P of full ? [3, 2] : [4, 2]) {
       cols = Math.floor((SW - (full ? 8 : 30)) / P); rows = Math.floor((SH - (full ? 6 : 10)) / P);
-      out = L.flatMap((l) => ledWrap(l.txt, cols).map((s) => ({ ...l, s })));
+      out = L.flatMap((l) => ledWrap(l.txt, cols).map((s) => ({ ...l, s: s.replace(/^\s*·\s*|\s*·\s*$/g, '') || s })));   // (V3: no separator dot left at a line's end)
       if (out.length * 8 - 1 <= rows) break;
     }
     out = out.slice(0, Math.floor((rows + 1) / 8));
@@ -193,9 +193,13 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     const ox = Math.floor((SW - cols * P) / 2), oy = Math.floor((SH - rows * P) / 2), D = P === 2 ? 2 : P === 4 ? 2 : P - 1;
     const on = new Uint8Array(cols * rows); const colOf = [];
     let y = Math.floor((rows - (out.length * 8 - 1)) / 2);
+    if (out.length > 2) y = Math.min(y, 2);   // V3: three lines or more start at the top, clear of the DJ sheep's hat
+    // V3: a full poll's options start together, right of the DJ sheep, who stands in front of the lowest row
+    const opts = out.length > 4 ? out.filter((o) => o.col === LED_COL.opt) : [], optW = Math.max(0, ...opts.map((o) => ledWidth(o.s)));
+    const optX = Math.max(1, Math.min(cols - optW - 2, Math.max(Math.floor((cols - optW) / 2), Math.ceil(cols * 0.53))));
     for (const o of out) {
       colOf.push(o.col);
-      let x = Math.floor((cols - ledWidth(o.s)) / 2);
+      let x = opts.includes(o) ? optX : Math.floor((cols - ledWidth(o.s)) / 2);
       for (const ch of o.s) {
         const gl = LED_FONT.get(ch);
         for (let j = 0; j < 7; j++) for (let i = 0; i < gl[j].length; i++) if (gl[j][i] === '1' && y + j < rows && x + i < cols) on[(y + j) * cols + x + i] = colOf.length;

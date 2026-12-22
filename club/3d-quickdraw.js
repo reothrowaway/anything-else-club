@@ -75,15 +75,18 @@ export function branchKeys(g, winner) {
   // the club's cutouts stand ~0.8 m tall at 1.5x, and a wide emote's card can be three times as wide)
   // (a card is as wide as the emote's box, often three times its height with transparent sides: the figure itself is
   // about as wide as it is tall, so the framing uses at most 1.2 x the height)
-  const WW = Math.min((winner === 'P' ? g.PW : g.YW) || H, 1.2 * H);
+  // V3: a rider sits WS up in a wheelchair (LS for the loser): the figure is the chair and the face, so the winner's shots are
+  // framed on that whole height and at least the chair's width, and the loser's head is looked for at seat height
+  const WS = (winner === 'P' ? g.PS : g.YS) || 0, LS = (winner === 'P' ? g.YS : g.PS) || 0, HW = H + WS;
+  const WW = Math.max(Math.min((winner === 'P' ? g.PW : g.YW) || H, 1.2 * H), 1.9 * WS);
   const u = norm(sub([Wm[0], 0, Wm[2]], [Lm[0], 0, Lm[2]]));
   const L = Math.hypot(Wm[0] - Lm[0], Wm[2] - Lm[2]);
   const s = Math.sign(dot(cross(u, up), wv)) || 1;   // +1 right-handed (YEEHAW on the right), -1 mirrored
   const at = (base, lu, ly, lw) => add(add(add(base, mul(u, lu)), mul(up, ly)), mul(wv, lw));
-  const ctr = add(Wm, mul(up, 0.5 * H));   // the winner's visible centre (its feet, half its height up)
+  const ctr = add(Wm, mul(up, 0.5 * HW));   // the winner's visible centre (its feet, half its height up)
   const tanH = (fov) => Math.tan(fov * D2R / 2);
   // the distance at which the card fills `frac` of the picture's height, and at most 80% of its width
-  const fit = (frac, fov, w) => Math.max(H / (frac * 2 * tanH(fov)), w / (0.8 * 2 * tanH(fov) * 16 / 9));
+  const fit = (frac, fov, w) => Math.max(HW / (frac * 2 * tanH(fov)), w / (0.8 * 2 * tanH(fov) * 16 / 9));
   // DRAW!: a long lens from behind the loser at the winner; the loser is a steady soft shape on the left edge (its middle
   // at 10% of the width, so it fills about the left fifth), the winner in the middle. The camera stands d behind the
   // loser and o to the side, twice the cowboys' height up, so only the loser's head and hat show, at the bottom left
@@ -96,7 +99,7 @@ export function branchKeys(g, winner) {
   // middle across the card (0..1, as drawn: mirroring included) and the visible top (0 = card top); the camera's sideways
   // offset and height are solved so that point lands at ndc (-0.76 s, -0.34): the head and hat in the bottom corner)
   const LV = (winner === 'P' ? g.YV : g.PV) || { fx: 0.5, top: 0 };
-  const lvis = (d) => add(add(Lm, mul(cross(u, up), (LV.fx - 0.5) * LCW)), mul(up, H * (1 - LV.top)));
+  const lvis = (d) => add(add(Lm, mul(cross(u, up), (LV.fx - 0.5) * LCW)), mul(up, LS + H * (1 - LV.top)));
   const LCW = (winner === 'P' ? g.YW : g.PW) || H;
   const ndcOf = (pos, fov, p) => {
     const dir = norm(sub(ctr, pos)), right = norm(cross(dir, up)), upv = cross(right, dir), v = sub(p, pos), z = dot(v, dir);
@@ -119,15 +122,15 @@ export function branchKeys(g, winner) {
   // BANG: whip to a low hero angle on the winner (42% of the picture's height), Dutch tilt (+ the shake: shake())
   const th0 = Math.atan2(2.85, -2.5) / D2R;   // front, on the loser's side
   const dh = fit(0.42, 40, WW);
-  keys.push(keyPT(MOVE.BANG, at(Wm, dh * Math.cos(th0 * D2R), 0.16, dh * Math.sin(th0 * D2R)), add(Wm, mul(up, 0.55 * H)), 40, 17 * s));
+  keys.push(keyPT(MOVE.BANG, at(Wm, dh * Math.cos(th0 * D2R), 0.16, dh * Math.sin(th0 * D2R)), add(Wm, mul(up, 0.55 * HW)), 40, 17 * s));
   // the orbit: three quarters of a circle round the winner the other way, fast, bullet time, fast. The slow third passes
   // behind the winner, opposite the loser, and high enough (1.5 m) that the loser's fall (or burial) shows above and
   // beyond the winner's head in the same shot
-  const R = fit(0.40, 44, WW);
+  const R = fit(0.40, 44, WW), up0 = 0.5 * WS;
   const orbit = [[8.3, -15, 0.3, 42, 12], [8.8, -85, 0.8, 44, 6], [10.4, -131, 1.55, 44, 0], [12.0, -176, 1.3, 44, -4], [12.65, -270, 1.0, 48, -8]];
   for (const [t, da, h, fov, roll] of orbit) {
     const a = (th0 + da) * D2R;
-    keys.push(keyPT(t, at(Wm, R * Math.cos(a), h, R * Math.sin(a)), ctr, fov, roll * s));
+    keys.push(keyPT(t, at(Wm, R * Math.cos(a), h + up0, R * Math.sin(a)), ctr, fov, roll * s));
   }
   // the rise: up past the mirror ball (it fills the frame, then drops away below), then a dolly-zoom out to the page
   const ball = g.ball;
@@ -221,6 +224,7 @@ export function makeQuickdraw(X) {
   const HOLIDAY = isHoliday(new Date(), q.get('qdholiday'));
   const MOVE_ON = q.get('qdmove') !== '0';
   const VOTE_S = Number(q.get('qdvote')) > 4 ? Number(q.get('qdvote')) : 30;   // (the owner's 30 s; tests may shorten it)
+  const WIN_HOLD = 5000;   // (owner, 22 Dec 2026: the winner's title stays 5 s longer)
   const DIM = 0.24;                                   // the room's light level when the lights are down (display space)
   // the duel's fixed marks either side of the medallion (stage px of glTF (3.03, 0.04, 6.08) and (8.82, 0.04, 6.08))
   const MARK_P = [1075, 640], MARK_Y = [1295, 640], BALL = [-2.26, 3.92, 2.13];
@@ -354,12 +358,14 @@ export function makeQuickdraw(X) {
   // F1: apply the same cone function separately to the room and the people.
   // Never multiply the floor showing through a soft edge by the actor's light.
   const lightGLSL = `uniform vec2 qRes; uniform float qDec, qDim; uniform mat4 qProjInv, qWorld;
-    uniform vec3 sPos[2]; uniform vec3 sDir[2]; uniform float sCo[2], sCi[2], sK[2], sB[2];
+    uniform float qPull, qPersp; uniform vec3 sPos[2]; uniform vec3 sDir[2]; uniform float sCo[2], sCi[2], sK[2], sB[2];
     float qLight(float d) {
       if (qDec > 0. && d < qDec) d /= qDec;
       vec2 uv = gl_FragCoord.xy / qRes;
       vec4 v = qProjInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); v /= v.w;
       vec3 wp = (qWorld * vec4(v.xyz, 1.)).xyz;
+      // V3: a rider's cutout is drawn a little in front of the seat: light it where it sits
+      wp += normalize(mix(-qWorld[2].xyz, wp - qWorld[3].xyz, qPersp)) * qPull;
       float lit = 0., extra = 0.;
       for (int i = 0; i < 2; i++) {
         vec3 L = wp - sPos[i];
@@ -369,7 +375,7 @@ export function makeQuickdraw(X) {
       return mix(qDim, 1., lit) + extra;
     }`;
   const lightMat = new THREE.ShaderMaterial({
-    uniforms: { ...DU, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 },
+    uniforms: { ...DU, qPull: { value: 0 }, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 },
       sPos: { value: [new THREE.Vector3(), new THREE.Vector3()] }, sDir: { value: [new THREE.Vector3(), new THREE.Vector3()] },
       sCo: { value: [1, 1] }, sCi: { value: [1, 1] }, sK: { value: [0, 0] }, sB: { value: [0, 0] } },
     depthTest: false, depthWrite: false, transparent: true,
@@ -601,7 +607,7 @@ export function makeQuickdraw(X) {
     const tEl = b.querySelector('.t');
     let title = 'Showdown!', chip = `0:${String(Math.ceil(left)).padStart(2, '0')}`, cls = '', line = `TYPE PARDNER OR YEEHAW · ${vt}`;
     if (!S.voteAt) chip = `0:${VOTE_S}`;
-    else if (S.result) { title = S.result.coin ? 'Coin flip' : `Chat picked ${S.result.w === 'P' ? 'PARDNER' : 'YEEHAW'}`; chip = S.result.coin ? `🪙 ${S.result.w === 'P' ? 'PARDNER' : 'YEEHAW'}` : 'FINAL'; cls = 'small'; line = vt; }
+    else if (S.result) { title = S.result.coin ? 'Coin flip' : `Chat picked ${S.result.w === 'P' ? 'PEPE' : 'YEE'}`; chip = S.result.coin ? `🪙 ${S.result.w === 'P' ? 'PEPE' : 'YEE'}` : 'FINAL'; cls = 'small'; line = vt; }
     else if (e >= VOTE_S) { title = 'Counting the last votes…'; chip = 'LOCKED'; cls = 'small'; line = vt; }
     else if (left <= 5) { title = 'Last chance!'; chip = String(Math.ceil(left)); cls = 'big'; line = vt; }
     b.set(0, '.ttl', title); b.set(0, '.t', chip); b.set(0, '.v', line);
@@ -751,6 +757,10 @@ export function makeQuickdraw(X) {
     for (const [w, k] of [[a, 'P'], [b, 'Y']]) {
       if (!w?.feet || !w.sprite) continue;
       g[k] = V(w.feet); g[k + 'W'] = Math.abs(w.sprite.scale.x); H = Math.max(H, Math.abs(w.sprite.scale.y)); g[k + 'V'] = visOf(w);
+      g[k + 'S'] = w.riding ? C.seatHeight * (w.s || 1) * C.k : 0;
+      if (w.riding) H = Math.max(H, (w.hPx || 0) * C.k);
+      const W = Math.abs(w.sprite.scale.x);
+      if (w.riding && g[k + 'V'] && W) g[k + 'V'].fx += C.seatOffset(w.emote?.name, W * (w.flip ? -1 : 1)) / W;
     }
     if (H > 0.2) g.H = H;
     S.geo = g;
@@ -881,7 +891,7 @@ export function makeQuickdraw(X) {
   // the first paint of the 150 px neon "wins!" with its glows took one 170-250 ms frame at the landing (headless Edge;
   // HIGH NOON's ~60 ms at its start). Shown by an animation, put away by cancelling it
   const TXTDEF = { noon: ['qdtxt noon', 'HIGH NOON'], draw: ['qdtxt', 'DRAW!'], bang: ['qdtxt bang', 'BANG!'], splat: ['qdtxt bang', 'SPLAT!'],
-    winP: ['qdtxt win p', 'Pardner wins!'], winY: ['qdtxt win', 'Yeehaw wins!'] };
+    winP: ['qdtxt win p', 'Pepe wins!'], winY: ['qdtxt win', 'Yee wins!'] };
   const TXT = {};
   const txt = (k) => TXT[k] || (TXT[k] = el(TXTDEF[k][0] + ' qdpre', TXTDEF[k][1]));
   function showTxt(k, frames, opts) {
@@ -908,7 +918,8 @@ export function makeQuickdraw(X) {
     const win = S.branch === 'P' ? S.c.a : S.c.b, lose = S.branch === 'P' ? S.c.b : S.c.a;
     if (!win?.feet || !lose?.feet) return;
     const H = (win.hPx || 60) * C.k, kk = H / 1.9, Wd = H * 0.8, u = norm(sub(V(lose.feet), V(win.feet)));
-    const hand = add(add(V(win.feet), [0, 0.5 * H, 0]), mul(u, Wd * 0.45));
+    const seat = (w) => (w.riding ? C.seatHeight * (w.s || 1) * C.k : 0), LS = seat(lose);   // V3
+    const hand = add(add(V(win.feet), [0, 0.5 * H + seat(win), 0]), mul(u, Wd * 0.45));
     if (!HOLIDAY) {
       // muzzle flash and smoke at the gun
       const fe = e - MOVE.BANG;
@@ -944,7 +955,7 @@ export function makeQuickdraw(X) {
       }
     } else {
       // the holiday version: a slow-motion snowball volley, the loser buried in a snow pile with only the hat out
-      const target = add(V(lose.feet), [0, 0.55 * H, 0]);
+      const target = add(V(lose.feet), [0, 0.55 * H + LS, 0]);
       let firstHit = null;
       snowballs.forEach((b, i) => {
         const t0 = MOVE.BANG - 0.1 + i * 0.32, fly = 1.5;   // (slow motion: about a third of real speed)
@@ -971,7 +982,7 @@ export function makeQuickdraw(X) {
         const sp = lose.sprite, LH = Math.abs(sp.scale.y), LW = Math.min(Math.abs(sp.scale.x), 1.2 * LH), s = Math.max(0.05, grow);   // (the figure, not the emote's wide box)
         pile.visible = true; pile.position.set(sp.position.x, lose.fy ?? lose.feet.y, sp.position.z);
         const cp = (st.cam || moveCam).position; pile.rotation.set(0, Math.atan2(cp.x - sp.position.x, cp.z - sp.position.z), 0);
-        pile.scale.set(s * LW * 0.55 / 0.62, s * LH * 0.70 / 0.55, s * LH * 0.40 / 0.62);
+        pile.scale.set(s * Math.max(LW * 0.55, LS) / 0.62, s * (LS + LH * 0.70) / 0.55, s * Math.max(LH * 0.40, LS) / 0.62);   // (V3: over the chair too)
         lose.pose = () => ({ tilt: Math.sin(performance.now() / 60) * (1 - k) * 4, bob: 0 });
         lose.qdCut = 0.66 * grow;
         S.buried = lose;
@@ -989,7 +1000,7 @@ export function makeQuickdraw(X) {
           }
           if (S.hatTex !== 'none') {
             if (hat.material.map !== S.hatTex) { hat.material.map = S.hatTex; hat.material.needsUpdate = true; }
-            const VH = LH * S.hatSize[2], top = pile.position.y + s * LH * 0.70;
+            const VH = LH * S.hatSize[2], top = pile.position.y + s * (LS + LH * 0.70);
             hat.visible = true; hat.position.set(pile.position.x, top, pile.position.z);
             hat.scale.set(S.hatSize[0] * VH * (S.hatFlip ? -1 : 1), S.hatSize[1] * VH, 1);
             lose.hidden = true;
@@ -1140,15 +1151,16 @@ export function makeQuickdraw(X) {
         if (me >= MOVE.END && !s.winEl) {
           // landed on the page camera: the neon "<winner> wins!" flash, the crowd floods back and cheers
           s.phase = 'after'; s.afterAt = t;
-          const wn = s.result.w === 'P' ? 'Pardner' : 'Yeehaw';
-          s.winEl = showTxt(s.result.w === 'P' ? 'winP' : 'winY', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.08)', offset: 0.08 }, { opacity: .55, offset: 0.12 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.18 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 3200, fill: 'forwards' });
+          // V3 (owner, 22 Dec 2026): "it should say pepe wins", "fireworks or light effects": 3d-fireworks.js listens
+          window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelwin', side: s.result.w, ms: 8000 } }));
+          s.winEl = showTxt(s.result.w === 'P' ? 'winP' : 'winY', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.08)', offset: 0.03 }, { opacity: .55, offset: 0.05 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.07 }, { opacity: 1, offset: 0.93 }, { opacity: 0 }], { duration: 3200 + WIN_HOLD, fill: 'forwards' });
           s.light.dim = 1; X.labels.classList.remove('qd-dim'); plates(false); s.plates = false;
           restoreLoser();
           const win = s.result.w === 'P' ? a : b; win.pose = null; win.cheerUntil = t + 3500; C.floatAt(win, '🏆', '#ffe27a');
           floodBack(t);
           C.cheer?.('__quickdraw');
         }
-        if (s.phase === 'after' && t - s.afterAt > 3600) return 'end';
+        if (s.phase === 'after' && t - s.afterAt > 3600 + WIN_HOLD) return 'end';
         return 'play';
       },
       end(s) { finish(s); },
@@ -1211,7 +1223,7 @@ export function makeQuickdraw(X) {
     X.labels.classList.remove('qd-dim');
     for (const w of [s.c.a, s.c.b]) {
       if (!w) continue;
-      w.pose = null; w.qdCut = null; w.hidden = false;
+      w.pose = null; w.qdCut = null; w.hidden = false; w.qdFoe = null; w.qdAxis = null;
       const was = s.big?.get(w); if (was) { w.bigTo = was.bigTo; if (!was.bigTo) w.bigTo = 1; w.slow = was.slow; }
       if (!s.club) { delete w.duel; }
     }
@@ -1239,8 +1251,23 @@ export function makeQuickdraw(X) {
       if (w.qdNear) S.nearAny = true;
     }
   }
+  // V3 (owner, 22 Dec 2026): each duelist faces the other. A wheelchair turns to the opponent; in the club the flat emotes
+  // stand in the room, turned STAND degrees from the viewer toward each other, and don't follow the camera round
+  const STAND = 38 * D2R;
+  function standCast(on) {
+    if (!S) return;
+    const { a, b } = S.c, tw = S.geoLite?.toward || (S.geoLite = moveGeo()).toward, right = cross([0, 1, 0], tw);
+    for (const [w, foe, side] of [[a, b, 1], [b, a, -1]]) {
+      if (!w || !foe) continue;
+      w.qdFoe = on ? foe : null;
+      if (!on || !S.club) { w.qdAxis = null; continue; }
+      const v = add(mul(right, Math.cos(STAND)), mul(tw, -side * Math.sin(STAND)));
+      w.qdAxis = (w.qdAxis || new THREE.Vector3()).set(v[0], v[1], v[2]);
+    }
+  }
   function frame(now, dt) {
     if (S) nearCamera();
+    if (S) standCast(!!S.voteAt && S.phase !== 'after');
     // the two stay at 1.5x (the crowd's supporter check sets every size back to 1 or the supporter's every 5 s; this runs
     // before the crowd's step, so the size never drifts)
     if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = 1.5 * Math.max(1, S.big?.get(w)?.bigTo || 1);
@@ -1277,11 +1304,12 @@ export function makeQuickdraw(X) {
     const patched = new WeakSet();
     function patch(o) {
       const m = o.material;
-      if (!m || patched.has(m) || !(m.isSpriteMaterial || m.isMeshBasicMaterial)) return;
+      if (!m || patched.has(m) || !(m.isSpriteMaterial || m.isMeshBasicMaterial || m.userData.qdLit)) return;
       patched.add(m);
+      const pull = m.userData.qdPull = { value: 0 };
       const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.customProgramCacheKey = () => key + '|qd-light';
-      m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); lightActor(shader); };
+      m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); lightActor(shader); shader.uniforms.qPull = pull; };
       m.needsUpdate = true;   // F1: the armband batch may already have a compiled program.
     }
     X.people.traverse(patch);
