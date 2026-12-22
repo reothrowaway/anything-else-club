@@ -15,6 +15,8 @@ import { makeCrowdLife } from './3d-crowd-life.js'; // L1
 import * as THREE from 'three';
 import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emotes.js';
 
+import { dust, scuffle } from './3d-scuffle.js';
+
 export function makeCrowd(E) {
   const { q, SB } = E;
   const scene = E.sceneJson;
@@ -884,6 +886,7 @@ export function makeCrowd(E) {
     w.sup = !!v && ctl.supporters !== false;   // 3D: glows in their chat's colour (a halo cutout behind the emote)
   }
   function addSupport(src, nick, units, color, test = false) {
+    if (units >= 5) E.fireworks?.start();
     if (ctl.supporters === false || !(units > 0) || !nick || /^someone$/i.test(nick)) return null;
     const key = `${src}:${nick.toLowerCase()}`, now = Date.now(), old = supOf(key);
     const per = (test ? 0.2 : (ctl.supMinutes || 10)) * 60_000;
@@ -1511,11 +1514,13 @@ export function makeCrowd(E) {
         if (e < ARGUE) { if (!s.k || e > s.k * 450) { s.k = (s.k || 0) + 1; floatAt(s.k % 2 ? a : b, ['😠', '🤬', '😤', '💢'][s.k % 4], '#ff8a7a'); } return 'play'; }
         if (e < ARGUE + CLOUD) {
           if (!s.cloud) {
-            s.cloud = evEl('scuffle', '<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>', near[0], near[1] - personH(near[1]) * 0.45, Math.round(near[1]) + 5);
+            s.pixel = q.get('fightart') !== '0';
+            s.cloud = s.pixel ? dust(evLayer, near) : evEl('scuffle', '<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>', near[0], near[1] - personH(near[1]) * 0.45, Math.round(near[1]) + 5);
             a.hidden = b.hidden = true;
             for (const w of walkers.values()) if (w !== a && w !== b && !w.jan && Math.hypot(w.x - near[0], w.y - near[1]) < personH(near[1]) * 5 && Math.random() < 0.6) { face(w, near[0] - w.x); if (Math.random() < 0.5) floatAt(w, Math.random() < 0.5 ? '👏' : '😮', '#ffe9a8'); }
           }
           const tc = (e - ARGUE) / 1000;
+          if (s.pixel) { scuffle(tc); return 'play'; }
           s.cloud.style.transform = `translate(${(near[0] + Math.sin(tc * 5.1) * 9 + Math.sin(tc * 13.7) * 3).toFixed(1)}px, ${(near[1] - personH(near[1]) * 0.45 + Math.cos(tc * 4.3) * 4).toFixed(1)}px) translate(-50%, -50%)`;
           if (!s.bit || t - s.bit > 130) {
             s.bit = t;
@@ -2174,6 +2179,7 @@ export function makeCrowd(E) {
     if (m.cmd === 'restart') return restartScene();
     {
       if (m.cmd === 'runEvent') { // Q5A: handle place-specific buttons before the beach camera
+        if (m.event === 'fireworks') return E.fireworks?.start() || 'Fireworks disabled on this page';
         const reply = picks.request(m.event);
         if (reply) return reply;
       }

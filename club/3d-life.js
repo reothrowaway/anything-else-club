@@ -82,9 +82,9 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   // soft (M42): see-through art (rain streaks, ripples, clouds) blends instead of being cut at alpha 0.5
   // people (M47c): the card is in the page's people layer (a vehicle, a club-life sprite), not its room picture: at the page
   // camera it is covered by the page's walk-behind pieces (3d-occl.js); c.wz(line) sets its depth line (1/8 px)
-  function card(base, cols, rows, additive = false, cut = 0, soft = false, people = false) {
-    const tex = base.clone();
-    tex.repeat.set(1 / cols, 1 / rows);
+  function card(base, cols, rows, additive = false, cut = 0, soft = false, people = false, shareFrame = false) {
+    const tex = shareFrame ? base : base.clone();
+    if (!shareFrame) tex.repeat.set(1 / cols, 1 / rows);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: !additive && !soft, alphaTest: additive ? 0 : soft ? 0.01 : 0.5,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false });
     // M42b: additive light adds colour only and leaves the picture's alpha alone. The alpha carries the final pass's
@@ -303,6 +303,42 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
           #include <opaque_fragment>`);
     };
   }
+  // V3FX: reflect the live wheel frame about the line through both tire
+  // contacts, in pack-m texels. Pedicabs have baked streaks below the axles.
+  function roadCopy(c, a) {
+    const pedicab = a.group.includes('pedicab'), scooter = a.group.includes('scooter');
+    const left = a.lane === 'lane.1';
+    const pivot = pedicab ? (left ? 29 : 11) : scooter ? 6 : a.w === 172 ? 26 : 28;
+    const bottom = pedicab ? (left ? 47 : 50) : a.h / 2;
+    const slope = pedicab ? (left ? .34 : .14) : scooter ? .24 : .19;
+    const copy = card(c.tex, c.cols, c.rows, false, 0, true, true, true); // share the live frame, including the taxi stop
+    const mat = copy.sp.material, patch = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+    copy.sp.renderOrder = -1;
+    mat.customProgramCacheKey = () => key + '|road-copy';
+    mat.onBeforeCompile = function (s, r) {
+      patch.call(this, s, r);
+      s.uniforms.tires = { value: new THREE.Vector4(pivot, bottom, slope, a.h / 2) };
+      s.uniforms.frameWidth = { value: a.w / 2 };
+      s.vertexShader = 'varying vec2 roadUV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n roadUV = uv;');
+      s.fragmentShader = 'varying vec2 roadUV; uniform vec4 tires; uniform float frameWidth; uniform mat3 mapTransform;\n' +
+        s.fragmentShader.replace('#include <map_fragment>', `
+          float x = floor(roadUV.x * frameWidth) + .5;
+          float y = floor((1. - roadUV.y) * 2. * tires.w) + .5;
+          float d = y - floor(tires.y - (x - tires.x) * tires.z + .5);
+          if (d < 0.) discard;
+          float grain = fract(sin(dot(vec2(floor(x*.18), y),vec2(17.2,81.1))) * 4234.);
+          float row = fract(sin(y * 3.91) * 1573.);
+          vec2 src = vec2(x + floor((row - .5) * min(5., d*.5) + .5), y - 2.45*d);
+          if (min(src.x,src.y) < 0. || src.x >= frameWidth || src.y >= tires.w) discard;
+          vec2 uv = vec2(src.x/frameWidth, 1.-src.y/tires.w);
+          diffuseColor *= texture2D(map, (mapTransform * vec3(uv, 1.)).xy);
+          diffuseColor.rgb = diffuseColor.rgb * vec3(.79,.74,1.) + vec3(.006,.002,.023);
+          diffuseColor.a *= (1.-smoothstep(2.,tires.w*.68,d)) *
+            mix(.59, .13+.38*step(.33,grain)*(.48+.52*row), smoothstep(0.,5.,d));
+        `);
+    };
+    return copy;
+  }
   async function vehicleCard(a) {
     const free = cardPool.get(a.id);
     if (free?.length) return free.pop();
@@ -310,6 +346,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     if (!tex) return null;
     const c = card(tex, a.cols || 1, a.rows || 1, a.blend === 'plus-lighter', 0, false, true);
     c.a = a;
+    if (q.get('carrefl') !== '0' && /\.(body|dropoff)$/.test(a.id)) c.copy = roadCopy(c, a);
     if (roadSun && q.get('a5') !== '0' && a.id.endsWith('.body') && cabins[a.group]) neonBand(c, a);
     return c;
   }
@@ -358,12 +395,18 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
         // Follow position rather than time so a stopped car holds the glint.
         if (c.neon) c.neon.value = ((x < 1242 ? 824 : 1660) - x) * .5;
         c.place(p, x, by, a.x + dx, a.y + dy, a.w, a.h);
+        if (c.copy) {
+          c.copy.show(show);
+          c.copy.wz(Math.round(y) * 8 - 1);
+          // Keep the same top and extend by one frame below it.
+          c.copy.place(p, x, by, a.x + dx, a.y + dy, a.w, a.h * 2);
+        }
         c.box = show ? [a.x + dx, a.y + dy, a.x + dx + a.w, a.y + dy + a.h, Math.round(y)] : null;   // (M47: the page's markHoldouts box)
         c.wz(Math.round(y) * 8);   // (M47c: the page's z-index, index.html stepTraffic)
       }
     }
     for (let i = traffic.length - 1; i >= 0; i--) if (traffic[i].done) {
-      for (const { c } of traffic[i].parts) { c.show(false); c.box = null; (cardPool.get(c.a.id) || cardPool.set(c.a.id, []).get(c.a.id)).push(c); }
+      for (const { c } of traffic[i].parts) { c.show(false); c.copy?.show(false); c.box = null; (cardPool.get(c.a.id) || cardPool.set(c.a.id, []).get(c.a.id)).push(c); }
       traffic.splice(i, 1);
     }
   }
