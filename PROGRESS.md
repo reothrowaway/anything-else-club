@@ -1918,3 +1918,15 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   gold emote and gold titles stay.
 - Checked with real chat and the panel's arrival test in the club and at the beach, and in Sunset (a chatter made gold for the test): 0 page errors. Backup
   `logs/bak-before-leader/`.
+
+## 22 Dec 2026 - Twelve new filters, the old ones gone, Graphics section in the panel (Claude Opus 5.6, no Codex session)
+
+- Owner: the filters "are actually kind of trash ... they don't change the scene that much"; after the first six "these are really good, got any more?"; then "remove the
+  previous filters and all of these new ones" (taken as: the old ones out, all new ones in). Resolution and frame rate in a Graphics section of their own.
+- `club/3d-looks.js`: Neon lines, Comic book, Heat camera, Pocket console, Rave trails, Security camera, Code rain, Starry night, Stained glass, Flooded club, Banknote, Silent film.
+  Each redraws the finished 3D picture; chatters are told from the room by comparing the picture before and after they are drawn. Names and bubbles lie on top, unfiltered.
+  The thirteen SVG color looks and `club/assets/cinema-filters/` are removed; the timed change (`look-director.js`) uses the new set. The classic page has no filters now.
+- Panel: Graphics section (resolution, frame rate, floor reflections, room light, light dots). New setting `resolution`; Shift+P still changes one page, `?px=` in the link wins.
+- Checked with real chat: club, beach, Sunset, duel (its test vote); two independent visual reviews and a code review, points fixed. All programs are built beside the running
+  picture, no frame without a filter at a switch, memory flat over three rounds. 60 fps at 1080p; Starry night costs most (about 18 % more of the graphics card).
+- Open: not tried in OBS, speed not measured at 1440p and 4K. In Sunset the chatters take on the filter too. Backup `logs/bak-before-filters/`.
