@@ -52,6 +52,7 @@ const washes = { value: Array.from({length: 4}, () => new T.Vector4()) };
 // jets and their floor image. Reuse the same pixels on every active frame.
 const panel = { value: null };
 const display = { value: new T.Vector4(0,0,0,0) };
+const fountainLight = { value: new T.Vector3() };
 const amber = [255,137,19], rose = [255,10,89], ice = [8,168,255], green = [18,255,68];
 const fiesta = [amber, ice, rose, amber, rose, ice];
 const pepe = [green, ice], yee = [amber, rose];
@@ -214,17 +215,22 @@ function makeDisplay(scene, sr, posAt, face) {
         }
       }
     }
+    const glow = fountainLight.value.setScalar(0);
     if (!hidden) for (let i=0;i<jets.length;i++) {
-      fountain(i,t,side ? colors[i%2] : amber, fade*(.81+.19*Math.sin(4*t+i*.74)));
+      const color = side ? colors[i%2] : amber;
+      const power = fade*(.81+.19*Math.sin(4*t+i*.74));
+      fountain(i,t,color,power);
+      const weight = power/(255*jets.length);
+      glow.x += color[0]*weight; glow.y += color[1]*weight; glow.z += color[2]*weight;
     }
     flare.value.set(light.x,light.y,light.z,1);
     texture.needsUpdate = true;
   }
-  function hide() { roof.visible = stage.visible = false; display.value.setScalar(0); }
+  function hide() { roof.visible = stage.visible = false; display.value.setScalar(0); fountainLight.value.setScalar(0); }
   return { draw, hide };
 }
 
-export const fireworksUniforms = { fwLight: flare, fwSky: sky, fwWash: washes, fwDisplay: display, fwPanel: panel };
+export const fireworksUniforms = { fwLight: flare, fwSky: sky, fwWash: washes, fwDisplay: display, fwPanel: panel, fwFountains: fountainLight };
 export const skyShader = `
   uniform sampler2D fwSky;
   uniform vec4 fwLight;

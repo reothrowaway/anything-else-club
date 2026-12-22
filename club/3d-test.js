@@ -432,6 +432,29 @@ const floorPools = { value: Array.from({ length: POOLS }, () => new THREE.Vector
 const floorPoolColors = { value: Array.from({ length: POOLS }, () => new THREE.Vector3()) };
 // (M42 tuning helper while matching: a number from the address, else the default; written into the shaders)
 const TUNE = (k, d) => { const v = Number(q.get('t_' + k)); return (Number.isFinite(v) && q.has('t_' + k) ? v : d).toFixed(4); };
+// The wet floor and the raised inlay share one incident light field in
+// room coordinates. Only the specular returns above it break into rows.
+const floorWash = `
+  uniform vec4 fwLight, fwWash[4];
+  uniform vec3 fwFountains;
+  float poolAt(vec2 offset, vec2 radius) {
+    vec2 d = offset / radius;
+    float fall = 1. / (1. + dot(d,d));
+    return fall * fall;
+  }
+  vec3 burstLight(vec2 p) {
+    vec3 light = .088 * fwLight.rgb;
+    // The four arches face the room from behind the bar. Stretch the
+    // washes into the room and let each one drift with its shell.
+    const vec4 arches = vec4(.65, 9.7, 14.45, 18.9);
+    for (int i=0; i<4; i++) {
+      float drift = fwWash[i].w - (float(i)+.5)*.25;
+      vec2 center = vec2(arches[i]+drift*23., -2.+drift*28.);
+      light += .21 * fwWash[i].rgb * poolAt(p-center, vec2(7.5, 14.));
+    }
+    light += .24 * fwFountains * poolAt(p-vec2(-10.,3.), vec2(11.,10.));
+    return light;
+  }`;
 const HASH = `float clubHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }`;
 function prepareWetSurfaces() {
   const families = [
@@ -474,7 +497,7 @@ function prepareWetSurfaces() {
       shader.vertexShader = 'varying vec3 clubWorld;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', '#include <project_vertex>\n clubWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
       shader.fragmentShader = `varying vec3 clubWorld;
-        ${washShader}
+        ${f.floor ? floorWash : washShader}
         uniform vec4 fwDisplay;
         uniform sampler2D clubMirror, clubSpill;
         uniform mat4 clubProject;
@@ -606,10 +629,11 @@ function prepareWetSurfaces() {
           ${mirrorRoom && f.floor ? 'outgoingLight = roomReturn(outgoingLight, furniture, colGain, .61 * inside);' : ''}
           outgoingLight += echo * (${f.gain.toFixed(2)} * inside * ink * wet * (.35 + .65 * colGain));`}
           if (fwLight.w > 0. && clubCaptureHeight < -10.) {
-            ${f.water ? `outgoingLight += (sweep((clubWorld.x-12.)/13.+.035*wave,broken)*.41
+            ${f.floor ? 'outgoingLight += burstLight(clubWorld.xz);' :
+              f.water ? `outgoingLight += (sweep((clubWorld.x-12.)/13.+.035*wave,broken)*.41
                           + fwDisplay.rgb*(.06+.22*broken)) * wet;` :
               `outgoingLight += (sweep(clubWorld.x/45.+.5+.21*jit,colGain)*.27
-                          + fwDisplay.rgb*(.048+.122*colGain)) * wet * ${f.floor ? '.83' : '1.'};`}
+                          + fwDisplay.rgb*(.048+.122*colGain)) * wet;`}
           }
           #include <opaque_fragment>
           ${f.floor ? `// M42: the club floor carries alpha 0.96 in the picture: the final pass grades it gentler and leaves it out
@@ -621,16 +645,37 @@ function prepareWetSurfaces() {
 }
 
 function prepareRoomMaterials() {
+  // The field has its own grade. The figures, chips and brass share an
+  // atlas material with unrelated props, so keep the batch and mask in 3D.
+  const inlay = new Set(meshes.filter(m => nameOf(m).some(n =>
+    /^(Violet aggregate field|Black cat profile|Brass outer divider)$/.test(n))).map(m => m.material));
   const materials = new Set(meshes.map(m => m.material));
   for (const mat of materials) {
     const compile = mat.onBeforeCompile;
     const key = mat.customProgramCacheKey();
-    mat.customProgramCacheKey = () => 'club-radiance-' + key;
+    const medallion = inlay.has(mat);
+    mat.customProgramCacheKey = () => 'club-radiance-' + key + (medallion ? '-inlay' : '');
     mat.onBeforeCompile = function(shader, renderer) {
       compile.call(this, shader, renderer);
       shader.uniforms.clubCaptureHeight = captureHeight;
       shader.vertexShader = 'varying float sourceHeight;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', '#include <project_vertex>\n sourceHeight = (modelMatrix * vec4(transformed,1.)).y;');
+      if (medallion) {
+        Object.assign(shader.uniforms, fireworksUniforms);
+        shader.vertexShader = 'varying vec2 inlayXZ;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', '#include <project_vertex>\n inlayXZ = (modelMatrix * vec4(transformed,1.)).xz;');
+        shader.fragmentShader = 'varying vec2 inlayXZ;\n' + floorWash + shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if (fwLight.w > 0. && clubCaptureHeight < -10. && sourceHeight > .025 && sourceHeight < .06) {
+            vec2 d = inlayXZ - vec2(5.632, 6.969);
+            if (dot(d,d) < 3.4*3.4) {
+              // Preserve the dark enamel and the highlights on the fleece.
+              float reflectance = smoothstep(.008,.09,max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)));
+              float highlight = smoothstep(.045,.15,outgoingLight.g);
+              outgoingLight += burstLight(inlayXZ) * (mix(.28,1.,reflectance) + .38*highlight);
+            }
+          }
+          #include <opaque_fragment>`);
+      }
       shader.fragmentShader = 'varying float sourceHeight; uniform float clubCaptureHeight;\n' +
         shader.fragmentShader.replace('#include <opaque_fragment>', `
           if (clubCaptureHeight > -10.) {
