@@ -2624,7 +2624,7 @@ export function makeCrowd(E) {
       w.glow.visible = glowOn;
       if (glowOn) {
         w.glow.material.color.set(w.gold ? '#fec947' : w.src === 'k' ? '#3dff5a' : '#3d8bff');
-        w.glow.material.opacity = w.gold ? 0.7 + 0.3 * Math.sin(t / 380) : w.sup ? 0.75 : 0.45;
+        w.glow.material.opacity = (w.gold ? 0.7 + 0.3 * Math.sin(t / 380) : w.sup ? 0.75 : 0.45) * (1 - (w.standK || 0));   // (V3: the halo turns to the camera, a standing cutout doesn't: no halo while it stands)
         w.glow.position.copy(sp.position).addScaledVector(camFwd, 0.05);
         w.glow.scale.set(sp.scale.x * 1.16, sp.scale.y * 1.12, 1); w.glow.material.rotation = sp.material.rotation;
         // M47d: cut at the wader's waterline like the cutout (the glow turns about the same point: centre 0.06, 1.12 x tall)
