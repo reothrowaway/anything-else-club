@@ -25,7 +25,7 @@ def wedge():
         g.panel(-.88, 1.0, .40, .455, q, sk, H, .006, 8, 1); g.box((0, q * .93, .20), (1.9, .10, .09), K, .02)
         g.tube([(.66, q * .985, .24), (.62, q * .955, .70)], .006, 'matte.8f86a8', 4); g.tube([(-.42, q * .97, .24), (-.40, q * .945, .78)], .006, 'matte.8f86a8', 4)
         # pop-up lamps, low lamps, tail bar, mirrors
-        M = Matrix.Rotation(.16, 3, 'Y'); g.box((1.62, q * .56, .66), (.14, .34, .17), P, .02, M); g.box((1.70, q * .56, .66), (.02, .28, .12), 'lamp.fff2cc.h', .008, M); g.box((2.10, q * .55, .30), (.05, .28, .07), 'lamp.ffd9a0.m', .01)
+        M = Matrix.Rotation(.16, 3, 'Y'); g.box((1.62, q * .56, .66), (.16, .36, .19), 'matte.3a3050', .02, M); g.box((1.70, q * .56, .66), (.03, .27, .11), 'lamp.ffc85a.h', .008, M); g.box((2.10, q * .55, .30), (.05, .28, .07), 'lamp.ffd9a0.m', .01)
         g.box((-2.07, q * .55, .66), (.04, .46, .10), 'lamp.ff2438.t', .01); g.box((-2.0, q * .60, .30), (.12, .16, .08), CH, .03); mirror_arm(g, .84, .80, .80, q, P)
         g.box((-1.86, q * .62, 1.06), (.34, .035, .34), P, .012, Matrix.Rotation(-.35, 3, 'Y'))
     for i in range(6): g.box((-1.14 - .125 * i, 0, .985 - .012 * i), (.095, 1.02, .035), K, .008, Matrix.Rotation(.22, 3, 'Y'))
@@ -46,7 +46,7 @@ def lowrider():
     for q in BOTH:
         # gold scallops with a thin line above, underglow under the sill
         for i in range(9):
-            a = 2.05 - .48 * i; pts = [(a - .48 * t, sk(a - .48 * t, .60) + .012, .70 - .13 * sin(pi * t)) for t in (0, .2, .4, .6, .8, 1)]; g.tube([(x, q * y, z) for x, y, z in pts], .013, G, 4)
+            a = 2.05 - .48 * i; over = lambda x, z: max([z] + [.345 + max(0, .43 ** 2 - (x - c) ** 2) ** .5 for c in (1.62, -1.52)]); pts = [(a - .48 * t, sk(a - .48 * t, .66) + .014, over(a - .48 * t, .70 - .13 * sin(pi * t))) for t in (0, .125, .25, .375, .5, .625, .75, .875, 1)]; g.tube([(x, q * y, z) for x, y, z in pts], .013, G, 4)
         g.tube([(x, q * (sk(x, .78) + .010), .79) for x in (2.4, 1.6, .8, 0, -.8, -1.6, -2.4)], .009, G, 4); g.tube([(1.2, q * 1.0, .22), (-1.1, q * 1.0, .22)], .028, CH, 5)
         strip(g, (1.15, q * .86, .13), (-1.05, q * .86, .13), .025, 'lamp.20f0e0.u', 3)
         g.tube([(.72, q * 1.0, .24), (.72, q * .975, .90)], .006, 'matte.6a0a20', 4); g.tube([(-.62, q * 1.0, .24), (-.62, q * .975, .90)], .006, 'matte.6a0a20', 4); g.box((-.42, q * 1.0, .85), (.17, .03, .03), CH, .01); mirror_arm(g, .74, .92, .94, q, CH, .9)
@@ -116,7 +116,7 @@ def partybus():
     for y in (-.5, 0, .5): g.box((4.36, y, 2.60), (.12, .16, .06), 'lamp.ffa030.m', .02)
     g.box((4.76, 0, .92), (.05, 1.0, .22), 'matte.1a1236', .015); g.box((4.76, 0, .58), (.16, 2.2, .16), 'paint.241868', .04); g.box((3.35, 0, 2.76), (.95, 1.1, .20), 'paint.5a48c8', .05); g.box((3.35, 0, 2.87), (.75, .85, .02), 'matte.1a1236', .005)
     # the open deck: light tiles, benches, rails, speakers
-    nx, ny = 14, 4; X0, X1, Y = -4.0, 2.46, .74
+    nx, ny = 14, 4; X0, X1, Y = -4.0, 2.46, .90
     for i in range(nx):
         for j in range(ny):
             a, b = X0 + (X1 - X0) * i / nx, X0 + (X1 - X0) * (i + 1) / nx; c0, c1 = -Y + 2 * Y * j / ny, -Y + 2 * Y * (j + 1) / ny
@@ -124,12 +124,12 @@ def partybus():
     g.box((-.95, 0, 1.40), (7.1, 2.36, .05), 'matte.1c1040', .01)
     for q in BOTH:
         for i in range(6):
-            x = 1.85 - 1.06 * i; g.box((x, q * .97, 1.56), (1.02, .42, .24), U, .06); g.box((x, q * 1.13, 1.80), (1.02, .13, .40), U, .05)
-        g.tube([(2.55, q * 1.19, 2.12), (-4.62, q * 1.19, 2.12)], .024, 'chrome.ff9ad8', 6); g.tube([(2.55, q * 1.19, 1.80), (-4.62, q * 1.19, 1.80)], .014, 'chrome.ff9ad8', 5)
-        for i in range(7): x = 2.52 - 1.19 * i; g.tube([(x, q * 1.19, 1.38), (x, q * 1.19, 2.12)], .022, CH, 6); g.ball((x, q * 1.19, 2.19), .058, 'lamp.ffd890.m', 8)
+            x = 1.85 - 1.06 * i; g.box((x, q * 1.03, 1.51), (1.02, .25, .15), U, .04); g.box((x, q * 1.14, 1.60), (1.02, .08, .26), U, .03)
+        g.tube([(2.55, q * 1.19, 1.98), (-4.62, q * 1.19, 1.98)], .024, 'chrome.ff9ad8', 6); g.tube([(2.55, q * 1.19, 1.84), (-4.62, q * 1.19, 1.84)], .014, 'chrome.ff9ad8', 5)
+        for i in range(7): x = 2.52 - 1.19 * i; g.tube([(x, q * 1.19, 1.38), (x, q * 1.19, 1.98)], .022, CH, 6); g.ball((x, q * 1.19, 2.05), .058, 'lamp.ffd890.m', 8)
         g.box((-4.28, q * .88, 1.94), (.50, .50, 1.05), 'paint.6a30b8', .04)
         for z, r in ((2.24, .13), (1.80, .19)): g.turn((-4.02, q * .88, z), (1, 0, 0), [(r, 0), (r, .02), (r * .8, .03), (r * .45, -.005), (0, .02)], 'matte.150c28', 14); g.turn((-4.02, q * .88, z), (1, 0, 0), [(r * 1.0, .02), (r * 1.0, .035), (r * .86, .035)], 'lamp.30d8ff.m', 14)
-    g.tube([(-4.62, -1.19, 2.12), (-4.62, 1.19, 2.12)], .024, 'chrome.ff9ad8', 6); g.box((-4.70, 0, .58), (.14, 2.3, .16), 'paint.241868', .04)
+    g.tube([(-4.62, -1.19, 1.98), (-4.62, 1.19, 1.98)], .024, 'chrome.ff9ad8', 6); g.box((-4.70, 0, .58), (.14, 2.3, .16), 'paint.241868', .04)
     v.pair(3.05, 1.08, .47, w=.30, rim='chrome.c8bce8', style='holes', n=8); v.pair(-2.75, 1.08, .47, w=.30, rim='chrome.c8bce8', style='holes', n=8)
     return v
 
@@ -155,6 +155,7 @@ def stepvan(id, P, LOW, W, L, H, hatch, band=None):
         for y in (.72, .45): g.box((b + .20, q * W * y, H + .01), (.09, .10, .05), 'lamp.ffa030.m', .015)
         g.box((r - .01, q * (W - .20), H - .16), (.03, .10, .06), 'lamp.ff2438.m', .01); g.quad((r - .008, q * .10, 1.45), (r - .008, q * .50, 1.45), (r - .008, q * .50, H - .42), (r - .008, q * .10, H - .42), 'window.ffcf80')
     # windshield with the driver seen through it
+    at_window(g, b + .42, W + .012, 1.37, 'f6eef2', '6fd8c8', 1.0 if H > 2.5 else .80)
     glassed = windshield(g, nose(keys, BOX, .03), W * .80, 1.60, H - .16, 'window.8a4c4a')
     behind_glass(g, *glassed(.42), .42, 'f6eef2', '6fd8c8')
     g.box((f + .02, 0, .86), (.05, W * .9, .24), 'matte.2a2034', .015)
@@ -163,11 +164,11 @@ def stepvan(id, P, LOW, W, L, H, hatch, band=None):
     return v, s, g, sk
 
 def cafecito():
-    v, s, g, sk = stepvan('cafecito', 'paint.fff0d8', 'paint.18a5a8', 1.15, (-3.35, 1.55, 3.30), 2.78, (-1.75, .85, 1.30, 2.16), band='paint.ff5a4a'); W = 1.15
+    v, s, g, sk = stepvan('cafecito', 'paint.fff0d8', 'paint.18a5a8', 1.15, (-3.35, 1.55, 3.30), 2.78, (-1.75, .85, 1.30, 2.06), band='paint.ff5a4a'); W = 1.15
     s.cut += arch(2.28, .40, .28, W) + arch(-2.05, .40, .28, W); s.low.cut += arch(2.28, .40, .28, W) + arch(-2.05, .40, .28, W)
-    for q in BOTH: g.text('CAFECITO', -.45, 2.50, .31, q, sk, 'matte.d8182c', .8, off=.02)
+    for q in BOTH: g.text('CAFECITO', -.45, 2.43, .33, q, sk, 'matte.e01030', .95, off=.024)
     # curb side: counter, awning, lamps, the espresso bar inside
-    g.box((-.45, -W - .13, 1.27), (2.75, .34, .06), 'matte.c98a4a', .015); scallops(g, -1.85, .95, W, 2.32, -1, .46, .20, ('matte.ff3f5a', 'matte.fff4e4'), 14)
+    g.box((-.45, -W - .13, 1.27), (2.75, .34, .06), 'matte.c98a4a', .015); scallops(g, -1.85, .95, W, 2.20, -1, .46, .18, ('matte.ff3f5a', 'matte.fff4e4'), 14)
     for x in (-1.5, .6): g.tube([(x, -W - .10, 1.24), (x, -W - .01, 1.02)], .02, 'matte.8a5a30', 5)
     for x in (-2.15, 1.18): g.tube([(x, -W, 2.62), (x, -W - .22, 2.64), (x, -W - .24, 2.54)], .014, 'matte.3a3048', 5); g.turn((x, -W - .24, 2.54), (0, 0, -1), [(.03, 0), (.11, .10), (.10, .10)], 'matte.4a4068', 10); g.ball((x, -W - .24, 2.45), .055, 'lamp.ffdc90.m', 8)
     y = -W + .20; g.box((-1.25, y, 1.53), (.70, .34, .44), 'chrome.e8e4f4', .03); g.box((-1.25, y - .17, 1.56), (.60, .03, .14), 'matte.2a2034', .01)

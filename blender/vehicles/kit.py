@@ -164,7 +164,7 @@ class Vehicle:
                 b = o.modifiers.new('cut', 'BOOLEAN'); b.operation = 'DIFFERENCE'; b.solver = 'EXACT'; b.object = k
                 if hasattr(b, 'material_mode'): b.material_mode = 'TRANSFER'
                 bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.clear(); o.data = me; bpy.data.objects.remove(k)
-            q = bmesh.new(); q.from_mesh(o.data); bmesh.ops.remove_doubles(q, verts=q.verts, dist=.0008); bmesh.ops.dissolve_degenerate(q, edges=q.edges, dist=.0008); bmesh.ops.dissolve_limit(q, angle_limit=.012, use_dissolve_boundaries=False, verts=q.verts, edges=q.edges, delimit={'MATERIAL'}); bmesh.ops.triangulate(q, faces=q.faces, ngon_method='BEAUTY'); q.to_mesh(o.data); q.free()
+            q = bmesh.new(); q.from_mesh(o.data); bmesh.ops.remove_doubles(q, verts=q.verts, dist=.003); bmesh.ops.dissolve_degenerate(q, edges=q.edges, dist=.003); bmesh.ops.dissolve_limit(q, angle_limit=.012, use_dissolve_boundaries=False, verts=q.verts, edges=q.edges, delimit={'MATERIAL'}); bmesh.ops.triangulate(q, faces=q.faces, ngon_method='BEAUTY'); q.to_mesh(o.data); q.free()
             o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=radians(h.smooth)); o.parent = root
         for g in s.parts:
             if g.f: g.object(col).parent = root
@@ -214,6 +214,15 @@ def windshield(g, fx, w, z0, z1, mat, k=.96, off=.014, ny=8, nz=5):
     for i in range(ny):
         for j in range(nz): g.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), mat)
     return lambda y: ((fx(y, z0) + off + .006, z0), (fx(y, z1) + off + .006, z1))
+
+def at_window(g, x, y, z, shirt, hat, k=1., skin='f0b088'):
+    """the driver seen through both side windows (z = the sill): lit shoulders, face and cap, looking ahead"""
+    for q in BOTH:
+        P = lambda a, b, o=0.: (x + a * k, q * (y + .008 + o), z + b * k)
+        g.quad(P(-.17, .01), P(.15, .01), P(.09, .17), P(-.10, .17), 'window.' + shirt)
+        g.quad(P(.08, .03, .003), P(.27, .10, .003), P(.27, .15, .003), P(.05, .12, .003), 'window.' + shirt)
+        g.add([P(.015 + .085 * cos(i * pi / 5), .26 + .095 * sin(i * pi / 5), .003) for i in range(10)], [tuple(range(10))], f'window.{skin}.f')
+        g.quad(P(-.085, .28, .006), P(.11, .28, .006), P(.07, .365, .006), P(-.07, .365, .006), 'window.' + hat); g.quad(P(.08, .28, .006), P(.17, .27, .006), P(.17, .295, .006), P(.08, .31, .006), 'window.' + hat)
 
 def hole(kind, *a, **k): g = Geo('cutter'); getattr(g, kind)(*a, **k); return g
 def arch(x, r, w, y, mat='matte.140f1c'):   # both wheel wells of an axle

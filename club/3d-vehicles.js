@@ -46,7 +46,7 @@ const MOVE = `
   vec3 turned(vec3 n) { if (axle.w > 0.) { float a = roll / axle.w, c = cos(a), s = sin(a); n.xy = vec2(n.x * c + n.y * s, n.y * c - n.x * s); } return n; }`;
 const LOOK = `
   varying vec3 vN, vP, vC; varying vec2 vK;
-  uniform vec3 eye;
+  uniform float roadY;
   ${LIGHT}
   vec3 toEye(vec3 p) { return isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - p); }
   vec3 shade(vec3 n, vec3 v) {
@@ -55,18 +55,19 @@ const LOOK = `
     if (kind > 5.5) { float b = fract(beat * .5 + (vK.y > 2.5 ? 0. : .5)); c = vC * (.55 + .75 * step(b, .5)) + e * .22; }   // the party bus's light tiles
     else if (kind > 4.5) c = vC * (.95 + .28 * nv) * flash(vK.y);
     else if (kind > 3.5) { float g = fract((vP.x * .8 + vP.y * 1.1) * .55 - .1); c = vC * (.78 + .30 * steps(n.y * .5 + .5)) + e * .22 + vec3(.34, .16, .42) * step(.55, g) * step(g, .72); }
-    else if (kind > 3.1) c = vC * mix(vec3(1.05, .74, .60), vec3(.75, .62, .60), sun) * (.42 + .58 * steps(max(0., dot(n, normalize(vec3(.1, .85, .5))))));   // inside a lit cabin
+    else if (kind > 3.1) c = vC * mix(vec3(1.30, .80, .52), vec3(.75, .62, .60), sun) * (.42 + .58 * steps(max(0., dot(n, normalize(vec3(.1, .85, .5))))));   // inside a lit cabin
     else {
-      vec3 night = mix(vec3(.15, .09, .30), vec3(.33, .24, .58), n.y * .5 + .5)
-        + vec3(1., .30, .92) * .50 * steps(max(0., dot(n, normalize(vec3(-.25, .45, -.86)))))
-        + vec3(1., .84, .80) * .74 * steps(max(0., dot(n, normalize(vec3(.30, .62, .72)))))
+      vec3 night = mix(vec3(.09, .05, .22), vec3(.25, .17, .50), n.y * .5 + .5)
+        + vec3(1., .28, .92) * .48 * steps(max(0., dot(n, normalize(vec3(-.25, .45, -.86)))))
+        + vec3(1., .82, .76) * .62 * steps(max(0., dot(n, normalize(vec3(.30, .62, .72)))))
         + vec3(.10, .60, 1.) * .42 * steps(max(0., dot(n, normalize(vec3(-.92, .30, .24)))));
       vec3 day = mix(vec3(.34, .24, .32), vec3(.62, .50, .62), n.y * .5 + .5) + vec3(1.05, .72, .46) * .85 * steps(max(0., dot(n, normalize(vec3(.35, .55, .62)))));
-      vec3 lit = mix(night, day, sun); float f = pow(1. - nv, 3.);
+      vec3 lit = mix(night, day, sun) * mix(.62, 1., smoothstep(.15, 1.05, vP.y - roadY)); float f = pow(1. - nv, 3.);   // (darker toward the road)
       if (kind > 1.5) c = vC * (e * 1.15 + mix(vec3(.36, .31, .50), vec3(.55, .48, .74), smoothstep(-.2, .8, n.y)) * (.55 + .45 * lit));
       else {
-        c = vC * lit + e * (kind > .5 ? .13 + .50 * f : .10 * f) + vec3(1., .92, .98) * .5 * step(.5, kind) * step(.965, dot(r, normalize(vec3(.22, .74, .55))));
-        c += mix(vec3(.10, .75, 1.), vec3(1., .20, .85), smoothstep(-.4, .4, n.x)) * smoothstep(.72, .92, 1. - nv) * .38 * (1. - sun);
+        c = vC * lit + e * (kind > .5 ? .11 + .42 * f : .08 * f) + vec3(1., .92, .98) * .5 * step(.5, kind) * step(.965, dot(r, normalize(vec3(.22, .74, .55))));
+        c += mix(vec3(.10, .75, 1.), vec3(1., .20, .85), smoothstep(-.4, .4, n.x)) * smoothstep(.66, .88, 1. - nv) * .55 * (1. - sun);
+        c = max(vec3(0.), mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1.16));
       }
     }
     return c;
@@ -143,7 +144,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
       fragmentShader: `${LOOK}
         void main() { vec3 n = normalize(vN), v = toEye(vP); if (dot(n, v) < 0.) n = -n; vec3 e = street(reflect(-v, n), vP);
           float s = step(.55, fract((vP.x * .8 + vP.y * 1.1) * .55 - .1)) * step(fract((vP.x * .8 + vP.y * 1.1) * .55 - .1), .72);
-          gl_FragColor = vec4(vC * vec3(.012, .010, .030) + e * .13 + vec3(.45, .22, .75) * s * .16, .26);
+          gl_FragColor = vec4(vC * vec3(.012, .010, .030) + e * .07 + vec3(.50, .16, .75) * s * .15, .16);
           #include <colorspace_fragment>
         }` }),
     // upside down under the road, at the road's depth: near curbs, palms and the vehicle itself cover it by the room's own depth
@@ -183,7 +184,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
     glow: new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
       vertexShader: `attribute vec3 color, info; attribute vec2 corner; varying vec3 vC; varying vec2 vS; uniform vec4 ride; ${LIGHT}
         void main() { vec3 p = position; p.y += mix(ride.y, ride.x, clamp(p.x / ride.w + .5, 0., 1.)); vec4 w = viewMatrix * modelMatrix * vec4(p, 1.); vS = vec2(corner.x, corner.y * 2. - 1.); w.xyz += vec3(vS * (.09 + min(info.x, .35) * .95), .30); vC = color * flash(info.z) * (1. - sun * .6); gl_Position = projectionMatrix * w; }`,
-      fragmentShader: `varying vec3 vC; varying vec2 vS; uniform float dim; void main() { float a = pow(max(0., 1. - length(vS)), 2.2); gl_FragColor = vec4(a * vC * .55 * dim, 0.);
+      fragmentShader: `varying vec3 vC; varying vec2 vS; uniform float dim; void main() { float a = pow(max(0., 1. - length(vS)), 2.2); gl_FragColor = vec4(a * vC * .46 * dim, 0.);
           #include <colorspace_fragment>
         }` }),
   };

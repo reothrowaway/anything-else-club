@@ -56,7 +56,7 @@ def surfvan():
     for h in (s, lo): h.cut += arch(1.22, .34, .22, W) + arch(-1.30, .34, .22, W)
     g = v.g
     for q in BOTH:
-        for x0, x1 in ((.98, 1.66), (.12, .84), (-.74, -.02), (-1.62, -.88)): g.panel(x0, x1, 1.27, 1.66, q, sk, 'window.b8743c', .012, 3, 3); g.panel(x0 + .10, x1 - .10, 1.27, 1.36, q, sk, 'window.5a2c30', .016, 2, 1)
+        for x0, x1 in ((.98, 1.66), (.12, .84), (-.74, -.02), (-1.62, -.88)): g.panel(x0, x1, 1.27, 1.66, q, sk, 'window.b8743c', .012, 3, 3); x0 > .9 or g.panel(x0 + .10, x1 - .10, 1.27, 1.36, q, sk, 'window.5a2c30', .016, 2, 1)
         g.tube([(x, q * (sk(x, 1.13) + .014), 1.135) for x in (2.1, 1.6, .5, -.8, -1.9)], .018, CH, 5); g.tube([(1.0, q * .885, .34), (-1.0, q * .885, .34)], .018, CH, 5)
         for x in (.92, .06): g.tube([(x, q * .892, .38), (x, q * .892, 1.12)], .006, 'matte.1a6a60', 4)
         g.box((.24, q * .90, 1.02), (.16, .03, .03), CH, .01)
@@ -67,6 +67,7 @@ def surfvan():
         g.tube([(1.45, q * .66, 1.96), (-1.55, q * .66, 1.97)], .018, CH, 5)
     # one wide wrap windshield (our own face, not the famous split one), a slatted smile under it
     nx = nose(keys, sec, .035); F = lambda y, z: (nx(y, z) + .022, y, z)
+    at_window(g, 1.30, sk(1.3, 1.45) + .020, 1.28, '9fe0f0', '3a2028', .95)
     glassed = windshield(g, nx, .62, 1.26, 1.74, 'window.a8643c', .90); Y = [-.62 + 1.24 * i / 8 for i in range(9)]
     g.tube([F(y, 1.26) for y in Y] + [F(y * .90, 1.74) for y in Y[::-1]] + [F(Y[0], 1.26)], .018, CH, 5)
     behind_glass(g, *glassed(.32), .32, '9fe0f0', '3a2028')
@@ -158,6 +159,7 @@ def baaexpress():
         g.box((.66, q * (W + .012), 1.04), (.15, .03, .03), CH, .01); mirror_arm(g, 1.36, .92, 1.18, q, P, 1.1)
         for x in (1.52, -1.42): g.rings([[(x + r * cos(a), q * y, .34 + r * sin(a)) for r, y in ((.385, .93), (.385, .985), (.44, .985), (.46, .93))] for a in (radians(18 * i) for i in range(11))], P)
         g.box((2.30, q * .66, .76), (.06, .32, .18), 'lamp.fff0c0.h', .03); g.box((2.25, q * .85, .76), (.08, .09, .16), 'lamp.ffa030.m', .02); g.box((-2.32, q * .86, 1.05), (.05, .11, .46), 'lamp.ff2438.t', .02); g.box((-2.325, q * .42, 1.40), (.02, .56, .38), 'window.5a3a80', .02)
+    at_window(g, .86, W * .985 + .014, 1.15, 'f6eef2', 'fff6ff', 1.0)
     glassed = windshield(g, nose(keys, BOX, .03), .78, 1.20, 1.70, 'window.a8603c')
     behind_glass(g, *glassed(.40), .40, 'f6eef2', 'fff6ff')
     g.box((2.34, 0, .74), (.04, .92, .18), K, .015); bumper(g, 2.38, 1.80, .50, .15, 'chrome.a89cc8'); bumper(g, -2.38, 1.84, .50, .15, 'chrome.a89cc8'); g.tube([(-2.325, 0, .44), (-2.325, 0, 1.70)], .008, 'matte.5a3a90', 4)
@@ -200,6 +202,7 @@ def towtruck():
         for x in (.55, -.35): g.box((x, q * .96, .76), (.82, .26, .40), M_, .02); g.box((x, q * 1.095, .76), (.70, .012, .28), 'chrome.8a80a4', .01); g.box((x, q * 1.105, .80), (.14, .02, .04), K, .008)
         g.rings([[(-2.35 + r * cos(a), q * y, .43 + r * sin(a)) for r, y in ((.50, .80), (.50, 1.10), (.54, 1.10), (.54, .80))] for a in (radians(18 * i) for i in range(11))], K)
         g.box((-3.86, q * 1.02, .98), (.05, .20, .15), 'lamp.ff2438.t', .02); g.box((-3.86, q * .76, .98), (.05, .14, .12), 'lamp.ffa030.m', .02)
+    at_window(g, 2.20, W + .012, 1.43, 'f6eef2', '3aa0a0', 1.1)
     glassed = windshield(g, nose(keys, BOX, .04), .86, 1.54, 2.0, 'window.a8603c')
     behind_glass(g, *glassed(.44), .44, 'f6eef2', '3aa0a0')
     g.box((3.90, 0, 1.0), (.05, .96, .26), K, .015); bumper(g, 3.98, 2.14, .66, .20, CH, .18)
