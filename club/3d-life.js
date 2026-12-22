@@ -434,7 +434,8 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
     const [q0, q1] = lane.path, a = planeAt(q0[0], q0[1], ROAD), b = planeAt(q1[0], q1[1], ROAD), len = a.distanceTo(b), car = fleet.get(id), out = car.len / 2 + 1;
     const [pace, , stop] = FLEET[id] || [1];
     const top = len / ((lane.duration_frames || 120) / (lane.fps || 12)) * pace;
-    rides.push({ car, lane, a, dir: b.clone().sub(a).divideScalar(len), len, s: -out, out, v: top, top, yaw: Math.atan2(-(b.z - a.z), b.x - a.x), hold: stop ? len * (.40 + .22 * Math.random()) : Infinity, wait: id === 'taxi' ? 2.6 : 5, t0: t, seed: Math.random() * 9 });
+    let from = -out; for (const r of rides) if (r.lane === lane) from = Math.min(from, r.s - (r.car.len + car.len) / 2 - 1.5);   // (never inside the last one in)
+    rides.push({ car, lane, a, dir: b.clone().sub(a).divideScalar(len), len, s: from, out, v: top, top, yaw: Math.atan2(-(b.z - a.z), b.x - a.x), hold: stop ? len * (.40 + .22 * Math.random()) : Infinity, wait: id === 'taxi' ? 2.6 : 5, t0: t, seed: Math.random() * 9 });
   }
   const px = new THREE.Vector3();
   function stepRides(t, dt) {
