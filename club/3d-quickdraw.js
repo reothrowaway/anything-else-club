@@ -1345,5 +1345,5 @@ export function makeQuickdraw(X) {
     X.people.traverse(patch);
     X.people.addEventListener('childadded', e => e.child.traverse(patch));
   }
-  return { attach, vote, redirect, camera, frame, lightRoom, lightActor, post, info, warm, get running() { return !!S; }, get moving() { return !!S?.rig && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
+  return { attach, vote, redirect, camera, frame, lightRoom, lightActor, post, info, warm, get running() { return !!S; }, get lit() { return active.value; }, get moving() { return !!S?.rig && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
 }

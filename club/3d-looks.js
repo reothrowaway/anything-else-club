@@ -9,17 +9,18 @@ const W = 1920, H = 1080;
 const VS = 'varying vec2 st; void main() { st = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 // s = a point in stage pixels, from the top left
 const HEAD = `varying vec2 st;
-  uniform sampler2D pic, bare, buf, hud; uniform float t, beat, dt, masked;
+  uniform sampler2D pic, bare, folk, buf, hud; uniform float t, beat, dt, masked;
   #define STAGE vec2(st.x * 1920., (1. - st.y) * 1080.)
   vec2 uvOf(vec2 s) { return vec2(s.x / 1920., 1. - s.y / 1080.); }
   vec3 P(vec2 s) { return textureLod(pic, uvOf(s), 0.).rgb; }
   vec3 soft(vec2 s, float r) { return .25 * (P(s + vec2(-r, -r)) + P(s + vec2(r, -r)) + P(s + vec2(-r, r)) + P(s + vec2(r, r))); }
+  float down(float lo, float hi, float x) { return 1. - smoothstep(lo, hi, x); }
   float luma(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
 const shader = (body) => `${HEAD}${body}`;
-// how much of a chatter is at a point: the picture with them against the picture just before they were drawn (0 without it: Sunset)
-const BODY = `float body(vec2 s) { vec3 d = abs(P(s) - textureLod(bare, uvOf(s), 0.).rgb); return masked * smoothstep(.05, .17, max(d.r, max(d.g, d.b))); }`;
+// how much of a chatter is at a point: the picture just after they were drawn against just before (0 without it: Sunset)
+const BODY = `float body(vec2 s) { vec3 d = abs(textureLod(folk, uvOf(s), 0.).rgb - textureLod(bare, uvOf(s), 0.).rgb); return masked * smoothstep(.05, .17, max(d.r, max(d.g, d.b))); }`;
 // 1 where the picture has a neon tube (its nearly white core too) or a small coloured light such as the screen's letters
 const LAMP = `float lamp(vec2 s) {
     vec3 c = .4 * P(s) + .6 * soft(s, 1.6), w = .5 * soft(s, 3.) + .5 * soft(s, 6.);
@@ -70,7 +71,7 @@ const NEON = shader(`
 // ---------- 2 · Comic book: ink outlines, flat print colours and halftone dots ----------
 const COMIC = shader(`
   ${BODY}
-  float dots(vec2 s, float size) { vec2 h = mat2(.7071, -.7071, .7071, .7071) * s / 8.; return smoothstep(size + .07, size - .07, length(fract(h) - .5)); }
+  float dots(vec2 s, float size) { vec2 h = mat2(.7071, -.7071, .7071, .7071) * s / 8.; return down(size - .07, size + .07, length(fract(h) - .5)); }
   float ring(vec2 s, float r) { float m = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; m = max(m, body(s + r * vec2(cos(a), sin(a)))); } return m; }
   void main() {
     vec2 s = STAGE;
@@ -260,11 +261,10 @@ const STARRY = shader(`
   vec2 wind(vec2 s) { return textureLod(buf, uvOf(s), 0.).rg; }
   void main() {
     vec2 s = STAGE; float m = body(s);
-    // along the wind: the picture smeared into a stroke, and noise combed into bristles; both creep forward
+    // along the wind: the picture smeared into a stroke, and noise combed into bristles
     vec3 c = vec3(0.); float n = 0., far = 0., sum = 0.; vec2 a = s, b = s; float len = mix(3.4, 1.0, m);
     for (int i = 0; i < 7; i++) {
       float near = exp(-.34 * float(i)); c += (P(a) + P(b)) * near; sum += 2. * near; vec2 u = wind(a), v = wind(b);
-      vec2 qa = a - u * t * 9., qb = b - v * t * 9.;
       n += hash(floor(a / 3.4)) + hash(floor(b / 3.4)); far += hash(floor(a / 7.5) + 40.) + hash(floor(b / 7.5) + 40.);
       a += u * len; b -= v * len;
     }
@@ -315,7 +315,7 @@ const GLASS = shader(`
     vec3 gx = soft(s + vec2(2.5, 0.), 1.2) - soft(s - vec2(2.5, 0.), 1.2), gy = soft(s + vec2(0., 2.5), 1.2) - soft(s - vec2(0., 2.5), 1.2);
     lead = max(lead * (m > .5 ? 1. : .86), (1. - m) * smoothstep(.42, .72, sqrt(dot(gx, gx) + dot(gy, gy))) * .9) * (1. - .85 * lit);
     c = mix(c, min(P(s) * 1.35 + .10, vec3(1.)), lit * .85);
-    vec3 metal = vec3(.030, .026, .045) + .10 * smoothstep(1.2, .2, v.z) * (1. - m);
+    vec3 metal = vec3(.030, .026, .045) + .10 * down(.2, 1.2, v.z) * (1. - m);
     gl_FragColor = vec4(mix(c, metal, lead), 1.);
   }`);
 
@@ -337,12 +337,12 @@ const FLOOD = shader(`
     o = mix(o, c * vec3(.80, 1.02, 1.05) + water * .16, m * .72);
     o += vec3(.45, .95, .85) * caustic(vec2(s.x * .0115, s.y * .021)) * (.30 + .55 * L) * (1. - .55 * m);
     float x = s.x + s.y * .42, ray = .5 + .5 * sin(x * .008 + t * .21) * sin(x * .0213 - t * .13);
-    o += vec3(.30, .85, .85) * pow(ray, 3.) * smoothstep(1000., 0., s.y) * .26;
+    o += vec3(.30, .85, .85) * pow(ray, 3.) * down(0., 1000., s.y) * .26;
     // bubbles in strips, each strip its own size and speed
     for (int i = 0; i < 3; i++) {
       float n = 74. + 46. * float(i), sp = 62. + 26. * float(i); vec2 q = vec2(s.x, s.y + t * sp) / n, g = floor(q); float h = hash(g + float(i) * 31.);
       if (h > .80) { vec2 ctr = vec2(.5 + .28 * sin(t * 1.6 + h * 40.), .5); float r = .05 + .10 * fract(h * 57.), d = length(fract(q) - ctr);
-        o += vec3(.60, .95, 1.) * (smoothstep(.030, .0, abs(d - r)) * .55 + smoothstep(.035, .0, length(fract(q) - ctr + r * .42)) * .8 + step(d, r) * .07); }
+        o += vec3(.60, .95, 1.) * (down(.0, .030, abs(d - r)) * .55 + down(.0, .035, length(fract(q) - ctr + r * .42)) * .8 + step(d, r) * .07); }
     }
     for (int i = 0; i < 7; i++) {
       float k = float(i), side = mod(k, 2.) * 2. - 1., z = 17. + 9. * hash(vec2(k, 2.));
@@ -362,7 +362,7 @@ const FLOOD = shader(`
 const MONEY = shader(`
   ${BODY}
   ${LAMP}
-  float cut(float x, float dark) { float d = abs(fract(x) - .5) * 2.; return smoothstep(dark + .16, dark - .16, d) * smoothstep(.02, .12, dark); }
+  float cut(float x, float dark) { float d = abs(fract(x) - .5) * 2.; return down(dark - .16, dark + .16, d) * smoothstep(.02, .12, dark); }
   void main() {
     vec2 s = STAGE; float m = step(.5, body(s));
     vec3 c = .5 * P(s) + .5 * soft(s, 1.5); float L = luma(c);
@@ -397,18 +397,18 @@ const SILENT = shader(`
     L *= .975 + .05 * hash(vec2(f, 9.));
     L += (hash(floor(s / 1.6) + f * 3.1) - .5) * .13;
     // scratches that stay for a moment, dust that lasts one frame
-    for (int i = 0; i < 3; i++) { float k = float(i), e = floor(t * .7 + k * .37); float x = hash(vec2(e, k + 4.)) * 1920. + 3. * sin(t * 2. + s.y * .004); L += (hash(vec2(e, k)) > .35 ? .22 : 0.) * smoothstep(1.3, .2, abs(s.x - x)) * (.5 + .5 * hash(vec2(floor(s.y / 40.), f))); }
+    for (int i = 0; i < 3; i++) { float k = float(i), e = floor(t * .7 + k * .37); float x = hash(vec2(e, k + 4.)) * 1920. + 3. * sin(t * 2. + s.y * .004); L += (hash(vec2(e, k)) > .35 ? .22 : 0.) * down(.2, 1.3, abs(s.x - x)) * (.5 + .5 * hash(vec2(floor(s.y / 40.), f))); }
     vec2 g = floor(s / 160.), q = fract(s / 160.) - .5; float d = hash(g + f * 1.7);
-    if (d > .965) L += (d > .985 ? -.55 : .45) * smoothstep(.055, .02, length((q + .3 * vec2(hash(g + f) - .5, hash(g - f) - .5)) * vec2(1., 1.6)));
+    if (d > .965) L += (d > .985 ? -.55 : .45) * down(.02, .055, length((q + .3 * vec2(hash(g + f) - .5, hash(g - f) - .5)) * vec2(1., 1.6)));
     vec2 v = (st - .5) * vec2(1.78, 1.);
     L *= 1. - .93 * smoothstep(.66, 1.06, length(v) + .012 * hash(vec2(f, 5.)));
     vec3 o = mix(vec3(.060, .036, .020), vec3(1., .915, .735), clamp(L, 0., 1.));
     gl_FragColor = vec4(o, 1.);
   }`);
 
-export function makeLooks({ renderer, bpm = 118 }) {
+export function makeLooks({ renderer, beat }) {
   const stage = document.getElementById('stage'), cam = new THREE.Camera(), quad = new THREE.PlaneGeometry(2, 2), size = new THREE.Vector2();
-  const U = { pic: { value: null }, bare: { value: null }, buf: { value: null }, glow: { value: null }, hud: { value: null }, t: { value: 0 }, beat: { value: 0 }, dt: { value: 0 }, masked: { value: 0 } };
+  const U = { pic: { value: null }, bare: { value: null }, folk: { value: null }, buf: { value: null }, glow: { value: null }, hud: { value: null }, t: { value: 0 }, beat: { value: 0 }, dt: { value: 0 }, masked: { value: 0 } };
   const pass = (fragmentShader) => { const m = new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false })); m.frustumCulled = false; return m; };
   const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
   const grab = (old) => {   // the canvas as a texture, at its size now
@@ -425,17 +425,17 @@ export function makeLooks({ renderer, bpm = 118 }) {
   const looks = {
     neon: () => {
       const edge = pass(LINES), bx = pass(BLUR('1.6, 0.')), by = pass(BLUR('0., 1.6')), end = pass(NEON), A = target(W, H), B = target(480, 270), C = target(480, 270);
-      return { parts: [edge, bx, by, end], targets: [A, B, C], bare: true, draw() {
+      return { parts: [[edge, A], [bx, B], [by, C], [end]], targets: [A, B, C], bare: true, draw() {
         draw(edge, A); U.buf.value = A.texture; draw(bx, B); U.buf.value = B.texture; draw(by, C);
         U.buf.value = A.texture; U.glow.value = C.texture; draw(end);
       } };
     },
-    comic: () => { const end = pass(COMIC); return { parts: [end], bare: true, draw: () => draw(end) }; },
-    heat: () => { const end = pass(HEAT); return { parts: [end], bare: true, draw: () => draw(end) }; },
-    pocket: () => { const end = pass(POCKET); return { parts: [end], bare: true, draw: () => draw(end) }; },
+    comic: () => { const end = pass(COMIC); return { parts: [[end]], bare: true, draw: () => draw(end) }; },
+    heat: () => { const end = pass(HEAT); return { parts: [[end]], bare: true, draw: () => draw(end) }; },
+    pocket: () => { const end = pass(POCKET); return { parts: [[end]], bare: true, draw: () => draw(end) }; },
     rave: () => {
       const trail = pass(TRAIL), end = pass(RAVE); let A = target(960, 540), B = target(960, 540);
-      return { parts: [trail, end], targets: [A, B], bare: true, draw() {
+      return { parts: [[trail, A], [end]], targets: [A, B], bare: true, draw() {
         if (fresh) for (const x of [A, B]) { renderer.setRenderTarget(x); renderer.clear(); renderer.setRenderTarget(null); }
         U.buf.value = A.texture; draw(trail, B); U.buf.value = B.texture; draw(end); [A, B] = [B, A];
       } };
@@ -445,7 +445,7 @@ export function makeLooks({ renderer, bpm = 118 }) {
       const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
       const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
       let shown = '';
-      return { parts: [end], textures: [tex], bare: true, draw(now) {
+      return { parts: [[end]], textures: [tex], bare: true, draw(now) {
         const sec = Math.floor(Date.now() / 1000), b = window.Beach, where = b?.ending?.active ? 'CAM 07  SUNSET' : b?.clubHidden ? 'CAM 04  THE BEACH' : 'CAM 01  THE CLUB', key = sec + where;
         if (key !== shown) {
           shown = key; g.clearRect(0, 0, 960, 64); g.font = 'bold 19px Consolas, "Courier New", monospace'; g.textBaseline = 'middle';
@@ -458,7 +458,7 @@ export function makeLooks({ renderer, bpm = 118 }) {
       } };
     },
   };
-  const plain = (code) => () => { const end = pass(code); return { parts: [end], bare: true, draw: () => draw(end) }; };
+  const plain = (code) => () => { const end = pass(code); return { parts: [[end]], bare: true, draw: () => draw(end) }; };
   Object.assign(looks, { glass: plain(GLASS), flood: plain(FLOOD), money: plain(MONEY), silent: plain(SILENT),
     code: () => {   // 64 characters in 16 x 4 cells
       const end = pass(CODE), cv = document.createElement('canvas'); cv.width = 16 * 20; cv.height = 4 * 32;
@@ -466,11 +466,11 @@ export function makeLooks({ renderer, bpm = 118 }) {
       g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#fff'; g.font = 'bold 25px "MS Gothic", "Noto Sans Mono CJK JP", Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
       [...'\uff71\uff72\uff73\uff74\uff75\uff76\uff77\uff78\uff79\uff7a\uff7b\uff7c\uff7d\uff7e\uff7f\uff80\uff81\uff82\uff83\uff84\uff85\uff86\uff87\uff88\uff89\uff8a\uff8b\uff8c\uff8d\uff8e\uff8f\uff90\uff91\uff92\uff93\uff94\uff95\uff96\uff97\uff98\uff99\uff9a0123456789:=*+<>|DGGXZ'].slice(0, 64).forEach((ch, i) => g.fillText(ch, (i % 16) * 20 + 10, Math.floor(i / 16) * 32 + 17));
       tex.needsUpdate = true;
-      return { parts: [end], textures: [tex], bare: true, draw() { U.hud.value = tex; draw(end); } };
+      return { parts: [[end]], textures: [tex], bare: true, draw() { U.hud.value = tex; draw(end); } };
     },
     starry: () => {
       const wind = pass(WIND), end = pass(STARRY), copy = pass(COPY), A = new THREE.WebGLRenderTarget(480, 270, { type: THREE.HalfFloatType, depthBuffer: false }), B = target(W, H); let blown = false;
-      return { parts: [wind, end, copy], targets: [A, B], bare: true, draw() {
+      return { parts: [[wind, A], [end, B], [end], [copy]], targets: [A, B], bare: true, draw() {
         if (!blown) { blown = true; draw(wind, A); }
         U.buf.value = A.texture;
         if (size.x <= W) { draw(end); return; }
@@ -478,30 +478,44 @@ export function makeLooks({ renderer, bpm = 118 }) {
       } };
     } });
   const made = {};
-  let on = null, name = '';
+  // its programs, each for where it is drawn (three.js builds another one for a target than for the canvas)
+  async function build(L) {
+    for (const [mesh, to] of L.parts) {
+      renderer.setRenderTarget(to || null);
+      const done = renderer.compileAsync(mesh, cam);
+      renderer.setRenderTarget(null);
+      await done;
+    }
+    L.built = true;
+  }
+  let on = null, name = 'off', want = 'off', who = null, split = false;
+  const show = (key) => { on = made[key] || null; name = on ? key : 'off'; fresh = true; };
   function pick() {
-    const want = stage.dataset.cinemaFilter || 'off';
-    if (want === name) return;
-    name = want; on = null; fresh = true;
-    if (!looks[want]) return;
-    const L = made[want] ||= looks[want]();
-    // its programs are built beside the running picture, then it switches: no stop on the first use
-    (L.ready ||= Promise.all(L.parts.map((m) => renderer.compileAsync(m, cam)))).then(() => { if (name === want) on = L; }).catch((e) => console.warn('look', want, e));
+    const next = looks[stage.dataset.cinemaFilter] ? stage.dataset.cinemaFilter : 'off';
+    if (next === want) return;
+    want = next;
+    if (next === 'off') { show(next); return; }
+    const L = made[next] ||= looks[next]();
+    if (L.built) { show(next); return; }
+    // built beside the running picture, which stays as it is until the new one is ready: no stop, no plain frame between
+    (L.ready ||= build(L)).then(() => { if (want === next) show(next); }).catch((e) => { console.warn('look', next, e); if (want === next) show('off'); });
   }
   return {
     get current() { return on ? name : ''; }, names: Object.keys(looks),
     // the picture before the chatters are drawn into it (some looks tell them from the room by the difference)
-    beforePeople() { pick(); U.masked.value = 0; if (on?.bare) { U.bare.value = bare = grab(bare); U.masked.value = 1; } },
-    // the finished picture is on the canvas: draw it again in the look
-    present(now) {
-      pick();
-      if (!on) { U.masked.value = 0; return; }
+    beforePeople() { pick(); split = false; U.masked.value = 0; if (on?.bare) { U.bare.value = bare = grab(bare); U.masked.value = 1; } },
+    // and just after, when something else is still to be drawn over them (the duel's lights, Sunset fading in)
+    afterPeople() { if (on?.bare && U.masked.value) { who = grab(who); split = true; } },
+    // the finished picture is on the canvas: draw it again in the look. mask: how much the chatters still stand out
+    present(now, mask = 1) {
+      if (!on) { pick(); U.masked.value = 0; split = false; return; }
       U.dt.value = fresh ? 0 : Math.min(0.1, (now - last) / 1000); last = now;
-      U.t.value = (now / 1000) % 3600; U.beat.value = (now / 60000 * bpm) % 4096;
-      U.pic.value = full = grab(full);
+      U.t.value = (now / 1000) % 3600; U.beat.value = beat.value % 4096;
+      U.pic.value = full = grab(full); U.folk.value = split ? who : full; U.masked.value *= mask;
       const auto = renderer.autoClear; renderer.autoClear = true;
       on.draw(now);
-      renderer.autoClear = auto; fresh = false; U.masked.value = 0;
+      renderer.autoClear = auto; fresh = false; U.masked.value = 0; split = false;
+      pick();   // (in full Sunset nothing else asks)
     },
   };
 }

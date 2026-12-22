@@ -1335,12 +1335,12 @@ function panelRes(v) {
   if (q.has('px')) return;
   const next = { 540: 2, 1080: 1, 1440: 0.75, 2160: 0.5 }[v];
   if (!next) return;
-  let seen = panelRes.seen;
-  try { seen ??= localStorage.getItem('club3d.resPanel'); } catch { /* private mode */ }
-  if (seen === v) return;
-  panelRes.seen = v;
-  const keep = seen == null && v === '1080' && PX_SAVED;
-  try { localStorage.setItem('club3d.resPanel', v); if (!keep) localStorage.removeItem('club3d.res'); } catch { /* private mode */ }
+  const first = panelRes.seen === undefined; let seen = panelRes.seen;
+  if (first) try { seen = localStorage.getItem('club3d.resPanel'); } catch { /* private mode */ }
+  panelRes.seen = v;   // (this page's own memory from here on: another page may have written the key already)
+  if (seen === v && (!first || PX_SAVED)) return;
+  const keep = first && seen == null && v === '1080' && PX_SAVED;
+  try { localStorage.setItem('club3d.resPanel', v); if (!keep) localStorage.setItem('club3d.res', String(next)); } catch { /* private mode */ }
   if (!keep) setPx(next);
 }
 function renderBloom() {
@@ -2236,7 +2236,7 @@ function applyDirector() {
   dirKey = key;
   pageCam.setViewOffset(W, H, r.x, r.y, r.z, r.w);
 }
-const looks = makeLooks({ renderer });
+const looks = makeLooks({ renderer, beat: beatU });
 function frame() {
   requestAnimationFrame(frame);
   // M43: the page's frame rate cap (panel `fps`: 30 by default, 60, or 0 = uncapped; ?fps= wins), so the rate is steady
@@ -2352,9 +2352,9 @@ function frame() {
       screen.overlayCam(cam);
       renderer.autoClear = false; renderer.render(screen.overlay, cam); renderer.autoClear = true;
     }
-    looks.beforePeople();
     renderer.autoClear = false;
     quickdraw?.lightRoom(cam);   // F1: dim the room before blending the lit cutouts
+    looks.beforePeople();
     // Beach guest light normally rests at zero. Borrow the existing tint
     // for this draw only so it never feeds back into the guest light easing.
     const guests = peopleScene.children, pulse = flare.value;
@@ -2373,6 +2373,7 @@ function frame() {
     if (pulse.w && window.Beach?.clubHidden) {
       for (let i = 0; i < guests.length; i++) guests[i].material?.userData?.guestLight?.value.setScalar(0);
     }
+    if (quickdraw?.lit || sunset?.active) looks.afterPeople();
     renderer.autoClear = true;
     if (hdScene) {   // M47: the ripple and duel rings at full resolution (see hdScene)
       HDU.hdNear.value = cam.near; HDU.hdFar.value = cam.far; HDU.hdPersp.value = cam.isPerspectiveCamera ? 1 : 0;
@@ -2381,7 +2382,7 @@ function frame() {
   }
   try { quickdraw?.post(cam); } catch (e) { console.warn('quickdraw', e); }   // OPUS-Q1: the dark room, the spotlights
   if (sunset?.active) sunset.present();
-  looks.present(now);   // the filters that redraw the picture (3d-looks.js)
+  looks.present(now, sunset?.active ? 1 - sunset.opacity : 1);   // the filters that redraw the picture (3d-looks.js)
   OCU.on.value = 0; OCU.dec.value = 0;   // (M47c: the mirrors' captures next frame see the room's depth)
   // names, bubbles, floats and the events' layer over the picture
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
