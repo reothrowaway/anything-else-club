@@ -119,7 +119,7 @@ flowchart LR
 | 🎉 **Shows** | Dance party, limbo, conga line, PEPE Dan vs YEE Mouton, a chat-voted quickdraw, re-education, a janny spill, a party yacht and a coconut cart (full list below). |
 | 👑 **Big arrivals** | The "Dear Vice Leader" (MrMouton) and the "Dear Leader" (Destiny) get a spotlight and a crowd that turns to salute. Supporters and VIPs glow and grow. |
 | ♿ **Yee in their true form** | Yee emotes roll around in wheelchairs, with wheels that turn as they go (one checkbox turns it off). |
-| 🌴 **A living room** | The black cat runs the bar with the sheep, the DJ spins, doors open as people pass, palms sway in gusts of wind, rain comes and goes, traffic rolls by outside. |
+| 🌴 **A living room** | The black cat runs the bar with the sheep, the DJ spins, doors open as people pass, palms sway in gusts of wind, rain comes and goes, and seventeen 3D vehicles roll down Ocean Drive, from a bouncing lowrider to the Dear Vice Leader's limo. |
 | 🎞️ **12 scene filters** | Neon lines, comic book, heat camera, starry night, a flooded club and more: each redraws the whole 3D scene, with an optional timer that changes them. |
 | 🎛️ **Control panel** | Run everything from a second browser window or a phone: the beach, Sunset, shows, the camera, who walks in and how they look. |
 

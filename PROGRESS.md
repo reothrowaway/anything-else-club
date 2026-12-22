@@ -1930,3 +1930,15 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - Checked with real chat: club, beach, Sunset, duel (its test vote); two independent visual reviews and a code review, points fixed. All programs are built beside the running
   picture, no frame without a filter at a switch, memory flat over three rounds. 60 fps at 1080p; Starry night costs most (about 18 % more of the graphics card).
 - Open: not tried in OBS, speed not measured at 1440p and 4K. In Sunset the chatters take on the filter too. Backup `logs/bak-before-filters/`.
+
+## 22 Dec 2026 - Seventeen 3D vehicles on Ocean Drive (Claude Opus 5.6; drafts and review by Astra, Codex sessions 01a29f88-a748-7712-af3b-ca45997767fe and logs/vh1/astra-vh2.log)
+
+- Owner: "remake the vehicles, and add more, as always drafts by imagegen", then "All 17, these are really good" and "Ship them". Drafts and sources: `NOTES-VH1.md`.
+- `blender/vehicles/*.py` builds `club/art/vehicles-a/vehicles.glb` (5.3 MB, 5-12 thousand triangles each, no textures: the material names carry color and kind; build line at the top of
+  `build.py`). Convertible, taxi, police, scooter, pedicab, wedge, lowrider, limo, party bus, Cafecito truck, ice cream truck, lifeguard pickup, surf van, golf cart, sidecar, Baa Express, tow truck.
+- `club/3d-vehicles.js` draws them: neon in paint and chrome, outline, lit cabins, wheels turning, the vehicle mirrored in the wet road at the road's own depth, a streak and halo for each lamp.
+- `club/3d-life.js` `stepRides`: real distances and speeds, a gap to the one in front, slowing for people on the crosswalk, stops for the taxi and the two food trucks, the lowrider's bounce, the
+  party bus on the beat. `?cars=old` brings the sprites back; `club3d.life.sendCar('limo', 2)` sends one (lane 1 near, 2 far).
+- Checked with real chat: club, trip to the beach, free camera, 55 s of traffic without an overlap, 0 errors. Graphics time 15.7 ms a frame against 15.5 with the sprites. Astra's review: 10 of 17
+  passed as they were, the points on the other 7 are fixed (not reviewed again).
+- Open: not tried in OBS. Backup `logs/bak-before-vehicles/`. Next: the static objects (`briefs/ASTRA-ST1-static-object-drafts.md`, drafts running).
