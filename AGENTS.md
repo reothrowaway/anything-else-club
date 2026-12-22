@@ -65,9 +65,9 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   the club needs. Don't reinvent it, and don't leave out parts DinkDonk users rely on.
   **Everything DinkDonk has that isn't DinkDonk-specific belongs in the club too** (owner, 7 Dec 2026: "anything that
   is not specific to dinkdonk should be also here"): panel settings, panel tools, keys, test/debug helpers. Only
-  The club's filters are its own (owner, 22 Dec 2026): twelve in `club/3d-looks.js`; don't port DinkDonk's color looks back.
   DinkDonk's own things stay out (the auditorium and film, dinkdonk.mov polls and suggestions, the ticket line,
   marquee, fly-through). When DinkDonk gains a general feature, add it here as well.
+  The club's filters are its own (owner, 22 Dec 2026): twelve in `club/3d-looks.js`; don't port DinkDonk's color looks back.
 - **Two hosted clubs** (owner, 7 Dec 2026): the club (https://club.2-29-56-208.sslip.io/) and a separate **Test Club**
   (https://testclub.2-29-56-208.sslip.io/, `INSTANCE=testclub bash club/deploy/deploy.sh`), so Mouton and the owner
   don't share one room and one panel. Ship to both.
