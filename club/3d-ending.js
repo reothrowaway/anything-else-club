@@ -972,7 +972,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
         if (role) lift=seatHeight*unit;
       } else if (role) role.sunChair=null;
       body.visible=true; body.position.copy(p); body.position.z+=lift;
-      if (riding && role) body.position.addScaledVector(right,seatOffset(role.name,width));
+      if (role) body.position.addScaledVector(right,seatOffset(role.name,width));
       body.renderOrder=0; body.material.depthWrite=body.material.depthTest=true;
       body.material.blending=T.NormalBlending;
       let recline=0;
@@ -1025,7 +1025,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       const d=Math.max(.24,Math.abs(width));
       shadow.material=decals[wet>.12 ? 1 : 0];
       if(wet>.12 && shadow.visible){
-        const rw=Math.round((w.emH||60)*(w.tex?.aspect||1)*C.SIZE*.95/2)*2;
+        const rw=Math.round((w.emH||60)*(w.figA||w.tex?.aspect||1)*C.SIZE*.95/2)*2;
         const box=decals[1].uniforms.box.value.set(rw*1.9+8,24);
         decals[1].uniforms.rw.value=rw;
         shadow.rotation.z=shoreAngle;

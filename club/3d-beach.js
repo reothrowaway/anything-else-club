@@ -2284,13 +2284,18 @@ export function makeBeach(E) {
   const PEPE_ALSO = new Set(['Hmm','NODDERS','NOPERS','POGGERS','Susge','monkaS','NoThanks','PARDNER','KEK']);
   const isPepe = n => n !== 'PepeSteer' && n !== 'monkaSMEGA' && !isYee(n) && (/pepe|pepo|peepo|^feels\w*man$/i.test(n) || PEPE_ALSO.has(n));
   const partnerPool = i => [...(C.SB.emotes?.names || [])].filter(n => safeBeachEmote(n) && (i ? isPepe(n) : isYee(n)));
+  const DEFAULT_PAIR = ['nathanYee', 'nathanPEPE'];
   function preparePair() {
     // Start the two selected cutouts during the fade. Keep a second choice per
     // slot in flight so a slow or broken sheet can't suppress a whole walker.
     return [0,1].map((i) => {
       const pool = partnerPool(i);
       const first = pool.splice(Math.floor(Math.random()*pool.length),1);
-      const choices = first.concat(pool);
+      // V3 (owner, 22 Dec 2026): when no fitting Yee or Pepe can be found or shown, the couple is nathanYee and nathanPEPE.
+      // The default is always the second one loading, so it is ready if the first pick fails or is late
+      const usual = DEFAULT_PAIR[i], at = pool.indexOf(usual);
+      if (at >= 0) pool.splice(at,1);
+      const choices = first[0] === usual ? first.concat(pool) : first.concat(usual, pool);
       return { i, y:2200, choices, pending:[], at:null, owner:null, f:0, sprite:{
         visible:true, scale:new THREE.Vector3(), material:{ map:null, rotation:0, opacity:1 }
       } };
@@ -2321,7 +2326,7 @@ export function makeBeach(E) {
     if (C.SB.emotes.css) {
       if (!role.choices.length && !role.pending.length && !role.retried && C.SB.emotes.names.size) {
         role.retried = true;
-        role.choices = partnerPool(role.i);
+        role.choices = [DEFAULT_PAIR[role.i], ...partnerPool(role.i).filter(n => n !== DEFAULT_PAIR[role.i])];
       }
       while (role.choices.length && role.pending.length < 2) {
         const name = role.choices.shift(), entry = emoteTexture({t:'emote',name},'sunset',()=>{});
@@ -2601,7 +2606,7 @@ export function makeBeach(E) {
       }
       n++;
       const k = E.SR.k, dz = k / E.SR.sinElev, zs = ov ? ov[2] : 1;
-      const rw = Math.round(((w.emH || 60) * (w.tex?.aspect || 1) * C.SIZE * 0.95) / 2) * 2, bw = rw * 1.9 + 8, bh = 24;
+      const rw = Math.round(((w.emH || 60) * (w.figA || w.tex?.aspect || 1) * C.SIZE * 0.95) / 2) * 2, bw = rw * 1.9 + 8, bh = 24;
       const U = m.material.uniforms; U.t.value = t / 1000; U.rw.value = rw; U.box.value.set(bw, bh);
       if (U.hdWz) U.hdWz.value = ov ? 1e9 : (w.wz8 ?? 1e9);   // M47d: the wader's line: the page's walk-behind pieces cover the ripple at the page camera (HD_GLSL)
       let ax, ay;

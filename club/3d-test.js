@@ -1873,7 +1873,7 @@ function stepDecals() {
     // (M44: armband.js's own rule: beach walkers wear theirs, and so does a beach show's gathered audience)
     const audience = crowd.events.running?.s?.audience;
     if (!bandsOn || (w.jan && w.auto) || w.performer || (w.script && !w.queued && !w.couple && (!w.beach || w.beach.show) && !audience?.includes(w))) continue;
-    const boxW = w.riding ? 88 : (w.emH || 60) * (w.tex?.aspect || 1);
+    const boxW = w.riding ? 88 : (w.emH || 60) * (w.figA || w.tex?.aspect || 1);
     const target = (1.2 * (boxW * 0.8 || 40)) / 2, width = target < 22 ? 20 : target < 27 ? 24 : 30;
     const growth = w.big || 1, step = growth < 1.25 ? 1 : growth < 1.75 ? 1.5 : 2, key = `${w.src === 'k' ? 'k' : 'd'}-${width}-${step}-`;
     const sc = s / growth * (w.riding ? 1.48 : 1), cell = (n) => decals.cells[key + n];

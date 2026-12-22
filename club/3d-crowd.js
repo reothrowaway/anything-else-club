@@ -548,7 +548,12 @@ export function makeCrowd(E) {
     updateRide(w);
   }
   // the page's emH: a DGG emote's box at most H0 tall and MAXW wide; a Kick/7TV picture H0 unless wider than MAXW
-  const emHOf = (w) => { if (w.jan) return JAN_H; const a = w.tex?.aspect || 1; return a > MAXW / H0 ? MAXW / a : H0; };
+  // V3 (owner, 22 Dec 2026: "kinda small, because they are big horizontally so they are scaled down ... make it so they are
+  // actually scaled up instead"): PARDNER and YEEHAW are 100 px wide sheets, mostly empty; the figure is 38 px of them. They
+  // stand a little taller than the others, and rings, shadows and drinks go by the figure's width (figA), not the sheet's
+  const WIDE_SHEET = /^(PARDNER|YEEHAW)$/, WIDE_H = Math.round(H0 * 1.1), FIG_A = 1.2;
+  const wideSheet = (w) => WIDE_SHEET.test(w.emote?.name || w.name || '');
+  const emHOf = (w) => { if (w.jan) return JAN_H; if (wideSheet(w)) return WIDE_H; const a = w.tex?.aspect || 1; return a > MAXW / H0 ? MAXW / a : H0; };
   // 3D: SB.faceEmote mirrors the element; here the cutout is mirrored (emote-facing.json, as the page)
   function face(w, dirX) {
     const name = w.emote?.name || w.pic?.name;
@@ -2552,12 +2557,13 @@ export function makeCrowd(E) {
     const occ = !!E.occlOn?.();
     w.wz8 = over ? 1e9 : Math.round(depthY(w) * 8) + prioOf(w);
     const k = E.k, a = w.tex?.aspect || 1, wPx = hPx * a;
-    w.emH = emH;
+    w.emH = emH; w.figA = wideSheet(w) ? FIG_A : a;
     const show = !(w.hold > 0) && !w.hidden && !w.tex?.pending && !w.tex?.failed && (!over || !!over[3]);
     w.placed = true;
     const sp = w.sprite;
     sp.visible = show;
-    if (riding) dx = seatOffset(w.emote.name, wPx * (w.flip ? -1 : 1));
+    if (riding) dx = 0;
+    dx += seatOffset(w.emote?.name, wPx * (w.flip ? -1 : 1));
     const wetFloor = reflOn() && show && (E.reflHere?.(w.x, w.y) ?? true) && !E.quickdraw?.moving;
     if (riding && show) {
       const dance = partyPower.value && !skipParty && !moving &&
@@ -2664,7 +2670,7 @@ export function makeCrowd(E) {
       if (wantDrink) {
         const side = accent?.hand || (w.flip ? -1 : 1) * (sx < 0 ? -1 : 1); // L1
         w.drink.scale.set(26 * s * k, 38 * s * k, 1);
-        w.drink.position.copy(sp.position).addScaledVector(camRight, side * (wPx * Math.abs(sx) / 2 + 3 * s) * k).addScaledVector(camUp, emH * s * 0.14 * k).addScaledVector(camFwd, -0.02);
+        w.drink.position.copy(sp.position).addScaledVector(camRight, side * (hPx * w.figA * Math.abs(sx) / 2 + 3 * s) * k).addScaledVector(camUp, emH * s * 0.14 * k).addScaledVector(camFwd, -0.02);
         if (accent?.hand) w.drink.position.addScaledVector(camRight, side * accent.reach * k).addScaledVector(camUp, accent.lift * k); // L1
         setWz(w.drink, w.wz8);   // (the page's .held is in the chatter's emote)
         // M47d: a wader's drink is cut at the waterline with the emote (38 px tall from 14% of the emote up)

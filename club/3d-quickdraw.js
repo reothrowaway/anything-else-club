@@ -86,7 +86,9 @@ export function branchKeys(g, winner) {
   const ctr = add(Wm, mul(up, 0.5 * HW));   // the winner's visible centre (its feet, half its height up)
   const tanH = (fov) => Math.tan(fov * D2R / 2);
   // the distance at which the card fills `frac` of the picture's height, and at most 80% of its width
-  const fit = (frac, fov, w) => Math.max(HW / (frac * 2 * tanH(fov)), w / (0.8 * 2 * tanH(fov) * 16 / 9));
+  // (V3: `frac` was set for a figure 0.81 m tall. A taller one, or one in a wheelchair, fills more of the picture instead of
+  // sending the camera back into the tables)
+  const fit = (frac, fov, w) => Math.max(HW / (Math.max(frac, Math.min(0.64, frac * HW / 0.81)) * 2 * tanH(fov)), w / (0.8 * 2 * tanH(fov) * 16 / 9));
   // DRAW!: a long lens from behind the loser at the winner; the loser is a steady soft shape on the left edge (its middle
   // at 10% of the width, so it fills about the left fifth), the winner in the middle. The camera stands d behind the
   // loser and o to the side, twice the cowboys' height up, so only the loser's head and hat show, at the bottom left
@@ -121,12 +123,12 @@ export function branchKeys(g, winner) {
   const keys = [solveDraw(6.3, 5.0, 15, 0), solveDraw(7.45, 4.7, 14.5, -2 * s)];
   // BANG: whip to a low hero angle on the winner (42% of the picture's height), Dutch tilt (+ the shake: shake())
   const th0 = Math.atan2(2.85, -2.5) / D2R;   // front, on the loser's side
-  const dh = fit(WS ? 0.58 : 0.42, 40, WW);   // (V3: a rider fills more of the picture, so the camera stays inside the tables)
+  const dh = fit(0.42, 40, WW);
   keys.push(keyPT(MOVE.BANG, at(Wm, dh * Math.cos(th0 * D2R), 0.16, dh * Math.sin(th0 * D2R)), add(Wm, mul(up, 0.55 * HW)), 40, 17 * s));
   // the orbit: three quarters of a circle round the winner the other way, fast, bullet time, fast. The slow third passes
   // behind the winner, opposite the loser, and high enough (1.5 m) that the loser's fall (or burial) shows above and
   // beyond the winner's head in the same shot
-  const R = fit(WS ? 0.62 : 0.40, 44, WW), up0 = WS ? 0.5 * WS + 0.2 : 0;
+  const R = fit(0.40, 44, WW), up0 = WS ? 0.5 * WS + 0.2 : Math.max(0, 0.4 * (H - 0.81));
   const orbit = [[8.3, -15, 0.3, 42, 12], [8.8, -85, 0.8, 44, 6], [10.4, -131, 1.55, 44, 0], [12.0, -176, 1.3, 44, -4], [12.65, -270, 1.0, 48, -8]];
   for (const [t, da, h, fov, roll] of orbit) {
     const a = (th0 + da) * D2R;
@@ -224,6 +226,7 @@ export function makeQuickdraw(X) {
   const HOLIDAY = isHoliday(new Date(), q.get('qdholiday'));
   const MOVE_ON = q.get('qdmove') !== '0';
   const VOTE_S = Number(q.get('qdvote')) > 4 ? Number(q.get('qdvote')) : 30;   // (the owner's 30 s; tests may shorten it)
+  const DUEL_SIZE = 1.15;   // (V3: was 1.5 when the two were drawn at half the others' size)
   const WIN_HOLD = 5000;   // (owner, 22 Dec 2026: the winner's title stays 5 s longer)
   const DIM = 0.24;                                   // the room's light level when the lights are down (display space)
   // the duel's fixed marks either side of the medallion (stage px of glTF (3.03, 0.04, 6.08) and (8.82, 0.04, 6.08))
@@ -760,7 +763,7 @@ export function makeQuickdraw(X) {
       g[k + 'S'] = w.riding ? C.seatHeight * (w.s || 1) * C.k : 0;
       if (w.riding) H = Math.max(H, (w.hPx || 0) * C.k);
       const W = Math.abs(w.sprite.scale.x);
-      if (w.riding && g[k + 'V'] && W) g[k + 'V'].fx += C.seatOffset(w.emote?.name, W * (w.flip ? -1 : 1)) / W;
+      if (g[k + 'V'] && W) g[k + 'V'].fx += C.seatOffset(w.emote?.name, W * (w.flip ? -1 : 1)) / W;
     }
     if (H > 0.2) g.H = H;
     S.geo = g;
@@ -895,7 +898,7 @@ export function makeQuickdraw(X) {
   const TXT = {};
   const txt = (k) => TXT[k] || (TXT[k] = el(TXTDEF[k][0] + ' qdpre', TXTDEF[k][1]));
   function showTxt(k, frames, opts, top = '') {
-    const e = txt(k); e.style.top = top;   // (V3: higher when the winner sits in a wheelchair, clear of the face)
+    const e = txt(k); e.style.top = top;   // (V3: DRAW! and SPLAT! higher, clear of the winner's hat)
     for (const a of e.getAnimations()) a.cancel();
     e.animate(frames, opts);
     return { remove: () => { for (const a of e.getAnimations()) a.cancel(); } };
@@ -1090,7 +1093,7 @@ export function makeQuickdraw(X) {
           if (e > 12_000) for (const w of [a, b]) if (!w.atMark) { w.x = w.tx; w.y = w.ty; w.path = []; w.atMark = true; w.pause = 9999; }
           if (a.atMark && b.atMark && e > 3000) {
             C.face(a, 1); C.face(b, -1);
-            for (const w of [a, b]) { w.bigTo = 1.5; w.slow = s.big.get(w).slow; }
+            for (const w of [a, b]) { w.bigTo = DUEL_SIZE; w.slow = s.big.get(w).slow; }
             s.phase = 'dim'; s.dimAt = t; plates(true); s.plates = true; boardIcons();
           }
           return 'play';
@@ -1138,10 +1141,10 @@ export function makeQuickdraw(X) {
         const me = (t - s.lockAt) / 1000;
         if (s.branch && me >= 6.3) s.board?.classList.add('off');   // (the result was up for two seconds; the move has the screen)
         // DRAW! and BANG! (screen text over the move)
-        if (s.branch && me >= 6.45 && !s.drawEl) { s.drawEl = showTxt('draw', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1350, fill: 'forwards' }, (s.result.w === 'P' ? a : b).riding ? '95px' : ''); }
+        if (s.branch && me >= 6.45 && !s.drawEl) { s.drawEl = showTxt('draw', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1350, fill: 'forwards' }, '95px'); }
         if (s.branch && me >= MOVE.BANG && !s.bangEl) {
           const win = s.result.w === 'P' ? a : b;
-          s.bangEl = showTxt(HOLIDAY ? 'splat' : 'bang', [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.15) rotate(-4deg)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-4deg)', offset: 0.7 }, { opacity: 0 }], { duration: 1500, fill: 'forwards' }, win.riding ? '110px' : '');
+          s.bangEl = showTxt(HOLIDAY ? 'splat' : 'bang', [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.15) rotate(-4deg)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-4deg)', offset: 0.7 }, { opacity: 0 }], { duration: 1500, fill: 'forwards' }, '105px');
           win.pose = (tt) => ({ tilt: -6 * Math.exp(-(tt - t) / 300), bob: 0 });
         }
         // the lights come back up during the rise (exactly 1 at the landing), the spots and the board go out
@@ -1270,7 +1273,7 @@ export function makeQuickdraw(X) {
     if (S) standCast(!!S.voteAt && S.phase !== 'after');
     // the two stay at 1.5x (the crowd's supporter check sets every size back to 1 or the supporter's every 5 s; this runs
     // before the crowd's step, so the size never drifts)
-    if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = 1.5 * Math.max(1, S.big?.get(w)?.bigTo || 1);
+    if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = DUEL_SIZE * Math.max(1, S.big?.get(w)?.bigTo || 1);
     stepLights(now, dt);
     if (S) stepProps(now, dt);
     else if (st.dim < 1 || st.spot[0] > 0 || st.spot[1] > 0) { /* fading back after an interruption: post() keeps drawing */ }

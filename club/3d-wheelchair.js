@@ -318,6 +318,7 @@ export function wheelchairPool(scene,occl,reflections=null,stageK=0,sinElev=1,do
 export const seatHeight=rig.seat;
 // The animated YEEHAW face stays at column 74 of its 100-column sheet.
 // Keep its full transparent margin for the action to the left.
-export const seatOffset = (name,width) => name==='YEEHAW' ? -.24*width : 0;
+// PARDNER stands left of its sheet's middle (columns 14-51). V3: both use their offset standing too.
+export const seatOffset = (name,width) => name==='YEEHAW' ? -.24*width : name==='PARDNER' ? .17*width : 0;
 // Keep short cutouts and rear views clear of the seat back and arm pads.
 export const seatPull = (h,unit,away=false) => away || h < 48*unit ? 54*unit : 0;

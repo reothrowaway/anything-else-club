@@ -44,7 +44,7 @@ export function makeCrowdLife(C, { q, ctl, onDance, life, floatAt, picks, art, z
     if (nearest) request(w, nearest, true);
   }
   const holder = (w, t) => idle(w, t) && w.drink?.visible && w.holds >= 0 && !onDance(w.x, w.y);
-  const halfWidth = (w) => C.emHOf(w) * C.scaleAt(w) * (w.tex?.aspect || 1) / 2;
+  const halfWidth = (w) => C.emHOf(w) * C.scaleAt(w) * (w.figA || w.tex?.aspect || 1) / 2;
   function room({ a, b }, t) {
     if (!holder(a, t) || !holder(b, t) || Math.abs(a.y - b.y) > 48 || Math.abs(a.x - b.x) > 155) return false;
     const space = Math.abs(a.x - b.x) - halfWidth(a) - halfWidth(b);
