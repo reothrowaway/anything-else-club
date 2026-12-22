@@ -983,8 +983,8 @@ export function makeQuickdraw(X) {
         // (Q1 fix 2: the drift stands on the sprite's own base, as wide as its card and turned to the camera, its top just
         // over the cut, so the hat comes out of the top of the pile)
         const sp = lose.sprite, LH = Math.abs(sp.scale.y), LW = Math.min(Math.abs(sp.scale.x), 1.2 * LH), s = Math.max(0.05, grow);   // (the figure, not the emote's wide box)
-        pile.visible = true; pile.position.set(sp.position.x, lose.fy ?? lose.feet.y, sp.position.z);
-        const cp = (st.cam || moveCam).position; pile.rotation.set(0, Math.atan2(cp.x - sp.position.x, cp.z - sp.position.z), 0);
+        pile.visible = true; pile.position.set(lose.feet.x, lose.fy ?? lose.feet.y, lose.feet.z);   // (V3: over the figure, not the wide sheet's middle)
+        const cp = (st.cam || moveCam).position; pile.rotation.set(0, Math.atan2(cp.x - lose.feet.x, cp.z - lose.feet.z), 0);
         pile.scale.set(s * Math.max(LW * 0.55, LS) / 0.62, s * (LS + LH * 0.70) / 0.55, s * Math.max(LH * 0.40, LS) / 0.62);   // (V3: over the chair too)
         lose.pose = () => ({ tilt: Math.sin(performance.now() / 60) * (1 - k) * 4, bob: 0 });
         lose.qdCut = 0.66 * grow;
@@ -1004,7 +1004,10 @@ export function makeQuickdraw(X) {
           if (S.hatTex !== 'none') {
             if (hat.material.map !== S.hatTex) { hat.material.map = S.hatTex; hat.material.needsUpdate = true; }
             const VH = LH * S.hatSize[2], top = pile.position.y + s * (LS + LH * 0.70);
-            hat.visible = true; hat.position.set(pile.position.x, top, pile.position.z);
+            hat.visible = true;
+            // (V3: toward the camera by half the drift's depth: on a tall drift the hat was lost behind its top)
+            const hx = cp.x - pile.position.x, hz = cp.z - pile.position.z, hl = Math.hypot(hx, hz) || 1, hd = pile.scale.z * 0.62 * 0.5;
+            hat.position.set(pile.position.x + hx / hl * hd, top - (LS ? 0.1 * LH : 0), pile.position.z + hz / hl * hd);
             hat.scale.set(S.hatSize[0] * VH * (S.hatFlip ? -1 : 1), S.hatSize[1] * VH, 1);
             lose.hidden = true;
           }
