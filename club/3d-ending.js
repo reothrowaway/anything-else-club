@@ -60,7 +60,7 @@ export async function makeEnding(E) {
   const { THREE:T, renderer, endingSize, BW } = E;
   const [spec,path,data,pixels,waves,face] = await Promise.all(
     ['manifest.json','camera.bin','coast.bin','panorama.bin','surf.bin','portrait.bin'].map(load));
-  const club=E.q.get('s2')!=='0', fire=E.q.get('s5')!=='0';
+  const club=E.q.get('s2')!=='0', s5=E.q.get('s5')!=='0';
   const foam=E.q.get('s6')==='0' ? spec.originalFoam : spec.foam;
   const portrait=new T.DataTexture(new Uint8Array(face),...spec.portrait);
   portrait.needsUpdate=true;
@@ -90,7 +90,7 @@ export async function makeEnding(E) {
   noise.wrapS = noise.wrapT = T.RepeatWrapping;
   noise.needsUpdate = true;
   const mirror = new T.WebGLRenderTarget(960,540);
-  const target = new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+  const target = new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,stencilBuffer:s5});
   const time = { value:0 }, opening = { value:1 }, size = { value:new T.Vector2() };
   const {o0,ux,uy,dd,plate,seen} = BW.mat.uniforms;
   const skim = { value:0 };
@@ -147,8 +147,8 @@ export async function makeEnding(E) {
       gl_Position=projectionMatrix * modelViewMatrix * vec4(p,1.);
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
-  scene.add(new T.Mesh(geometry,new T.ShaderMaterial({
-    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', CLUB_LIGHTS:club, HOT_CORE:fire },
+  const coastMaterial={
+    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -352,14 +352,38 @@ export async function makeEnding(E) {
         }
         gl_FragColor=vec4(c,1.);
       }`
-  })));
+  };
   // Cast from the actual umbrella canopies, tower and fire pit onto the
   // sand. Reuse those indices for a low-resolution water reflection.
   const casters = [], xyz=geometry.attributes.position.array, tags=geometry.attributes.ink.array;
   const ix=geometry.index.array;
+  // Draw the same coast once, with raised beach props in a second batch.
+  // A stencil bit distinguishes visible blockers from ring-bearing surfaces
+  // (water, sand and towels, including their trim up to .094 m).
+  const blockers=s5 ? [] : null;
+  let baseCount=0;
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i], y=xyz[3*j+1], z=xyz[3*j+2], tag=tags[4*j+3];
-    if(y < -77 && y > -116 && Math.abs(xyz[3*j])<29 && z>.10 && (tag===0||tag>=6&&tag!==8)) casters.push(ix[i],ix[i+1],ix[i+2]);
+    const prop=y < -77 && y > -116 && (tag===0||tag>=6&&tag!==8);
+    if(prop && Math.abs(xyz[3*j])<29 && z>.10) casters.push(j,ix[i+1],ix[i+2]);
+    if(blockers){
+      const b=ix[i+1], c=ix[i+2];
+      if(prop && Math.max(z,xyz[3*b+2],xyz[3*c+2])>.10)
+        blockers.push(j,b,c);
+      else { ix[baseCount++]=j; ix[baseCount++]=b; ix[baseCount++]=c; }
+    }
+  }
+  scene.add(new T.Mesh(geometry,new T.ShaderMaterial(coastMaterial)));
+  if(blockers){
+    ix.set(blockers,baseCount);
+    geometry.setDrawRange(0,baseCount);
+    const props=new T.BufferGeometry();
+    props.setAttribute('position',geometry.attributes.position);
+    props.setAttribute('ink',geometry.attributes.ink);
+    props.setIndex(geometry.index);
+    props.setDrawRange(baseCount,blockers.length);
+    scene.add(new T.Mesh(props,new T.ShaderMaterial({...coastMaterial,
+      stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp})));
   }
   const shadeGeo = new T.BufferGeometry();
   shadeGeo.setAttribute('position',geometry.attributes.position);
@@ -387,9 +411,9 @@ export async function makeEnding(E) {
     fragmentShader:`varying vec3 tint;void main(){gl_FragColor=vec4(tint,.56);}`
   }));
   reflections.add(reflected);
-  const glow=fire && flameGlow(T,scene,uniforms);
+  const glow=s5 && flameGlow(T,scene,uniforms);
   const surf = makeSurf(T,scene,waves,spec.foam,foam,time,noise,damp);
-  const actors = makeActors(E,scene,reflections,spec,shadeGeo);
+  const actors = makeActors(E,scene,reflections,spec,shadeGeo,s5);
   const quad = new T.Mesh(screen,new T.ShaderMaterial({
     uniforms:{picture:{value:target.texture},fade:{value:1},size},depthWrite:false,depthTest:false,transparent:true,
     vertexShader:`varying vec2 v; void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}`,
@@ -733,14 +757,15 @@ function labelCover(T,geometry){
 
 // Share the actual floor batches with the page. A fourth component on each
 // per-quad translation carries its owner's fade. No second atlas or palette.
-function floorBatches(E,scene,feet){
+function floorBatches(E,scene,feet,s5){
   const {THREE:T}=E;
   const turn={value:0};
   const batches=['shadow','fire','wearD','wearK','ring'].map(key=>{
-    const ring=E.q.get('s5')!=='0' && (key==='ring' || key==='wearD' || key==='wearK');
+    const ring=s5 && (key==='ring' || key==='wearD' || key==='wearK');
     const geo=new T.BufferGeometry();
-    const material=new T.ShaderMaterial({
+    const options={
       defines:{ FACE_RING:ring },
+      stencilWrite:ring,stencilFunc:T.EqualStencilFunc,stencilRef:0,
       uniforms:{sheet:{value:null},cut:{value:key==='ring'?.5:.001},
         turn,stageRight:{value:E.SR.right},stageUp:{value:E.SR.up}},
       transparent:true, depthWrite:false, side:T.DoubleSide,
@@ -750,6 +775,9 @@ function floorBatches(E,scene,feet){
           attribute vec3 anchor;
           uniform vec3 stageRight,stageUp;
           uniform float turn;
+        #endif
+        #ifdef AT_FEET
+          varying float nearestDepth;
         #endif
         varying vec2 cell;
         varying float alpha;
@@ -766,6 +794,13 @@ function floorBatches(E,scene,feet){
             vec4 view=viewMatrix*vec4(point-vec3(delta.x,-delta.z,delta.y),1.);
             view.xy+=off;
             vec4 clip=projectionMatrix*view;
+            #ifdef AT_FEET
+              // Limit only the forward pull. The back arc must still go
+              // behind a reclining guest, whose head is beyond the feet.
+              vec4 front=projectionMatrix*(view+vec4(0.,0.,.02,0.));
+              vec4 limit=mix(gl_Position,front,turn);
+              nearestDepth=.5+.5*limit.z/max(.01,limit.w);
+            #endif
             vec3 vertical=viewMatrix[2].xyz;
             float rise=vertical.z+projectionMatrix[2].w*dot(vertical.xy,view.xy)/max(.01,clip.w);
             float pull=-dot(vertical.xy,off)/max(.025,rise);
@@ -778,21 +813,38 @@ function floorBatches(E,scene,feet){
       fragmentShader:`
         uniform sampler2D sheet;
         uniform float cut;
+        #ifdef AT_FEET
+          varying float nearestDepth;
+        #endif
         varying vec2 cell;
         varying float alpha;
         void main(){
           vec4 c=texture2D(sheet,cell);
           if(c.a<cut || alpha<=0.) discard;
+          #ifdef AT_FEET
+            gl_FragDepth=max(gl_FragCoord.z,nearestDepth);
+          #endif
           gl_FragColor=vec4(sRGBTransferOETF(c).rgb,c.a*alpha);
         }`
-    });
-    const mesh=new T.Mesh(geo,material);
+    };
+    const mesh=new T.Mesh(geo,new T.ShaderMaterial(options));
     mesh.frustumCulled=false; mesh.visible=false;
     mesh.renderOrder=key==='ring'?5:key==='fire'?-2:-1;
     scene.add(mesh);
+    // Disjoint stencil tests share the same quad buffer and atlas. Both
+    // passes still test depth, including through the turn and in reverse.
+    const atFeet=ring && new T.Mesh(geo,new T.ShaderMaterial({
+      ...options,defines:{FACE_RING:true,AT_FEET:true},stencilRef:1
+    }));
+    if(atFeet){
+      atFeet.frustumCulled=atFeet.visible=false;
+      atFeet.renderOrder=mesh.renderOrder;
+      scene.add(atFeet);
+    }
     return right=>{
       const batch=E.decals[key];
       mesh.visible=!!(batch?.mesh.visible && feet.size);
+      if(atFeet) atFeet.visible=mesh.visible;
       if(!mesh.visible) return;
       const src=batch.mesh.geometry;
       if(!geo.attributes.shift){
@@ -801,7 +853,7 @@ function floorBatches(E,scene,feet){
         geo.setAttribute('uv',src.attributes.uv);
         geo.setAttribute('shift',new T.BufferAttribute(new Float32Array(src.attributes.position.count*4),4));
         if(ring) geo.setAttribute('anchor',new T.BufferAttribute(new Float32Array(src.attributes.position.count*3),3));
-        material.uniforms.sheet.value=batch.mesh.material.map;
+        options.uniforms.sheet.value=batch.mesh.material.map;
       }
       const attr=geo.attributes.shift;
       for(let i=0;i<batch.owners.length;i++){
@@ -825,13 +877,13 @@ function floorBatches(E,scene,feet){
   return (right,leaving)=>{ turn.value=leaving; for(const update of batches) update(right); };
 }
 
-function makeActors(E,scene,reflections,spec,shadeGeo){
+function makeActors(E,scene,reflections,spec,shadeGeo,s5){
   const {THREE:T,C,SR}=E;
   const towels=E.q.get('s4')!=='0';
   const prone=w=>towels && w.beach?.there && w.beach.spot?.kind==='towel' && Math.abs(w.sprite.material.rotation)>1;
   const chairs=E.q.get('wheelchair')==='0' ? null : wheelchairPool(scene,null,reflections);
   let prevTime=0;
-  const feet=new Map(), floor=floorBatches(E,scene,feet);
+  const feet=new Map(), floor=floorBatches(E,scene,feet,s5);
   const labels=new Map(), slots=[], covered=labelCover(T,shadeGeo);
   const plane=new T.PlaneGeometry(1,1).translate(0,.5,0);
   const mark=new T.PlaneGeometry(1,1);
@@ -875,6 +927,8 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     const decals=[contact.clone(),new T.ShaderMaterial(E.ripSpec({...E.ripU(),t:E.rippleClock,alpha:u.alpha},true))];
     decals[0].uniforms={alpha:u.alpha};
     const body=mesh(false), mirror=mesh(true), shadow=new T.Mesh(mark,decals[0]);
+    body.material.stencilRef=1;
+    body.material.stencilZPass=T.ReplaceStencilOp;
     scene.add(body,shadow); reflections.add(mirror);
     return {body,mirror,shadow,u,decals,mark:{},label:{xy:[0,0],head:[0,0],alpha:1}};
   }
@@ -969,6 +1023,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       body.visible=true; body.position.copy(p); body.position.z+=lift;
       if (riding && role) body.position.addScaledVector(right,seatOffset(role.name,width));
       body.renderOrder=0; body.material.depthWrite=body.material.depthTest=true;
+      body.material.stencilWrite=s5 && !extra;
       body.material.blending=T.NormalBlending;
       let recline=0;
       mark.center=0;
