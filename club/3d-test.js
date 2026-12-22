@@ -2532,6 +2532,7 @@ function frame() {
   if ((NAMEHIDE !== '0' && NAMEHIDE !== 'depth') || occl) makePieces({ manifest, mover: (id) => life?.mover?.(id) ?? null, palmLean,
     musicTick: (t) => (life ? life.musicTick(t) : 0) }).then((p) => { pieces = p; return occl?.setPieces(p); }).catch((e) => console.warn('name pieces', e));
   crowd.start().then(setLabel).catch((e) => console.warn('crowd start', e));
+  setTimeout(() => fireworks?.warm(), 4000);   // V3
   setTimeout(() => quickdraw?.warm(pageCam), 2500);   // OPUS-Q1: its programs made before the first show
   SB.start();
   frame();

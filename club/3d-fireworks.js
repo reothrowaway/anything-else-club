@@ -383,5 +383,7 @@ export function makeFireworks(q, scene, sr, posAt) {
     v.w = 1;
     sky.value.needsUpdate = true;
   }
-  return { start, step, win };
+  // everything made and drawn once, dark, soon after the page opens, so the first real burst doesn't hitch (V3 review)
+  const warm = () => { if (!until && !win.side) { time = 0; dense = false; previous = performance.now(); until = .04; } };
+  return { start, step, win, warm };
 }
