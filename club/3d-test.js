@@ -18,6 +18,7 @@ import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
 import { makeMirror } from './3d-mirror.js';
 import { makePieces, bodyHidden } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
+import { makeVehicles } from './3d-vehicles.js';   // the street's vehicles
 import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
@@ -2576,7 +2577,7 @@ function settleRoom() {
   window.READY = true;
   // the room's life (M41, club/3d-life.js): loads its art while the room already runs; `life=0` leaves it out
   const loungeFlame = MODEL === '/club/art/club3d-d/club.glb' ? DIR + 'lounge-flame.png' : null; // F3
-  if (q.get('life') !== '0') makeLife({ scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl, loungeFlame,
+  if (q.get('life') !== '0') makeLife({ vehicles: q.get('cars') === 'old' ? null : (o) => makeVehicles({ scene, px: () => PX, ...o }).then((v) => { v.warm(renderer, stageCam, haloTarget).catch((e) => console.warn('vehicles', e)); return v; }), scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl, loungeFlame,
     roadSun: spillScene ? BW.sunK : null }).then((l) => {
     life = l;
     if (l) {

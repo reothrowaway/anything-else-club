@@ -28,7 +28,7 @@ const kickEnv = (b) => Math.exp(-frac(b) * 4);   // 1 on the beat, falls off bef
 const loadImage = (u) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
 const getJson = async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
-export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null, loungeFlame = null, roadSun = null }) {
+export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, scene, meshes, pageCam, W, H, walkers, layer = 2, occl = null, loungeFlame = null, roadSun = null }) {
   const t0 = performance.now();
   const tick12 = (t) => ((t - t0) / 1000) * 12;
   const musicTick = (t) => tick12(t) * (BPM / 120);
@@ -421,7 +421,51 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     traffic.push({ v, lane, parts, t0: t, held: 0, holding: false, done: false });
   }
   const ROAD = -0.36;
+  // ---------- the 3D vehicles (3d-vehicles.js; owner, 22 Dec 2026: "remake the vehicles, and add more"). ?cars=old: the sprites ----------
+  // speed against the lane's own, how often it comes (in a bag of 17+), what it does on the way
+  const FLEET = { convertible: [1.05, 2], taxi: [1, 2, 'hold'], police: [1.12, 1], scooter: [1.05, 2], pedicab: [.52, 1], wedge: [1.35, 1], lowrider: [.62, 1], limo: [.8, 1], partybus: [.66, 1],
+    cafecito: [.78, 1, 'hold'], icecream: [.72, 1, 'hold'], lifeguard: [1, 1], surfvan: [.9, 1], golfcart: [.62, 1], sidecar: [1.05, 1], baaexpress: [.92, 1], towtruck: [.8, 1] };
+  let fleet = null, bag = [];
+  if (makeCars) makeCars({ layer, road: ROAD, occl, sun: roadSun || { value: 0 } }).then((f) => { fleet = f; }).catch((e) => console.warn('vehicles', e));
+  const rides = [];
+  function drive(lane, t, id) {
+    if (!id) { if (!bag.length) { for (const k of fleet.ids) for (let i = 0; i < (FLEET[k]?.[1] ?? 1); i++) bag.push(k); bag.sort(() => Math.random() - .5); }
+      let i = bag.findIndex((k) => !rides.some((r) => r.car.id === k)); id = bag.splice(Math.max(0, i), 1)[0]; }
+    const [q0, q1] = lane.path, a = planeAt(q0[0], q0[1], ROAD), b = planeAt(q1[0], q1[1], ROAD), len = a.distanceTo(b), car = fleet.get(id), out = car.len / 2 + 1;
+    const [pace, , stop] = FLEET[id] || [1];
+    const top = len / ((lane.duration_frames || 120) / (lane.fps || 12)) * pace;
+    rides.push({ car, lane, a, dir: b.clone().sub(a).divideScalar(len), len, s: -out, out, v: top, top, yaw: Math.atan2(-(b.z - a.z), b.x - a.x), hold: stop ? len * (.40 + .22 * Math.random()) : Infinity, wait: id === 'taxi' ? 2.6 : 5, t0: t, seed: Math.random() * 9 });
+  }
+  const px = new THREE.Vector3();
+  function stepRides(t, dt) {
+    const xing = window.Beach?.crossing; fleet.shared.beat.value = beatAt(t); fleet.tick(t / 1000);
+    for (const r of rides) {
+      const { car } = r; let room = Infinity;   // free road ahead: the vehicle in front, the crosswalk with people on it, its own stop
+      for (const o of rides) if (o !== r && o.lane === r.lane && o.s > r.s) room = Math.min(room, o.s - r.s - (o.car.len + car.len) / 2 - 1.1);
+      const cx = r.lane.path[0][0] + (r.lane.path[1][0] - r.lane.path[0][0]) * r.s / r.len, cy = r.lane.path[0][1] + (r.lane.path[1][1] - r.lane.path[0][1]) * r.s / r.len, right = r.dir.x > 0;
+      if (xing) { const gap = ((right ? xing.x0 - cx : cx - xing.x1) * k - car.len / 2 * .92) / .92; if (gap > -1 && cy > xing.y0 - 60 && cy < xing.y1 + 60) room = Math.min(room, gap - .5); }
+      if (r.s < r.hold && r.wait > 0) room = Math.min(room, r.hold - r.s); else if (r.wait > 0) { r.wait -= dt; room = 0; }
+      const want = room <= .02 ? 0 : Math.min(r.top, Math.sqrt(2 * 5 * Math.max(0, room))), was = r.v; r.v = want < r.v ? Math.max(want, r.v - 14 * dt) : Math.min(want, r.v + 4.5 * dt); if (r.hold - r.s < .06 && r.wait > 0) r.hold = r.s;
+      r.waiting = r.v < .3; r.s += r.v * dt; if (r.s > r.len + r.out) { r.done = true; continue; }
+      const x = r.a.x + r.dir.x * r.s, z = r.a.z + r.dir.z * r.s, T_ = t / 1000 + r.seed, move = Math.min(1, r.v / 3), acc = dt > 0 ? (r.v - was) / dt : 0;
+      r.pitch = (r.pitch || 0) + (Math.max(-6, Math.min(6, acc)) * .010 - (r.pitch || 0)) * Math.min(1, dt * 7);
+      let front = r.pitch + .012 * Math.sin(T_ * 9.1) * move, rear = -r.pitch + .012 * Math.sin(T_ * 9.1 - 1.3) * move, roll = .004 * Math.sin(T_ * 3.7) * move;
+      if (car.id === 'lowrider') { const b = beatAt(t), h = Math.pow(Math.abs(Math.sin(Math.PI * b / 2)), .7), on = Math.sin(T_ * .55) > -.35 ? 1 : 0; r.lift = (r.lift || 0) + (on - (r.lift || 0)) * Math.min(1, dt * 3); front += r.lift * .30 * h; rear += .03 * r.lift; }
+      if (car.id === 'partybus') { const h = .035 * Math.exp(-(beatAt(t) % 1) * 4); front += h; rear += h; }
+      car.u.ride.value.set(front, rear, roll, car.len); car.place(x, z, r.yaw, r.s); car.show(true); car.wz(Math.round(cy) * 8);
+      const w = (car.len * .92 + 1.9) / k, h = (car.high + 1.1) / k; r.box = [cx - w / 2, cy + 40 - h, cx + w / 2, cy + 40, Math.round(cy)];
+    }
+    for (let i = rides.length - 1; i >= 0; i--) if (rides[i].done) { rides[i].car.free(); rides.splice(i, 1); }
+  }
   function stepTraffic(t, dt) {
+    if (makeCars) {
+      if (!fleet) return;
+      for (const lane of lanes.values()) {
+        if (!laneNext.has(lane.id)) laneNext.set(lane.id, t + rnd(1, 7) * 1000);
+        if (t > laneNext.get(lane.id) && !window.Beach?.crossing && !rides.some((r) => r.lane === lane && r.s < r.out + 6)) { drive(lane, t); laneNext.set(lane.id, t + rnd(6, 16) * 1000); }
+      }
+      stepRides(t, dt); return;
+    }
     for (const lane of lanes.values()) {
       if (!laneNext.has(lane.id)) laneNext.set(lane.id, t + rnd(2, 10) * 1000);
       if (t > laneNext.get(lane.id) && !window.Beach?.crossing) { spawnVehicle(lane, t); laneNext.set(lane.id, t + rnd(7, 22) * 1000); }
@@ -853,7 +897,7 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const vip = () => { vipUntil = performance.now() + 25_000; };
   const setShowers = (on) => { weather.showers = on !== false; };
   const wave = () => { const m = mascots.bouncer; if (m) want(m, 'wave', performance.now(), 2600); };
-  const states = () => ({ carsWaiting: traffic.filter((x) => x.waiting).length, cars: traffic.length, skater: life.skater?.st, raccoon: life.raccoon?.st, ibis: life.ibis?.st, cat: mascots.cat?.cur, sheep: mascots.sheep?.cur, bouncer: mascots.bouncer?.cur, vendor: mascots.vendor?.cur });
+  const states = () => ({ carsWaiting: traffic.filter((x) => x.waiting).length + rides.filter((r) => r.waiting).length, cars: traffic.length + rides.length, skater: life.skater?.st, raccoon: life.raccoon?.st, ibis: life.ibis?.st, cat: mascots.cat?.cur, sheep: mascots.sheep?.cur, bouncer: mascots.bouncer?.cur, vendor: mascots.vendor?.cur });
   // M43: the panel's switches (mirror ball, vendor), the limbo set, a mascot state asked for by an event, the page's hooks
   const settings = (v) => { mirrorOn = v.mirrorBall !== false; vendorOn = v.vendor !== false; };
   const setLimbo = (on) => { limboOn = !!on; };
@@ -870,9 +914,10 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const trafficBoxes = () => {
     const out = [];
     for (const tr of traffic) if (!tr.done) for (const { c } of tr.parts) if (c.box) out.push(c.box);
+    for (const r of rides) if (!r.done && r.box) out.push(r.box);
     if (street.flight) out.push([455, 796, 575, 973, 908]); // L2: keep rail masks active even on an empty sidewalk
     return out;
   };
-  return { mover, trafficBoxes, holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks, street, wristband, // L2
+  return { get fleet() { return fleet; }, rides, sendCar: (id, lane = 1) => fleet?.ids.includes(id) && drive([...lanes.values()][lane - 1], performance.now(), id), mover, trafficBoxes, holdMasks: () => holdSteps.map((f) => [f.id, f.shown()]), step, beatAt, kickEnv, musicTick, vip, setShowers, wave, weather, states, settings, setLimbo, hasLimbo, want: wantState, hooks, street, wristband, // L2
     count: () => all.filter((c) => c.sp.visible).length, sprites: all };
 }
