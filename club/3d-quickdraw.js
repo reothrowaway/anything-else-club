@@ -450,6 +450,13 @@ export function makeQuickdraw(X) {
     return g;
   })();
   const pile = new THREE.Mesh(pileGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));   // (drawn on the canvas with the people: no tone mapping, Q5C review)
+  // V3: flat steps of violet shadow to pale snow, as the fight's cloud, not a smooth gray blob
+  pile.material.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+      float snow = clamp((vColor.b - .26) / .27, 0., .999);
+      diffuseColor.rgb = snow < .26 ? vec3(.17, .13, .34) : snow < .52 ? vec3(.33, .29, .55) : snow < .80 ? vec3(.52, .52, .74) : vec3(.74, .78, .90);`);
+  };
+  pile.material.customProgramCacheKey = () => 'qd-snow';
   // (Q1 fix round 2) the buried loser's hat: the top of the loser's still frame as its own cutout, standing in the pile's
   // top centre, so it turns with the pile from every angle (the cut sprite came apart from the drift at high and side
   // angles); the rest of the loser is hidden once the drift has grown
@@ -1006,8 +1013,8 @@ export function makeQuickdraw(X) {
             const VH = LH * S.hatSize[2], top = pile.position.y + s * (LS + LH * 0.70);
             hat.visible = true;
             // (V3: toward the camera by half the drift's depth: on a tall drift the hat was lost behind its top)
-            const hx = cp.x - pile.position.x, hz = cp.z - pile.position.z, hl = Math.hypot(hx, hz) || 1, hd = pile.scale.z * 0.62 * 0.5;
-            hat.position.set(pile.position.x + hx / hl * hd, top - (LS ? 0.1 * LH : 0), pile.position.z + hz / hl * hd);
+            const hx = cp.x - pile.position.x, hz = cp.z - pile.position.z, hl = Math.hypot(hx, hz) || 1, hd = pile.scale.z * 0.62 * 0.34;
+            hat.position.set(pile.position.x + hx / hl * hd, top - 0.15 * LH, pile.position.z + hz / hl * hd);
             hat.scale.set(S.hatSize[0] * VH * (S.hatFlip ? -1 : 1), S.hatSize[1] * VH, 1);
             lose.hidden = true;
           }
@@ -1282,6 +1289,8 @@ export function makeQuickdraw(X) {
     if (S) standCast(!!S.voteAt && S.phase !== 'after');
     // the two stay at 1.5x (the crowd's supporter check sets every size back to 1 or the supporter's every 5 s; this runs
     // before the crowd's step, so the size never drifts)
+    // (V3: the winner grows under the title, until it goes)
+    if (S?.winEl) { const w = S.result.w === 'P' ? S.c.a : S.c.b; if (w) w.bigTo = 1.9 * Math.max(1, S.big?.get(w)?.bigTo || 1); }
     if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = DUEL_SIZE * Math.max(1, S.big?.get(w)?.bigTo || 1);
     stepLights(now, dt);
     if (S) stepProps(now, dt);
