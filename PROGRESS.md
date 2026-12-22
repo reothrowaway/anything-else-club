@@ -1872,3 +1872,28 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - `AGENTS.md`: models, the 90% rule, Fast mode, reviews and QA now live only in `../standby/AGENTS.md` and
   `../standby/docs/workflows/`. The expired Terra, Sol and Fable exceptions are gone. `tools/astra-job.sh` uses the default
   speed tier from 1 Jan 2027, when Fast counts double. Docs and tools only, no club deploy.
+
+## 22 Dec 2026 - V3: visual QA round, fireworks, room mirror, Quickdraw and Reeducate (Claude Opus 5.6 + Astra)
+
+- Owner: visual QA of the club ("see what can be improved ... new effects, visual improvements"), then "Defects, B and C" from the report
+  (`qa/visual-22dec/REPORT.md`, local: 14 defects, 11 ideas), then four requests while it was built, then "Yes, ship it".
+- **Quickdraw** (Claude): the wheelchair faces the opponent, and both emotes stand in the room as flat cutouts turned toward each other (thin at the
+  edge). Shots are framed on the whole figure, the rider's face is lit on the seat, chairs dim with the room and their floor copy goes behind the
+  furniture. "Pepe wins!" / "Yee wins!" stays 5 s longer (at the beach too), the winner grows under it, the snow drift has flat pixel steps.
+  PARDNER and YEEHAW stand 66 px tall (their 100 px wide sheets had shrunk them to 28); rings, shadows and drinks go by the figure's width.
+- **Reeducate** (Claude): DinkDonk's own, `club/3d-reeducate.js` (rot, burst, green wave, the matching Pepe, PEPE WINS, stays reeducated), plus
+  "Reeducate this chatter" in the panel (`/ctl/cmd` reeducate).
+- **Fireworks** (Astra, `club/3d-fireworks.js`): support worth 5 subs or more, midnight in Miami on New Year's Eve, a panel button and the Quickdraw win
+  (`club-moment` duelwin / duelend). `?fireworks=0` off, `?fwtest=1` New Year run.
+- **Room mirror, cars, fight** (Astra): the floor's mirror picture keeps the furniture (`?mirrorroom=0`), cars reflect (`?carrefl=0`), the fight cloud is
+  pixel art (`club/3d-scuffle.js`, `?fightart=0`).
+- **Sunset** (Astra): club windows and portrait, flames, rings, towel guests, surf run-out; new pack `club/art/ending3d-b/` (`?s2=0`, `?s4=0`, `?s5=0`,
+  `?s6=0`). The couple falls back to nathanYee and nathanPEPE.
+- Also: beach thank-yous queue and are readable, leaning floor copies (`?refllean=0`), poll options clear of the DJ sheep.
+- Astra sessions 01a29d2f-f8da-75a3-91ac-8251c499bb86 (QA), 01a29d5b-1fb7-7111-8b79-9108824289df (V3FX), and V3S (`NOTES-V3S.md`, `NOTES-V3FX.md`).
+- Checked: real DGG chat, headless, 1080p, about 30 fps, no page errors, on the branch and on main. Independent code review (one must-fix, all
+  points done except two left for the owner) and visual review (pass with fixes; winner and snow drift taken). Backup `logs/bak-before-v3/`.
+- Open: not tested in OBS, with live Kick chat, or at 1440p and 4K beyond Sunset; no timing run (the performance session is next). From the QA list, club
+  rain (idea A) and reflections in the sea (idea D) wait for the owner.
+- Shipped: main 4902af4 pushed; club, testclub and test3dclub deployed with no club page open; 22 of 22 changed page files match by SHA-256 on each; the hosted
+  club and Test Club opened with real chat, no page errors (the club at its own 60 fps setting).
