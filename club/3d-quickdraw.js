@@ -1197,8 +1197,8 @@ export function makeQuickdraw(X) {
     }
     if (s.bang) {
       const d = (e - 1400) / 1000;
-      s.lose.pose = () => ({ tilt: Math.min(90, d * 260), bob: -Math.min(6, d * 10), sx: Math.cos(d * 14) });
-      if (d > 1.6 && !s.winEl) winTitle(s);   // (V3: at the beach too)
+      s.lose.pose = () => ({ tilt: Math.min(90, d * 260), bob: -Math.min(6, d * 10), sx: d < 1.6 ? Math.cos(d * 14) : 1 });   // (V3: lies still under the winner's title)
+      if (d > 1.6 && !s.winEl) { winTitle(s); s.bang.style.display = 'none'; s.board?.classList.add('off'); }   // (V3: at the beach too)
       if (d > 1.6 + 8.2) { s.over = true; return 'end'; }
     }
     return 'play';
