@@ -1,6 +1,5 @@
-// Looks that redraw the whole 3D picture (owner, 22 Dec 2026: the old filters "don't change the scene that much ... make 5
-// filters or something like that as a test"). The old ones (look.js) are colour curves in one SVG filter. These take the
-// finished picture off the canvas and draw it again: lines, ink, heat, four shades of green, trails, a security camera.
+// The club's filters (owner, 22 Dec 2026: the old colour looks "don't change the scene that much"; these took their place).
+// Each takes the finished 3D picture off the canvas and draws it again: lines, ink, heat, brush strokes, water, old film.
 // The names, the speech bubbles and the shows' page pictures lie over the canvas and stay as they are, so chat stays readable.
 // Nothing here moves the picture more than a few pixels: the names must still sit under their chatters.
 // The choice is look.js's (#stage data-cinema-filter: the panel's setting or ?look=); this file only draws it.

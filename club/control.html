@@ -280,11 +280,11 @@
 
   <section class="filters">
     <h2>Cinema filters <span class="tag both">Club + beach</span></h2>
-    <p class="lead">A look over the whole picture. The new ones redraw the scene; names and speech bubbles stay readable on top.</p>
+    <p class="lead">A filter redraws the whole scene. Names and speech bubbles stay readable on top.</p>
     <fieldset id="fset" disabled>
       <label>Look <select id="look"></select></label>
       <label><input type="checkbox" id="auto"> Change the look by itself every <input type="number" id="secs" min="5" max="600" step="1"> seconds</label>
-      <p class="help">Off by default. Picking a look by hand turns the automatic change off. The automatic change only uses the older looks for now.</p>
+      <p class="help">Off by default. Picking a look by hand turns the automatic change off.</p>
     </fieldset>
     <p class="note">On screen now: <span class="now" id="now">…</span></p>
   </section>
@@ -365,9 +365,7 @@
 
   const look = $('look');
   const autoOpt = new Option('Auto (rotating)', '', false, false); autoOpt.disabled = true;
-  const lookGroup = (label, options) => { const g = document.createElement('optgroup'); g.label = label; g.append(...options); return g; };
-  look.append(autoOpt, new Option('Off', 'off'), lookGroup('New (test)', Object.entries(D.scenes).map(([k, n]) => new Option(n, k))),
-    lookGroup('Older color looks', D.presets.map((n, i) => new Option(n, String(i)))));
+  look.append(autoOpt, new Option('Off', 'off'), ...Object.entries(D.looks).map(([k, n]) => new Option(n, k)));
 
   function toast(text, bad) {
     const t = $('toast'); t.textContent = text; t.className = 'on' + (bad ? ' bad' : '');

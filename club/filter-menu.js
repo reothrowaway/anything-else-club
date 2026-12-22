@@ -31,8 +31,7 @@
     placeholder.disabled = true;
     preset.add(placeholder);
     preset.add(new Option('Off', 'off'));
-    for (const [k, name] of Object.entries(D.scenes)) preset.add(new Option(name + ' (new)', k));
-    D.presets.forEach((name, i) => preset.add(new Option(name, String(i))));
+    for (const [k, name] of Object.entries(D.looks)) preset.add(new Option(name, k));
     root.querySelector('button').onclick = () => dialog.close();
     preset.onchange = () => save({ cinemaFilter: preset.value, filterDirector: false });
     automatic.onchange = () => save({ filterDirector: automatic.checked });

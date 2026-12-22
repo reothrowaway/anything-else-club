@@ -120,7 +120,7 @@ flowchart LR
 | 👑 **Big arrivals** | The "Dear Vice Leader" (MrMouton) and the "Dear Leader" (Destiny) get a spotlight and a crowd that turns to salute. Supporters and VIPs glow and grow. |
 | ♿ **Yee in their true form** | Yee emotes roll around in wheelchairs, with wheels that turn as they go (one checkbox turns it off). |
 | 🌴 **A living room** | The black cat runs the bar with the sheep, the DJ spins, doors open as people pass, palms sway in gusts of wind, rain comes and goes, traffic rolls by outside. |
-| 🎞️ **13 cinema filters** | Looks like VHS, CRT or neon rain, rendered in the page, with an optional director that changes them on a timer. |
+| 🎞️ **12 scene filters** | Neon lines, comic book, heat camera, starry night, a flooded club and more: each redraws the whole 3D scene, with an optional timer that changes them. |
 | 🎛️ **Control panel** | Run everything from a second browser window or a phone: the beach, Sunset, shows, the camera, who walks in and how they look. |
 
 <details>
@@ -189,7 +189,7 @@ The panel changes the club live, for every open copy of the page. Every card say
 - **Camera**: the director, how close it zooms, follow a chatter
 - **People**: who walks in, how many at once, emote size, name tags, Yee wheelchairs
 - **VIPs and supporters**: a table of VIPs (name, DGG or Kick, their default emote)
-- **Jannies, Light rain, Look, The big screen, Cinema filters, Frame rate**
+- **Jannies, Light rain, Look, The big screen, Graphics (resolution, frame rate, reflections), Cinema filters**
 - **Test**: fake a sub, gifted subs, a donation or a poll to see how the club reacts
 - **Bring someone in or make them talk**, **Pages** (reload, empty the club, reset) and an **Activity log**
 
