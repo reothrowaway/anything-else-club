@@ -59,3 +59,18 @@ The active club uses two draws for the roof and stage combined. The six truss he
 - `qa/v3fx/cmp-B.png` pairs effects off and on for the club, beach and both winner colors at 1.25×. The driver dispatches the event by hand and holds a centered stand-in title in both frames. Integration with the separate Quickdraw change still needs checking. `cmp-C.png` compares the previous furniture blend against the new one on the same captured room. The original boards are in `fix1/previous/`.
 - The full 1920×1080 stills and six-frame `B-strip.png` sit beside the boards. Numbered progress pictures are in `fix1/`. The pictures contain live chat and stay local.
 - Used muted headless Edge through edgeguard, isolated state on ports 18783 and 18784, and real chat. Checked fresh loads, the panel cue, both winner events with Quickdraw still waiting, expiry, party lights during a win, New Year resuming, live Sunset and all four switches off. No page errors observed. No timing run or independent review of this revision.
+
+## Fix 2 · Club floor light
+
+22 Dec 2026 · `astra-v3fx` · merged base `c6b8572` · Codex session `01a29d5b-1fb7-7111-8b79-9108824289df`
+
+The violet floor and the raised medallion now receive the same light from four window pools and a pool under the stage fountains. Each window follows its own shell. The fountain pool takes its color and intensity from the six live jets. The pools fade across the room without sampling the dash pattern. The bright reflected streaks keep their broken rows.
+
+The inlay combines a graded violet field and a shared material for the figures and brass. A height and radius check confines the light to the inlay on that shared material. Dark enamel catches less light and the fleece keeps its highlights. The change adds one reusable RGB uniform, no draw, scene pass, texture or per-guest work. The fireworks, truss animation, street, bay, beach and Sunset keep their previous effects.
+
+### Checks on the merged club
+
+- Muted headless Edge through edgeguard, ports 18783 and 18784, 1920×1080 at 1.25×, real DGG and Kick feeds. Used the panel commands for Fireworks and Quickdraw. The latter used the built-in six-second test vote (`?qdvote=6&qdtest=1`) with a lean toward each side in separate runs. The merged show dispatched its own winner event and drew its own title.
+- `qa/v3fx/cmp-B2.png` shows the panel burst, Pepe win and a nearest-neighbor 2× crop of the medallion. For each pair the capture driver held the scene at the same instant and switched just the floor and inlay shader expressions back to Fix 1 for the left image. Full-size after frames are `B2-club-after.png` and `B2-win-after.png`. Progress shots are in `fix2/`. Keep the captures private because they contain real chat.
+- As a brightness check, sampled every fourth pixel along each axis in the floor area, excluding the medallion and identical pixels. Mean 8-bit luma went from 117.0 to 119.6 in the burst and 133.1 to 135.1 in the win. The stronger color near the bar falls off toward the front rail.
+- The uninterrupted Yee round finished at 1.25× with the light and fountains off. Also checked all four rollback switches together. Multiple fresh loads passed without page errors. No timing run or separate visual review.
