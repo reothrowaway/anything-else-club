@@ -2374,7 +2374,9 @@ export function makeCrowd(E) {
   function reflMaterial(w) {
     // F1: the chatter's mirror image on the wet floor, under the feet, fading out (0.8 at the feet, 0.45 halfway, 0); it
     // keeps the picture's alpha marker (the floor's grade)
-    const m = new THREE.MeshBasicMaterial({ map: w.tex.tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    // (P4: forceSinglePass on every flat see-through quad: three.js draws a double-sided one twice, back then front, and looks
+    // its program up again both times; a flat quad only ever shows one side, so once gives the same picture)
+    const m = new THREE.MeshBasicMaterial({ map: w.tex.tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     m.onBeforeCompile = (s) => {
@@ -2416,7 +2418,7 @@ export function makeCrowd(E) {
   function duelRingHD(col) {
     // (the sRGB values as written: the page's colours, no colour management)
     const toV = (h) => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
-    return E.hd.material({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide,   // F1: lit duel ring
+    return E.hd.material({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,   // F1: lit duel ring
       uniforms: { col: { value: toV(col) }, shade: { value: toV('#321732') }, ...E.hd.uniforms, hdWz: { value: 1e9 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `${E.hd.glsl}
@@ -2459,7 +2461,7 @@ export function makeCrowd(E) {
     rg.globalCompositeOperation = 'destination-out'; rg.beginPath(); rg.ellipse(24, 9, 20, 4, 0, 0, 7); rg.fill();
     g.drawImage(r, 0, 0, 48, 18);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, alphaTest: 0.3 });
+    const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, alphaTest: 0.3 });
     duelMats.set(col, m);
     return m;
   }

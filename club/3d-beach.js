@@ -2562,7 +2562,7 @@ export function makeBeach(E) {
   const ripGeo = new THREE.PlaneGeometry(1, 1), ripPool = [];
   const HDR = E.hd || null;
   const rippleClock = {value:0};
-  const ripSpec = (uniforms, sunset = false) => ({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide, uniforms,
+  const ripSpec = (uniforms, sunset = false) => ({ transparent: true, depthWrite: false, depthTest: true, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, uniforms,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `${sunset ? 'uniform float alpha;' : HDR ? HDR.glsl : ''}
       uniform float t, rw; uniform vec2 box; varying vec2 vUv;

@@ -1855,7 +1855,7 @@ async function setupDecals() {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   const st = new THREE.CanvasTexture(c); st.colorSpace = THREE.SRGBColorSpace;
   if (q.get('shadow') !== '0') {
-    const sm = new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...keepAlpha });
+    const sm = new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, ...keepAlpha });
     decals.shadow = quadBatch(sm, 260); decals.shadow.mesh.renderOrder = -1;
   }
   // M45: the page's optional ?wear=ring: the contact shadow becomes a glowing ring in the chat's colour (38 x 16 at the
@@ -1870,7 +1870,7 @@ async function setupDecals() {
       gr2.addColorStop(0.78, col + '73'); gr2.addColorStop(1, 'rgba(0,0,0,0)');
       rg.fillStyle = gr2; rg.beginPath(); rg.arc(0, 0, 38, 0, 7); rg.fill(); rg.restore();
       const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...keepAlpha });
+      const m = new THREE.MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, ...keepAlpha });
       decals[key] = quadBatch(m, 200); decals[key].mesh.renderOrder = -1;
     }
   }
@@ -1881,7 +1881,7 @@ async function setupDecals() {
   if (!tex) return;
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   decals.cells = man.cells; decals.atlasW = man.width || tex.image.width; decals.atlasH = man.height || tex.image.height;
-  const rm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const rm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true });
   decals.ring = quadBatch(rm, 400, haloTarget ? peopleScene : scene); decals.ring.mesh.renderOrder = 5;
 }
 const dc = new THREE.Vector3(), dax = new THREE.Vector3(), day = new THREE.Vector3(), dUp = new THREE.Vector3(), dRight = new THREE.Vector3(), dFwd = new THREE.Vector3();
@@ -2370,6 +2370,19 @@ function frame() {
     `Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit${flyOK() ? '' : ' (director off first: D)'} · H hide · Shift+P resolution\n` +
     'Director: F next arrival · R someone · W/Esc wide · D on/off · T stop the show · Alt+C panel · Shift+F filters';
 }
+// P4: nothing in the room's own model moves once it is built (the doors hang on pivots of their own, the wind and the signs
+// are in the shaders), and nearly all of its ~4,400 objects are the hidden originals of the merged meshes, kept for lookups.
+// three.js still walked and recomputed every one of them each frame, twice in a frame with a mirror. The few still drawn go
+// on a short list, the model itself is skipped. The meshes keep their parents and world matrices. ?settle=0 = as before
+function settleRoom() {
+  if (!room || q.get('merge') === '0' || q.get('settle') === '0') return;
+  room.updateMatrixWorld(true);
+  const list = [];
+  (function walk(o) { if (!o.visible) return; if (o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight) list.push(o); else o.children.forEach(walk); })(room);
+  const shown = new THREE.Group(); shown.name = 'room, drawn'; shown.children = list; shown.matrixAutoUpdate = false;
+  shown.updateMatrixWorld = room.updateMatrixWorld = () => {};
+  room.visible = false; scene.add(shown);
+}
 // ---------- start ----------
 (async () => {
   const [camJson, lightsJson, sceneJson] = await Promise.all([getJson(DIR + 'camera.json'), getJson(DIR + 'lights.json'), getJson(SCENE_JSON)]);
@@ -2535,6 +2548,7 @@ function frame() {
   setTimeout(() => fireworks?.warm(), 4000);   // V3
   setTimeout(() => quickdraw?.warm(pageCam), 2500);   // OPUS-Q1: its programs made before the first show
   SB.start();
+  settleRoom();
   frame();
   setLabel();
   window.READY = true;

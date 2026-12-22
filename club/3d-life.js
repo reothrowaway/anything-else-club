@@ -37,13 +37,71 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
   const view = pageCam.getWorldDirection(new THREE.Vector3());
   const ray = new THREE.Raycaster();
   const hits = new Map();
+  // P4: three.js's own raycast, but only at the triangles near this stage pixel. A walking animal asks for a new pixel nearly
+  // every frame and testing the whole room (3,500 meshes, 1.1 million triangles) took several ms each time. The camera never
+  // moves here, so each mesh knows its rectangle in the picture, and a big one its triangles per 16 px cell (made on first use)
+  const V = new THREE.Vector3(), CELL = 16;
+  let rects = null, sorted = 0;
+  function meshRects() {
+    return meshes.map((m) => {
+      const g = m.geometry, b = g.boundingBox || (g.computeBoundingBox(), g.boundingBox), r = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < 8; i++) {
+        V.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m.matrixWorld).project(pageCam);
+        const x = (V.x + 1) / 2 * W, y = (1 - V.y) / 2 * H;
+        r[0] = Math.min(r[0], x - 1); r[1] = Math.min(r[1], y - 1); r[2] = Math.max(r[2], x + 1); r[3] = Math.max(r[3], y + 1);
+      }
+      const n = (g.index || g.attributes.position).count / 3;
+      return { m, r, n, cells: null, plain: n < 150 || Array.isArray(m.material) || !!m.isSkinnedMesh || !!m.morphTargetInfluences };
+    });
+  }
+  function cellsOf(e) {   // cell -> its triangles, in their own order
+    const g = e.m.geometry, P = g.attributes.position, I = g.index, xy = new Float32Array(P.count * 2), cells = new Map();
+    for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i).applyMatrix4(e.m.matrixWorld).project(pageCam); xy[i * 2] = (V.x + 1) / 2 * W; xy[i * 2 + 1] = (1 - V.y) / 2 * H; }
+    for (let t = 0; t < e.n; t++) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let j = 0; j < 3; j++) { const v = (I ? I.getX(t * 3 + j) : t * 3 + j) * 2; x0 = Math.min(x0, xy[v]); x1 = Math.max(x1, xy[v]); y0 = Math.min(y0, xy[v + 1]); y1 = Math.max(y1, xy[v + 1]); }
+      // (the picture only: lookups off it test the whole mesh, below)
+      x0 = Math.max(0, Math.floor((x0 - 1) / CELL)); x1 = Math.min(W / CELL, Math.floor((x1 + 1) / CELL)); y0 = Math.max(0, Math.floor((y0 - 1) / CELL)); y1 = Math.min(H / CELL, Math.floor((y1 + 1) / CELL));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * 1000 + x, l = cells.get(k); if (l) l.push(t); else cells.set(k, [t]); }
+    }
+    return cells;
+  }
+  if (pageCam.isOrthographicCamera) {
+    rects = meshRects();
+    const sortSome = () => {   // the big meshes' cells, a few ms at a time after the reveal
+      const t = performance.now();
+      while (sorted < rects.length && performance.now() - t < 2) { const e = rects[sorted++]; if (!e.plain) e.cells ||= cellsOf(e); }
+      if (sorted < rects.length) setTimeout(sortSome, 50);
+    };
+    setTimeout(sortSome, 5000);
+  }
+  function firstHit(x, y) {   // (the ray is already set)
+    if (!pageCam.isOrthographicCamera) return ray.intersectObjects(meshes, false)[0];
+    const out = [], inside = x >= 0 && y >= 0 && x <= W && y <= H, k = Math.floor(y / CELL) * 1000 + Math.floor(x / CELL);
+    for (const e of rects) {
+      const { m, r } = e;
+      if (x < r[0] || x > r[2] || y < r[1] || y > r[3] || !m.layers.test(ray.layers)) continue;
+      if (e.plain || !inside) { m.raycast(ray, out); continue; }
+      const list = (e.cells ||= cellsOf(e)).get(k);
+      if (!list) continue;
+      const D = m.geometry.drawRange, s0 = D.start, c0 = D.count;
+      for (let i = 0; i < list.length;) {   // (runs of neighbouring triangles together)
+        let j = i + 1; while (j < list.length && list[j] === list[j - 1] + 1) j++;
+        D.start = list[i] * 3; D.count = (j - i) * 3; m.raycast(ray, out); i = j;
+      }
+      D.start = s0; D.count = c0;
+    }
+    let best = out[0];
+    for (const h of out) if (h.distance < best.distance) best = h;
+    return best;
+  }
   // the room point under a stage pixel (first surface), pushed `back` metres along the view (negative: toward the viewer)
   function roomAt(x, y, back = 0) {
     const key = `${Math.round(x)},${Math.round(y)}`;
     let p = hits.get(key);
     if (p === undefined) {
       ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / H) * 2), pageCam);
-      p = ray.intersectObjects(meshes, false)[0]?.point || null;
+      p = firstHit(x, y)?.point || null;
       hits.set(key, p);
     }
     return p ? p.clone().addScaledVector(view, back) : null;

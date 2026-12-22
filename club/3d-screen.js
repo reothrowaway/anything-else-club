@@ -113,7 +113,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   // M48a: both materials are kept: setMode moves the quad between the room picture and the overlay when the 3D page's
   // render size changes live (Shift+P)
   const hdMat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, ...depthU }, transparent: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, side: THREE.DoubleSide,
+    uniforms: { map: { value: tex }, ...depthU }, transparent: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D map, sceneDepth; uniform vec2 native; uniform float outScale, camNear, camFar, camPersp;
       float lin(float d) { return camPersp > .5 ? camNear * camFar / (camFar - d * (camFar - camNear)) : camNear + d * (camFar - camNear); }
@@ -125,7 +125,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
         gl_FragColor = c;
         #include <colorspace_fragment>
       }` });
-  const roomMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .004, depthWrite: true, side: THREE.DoubleSide, toneMapped: false });
+  const roomMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .004, depthWrite: true, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false });
   const quad = new THREE.Mesh(geo, hd ? hdMat : roomMat);
   quad.name = 'M41 screen'; quad.renderOrder = 1;
   const overlayScene = new THREE.Scene();
