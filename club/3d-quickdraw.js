@@ -272,7 +272,7 @@ export function makeQuickdraw(X) {
   .qdb.on { animation: qdon 1.15s linear, qdbuzz 2.6s steps(1) 1.15s infinite; }
   .qdb.off { opacity: .001; animation: none; transition: opacity .5s; }
   .qdb { will-change: opacity, transform; }   /* (drawn once while still invisible: its first paint at 2x with the glows cost ~100-150 ms) */
-  .qdb.rest * { animation-play-state: paused !important; }   /* (P4: see restBoard) */
+  .qdb.rest.rest .sb-emote > .emote.emote, .qdb.rest.rest .sb-emote > .emote.emote::before, .qdb.rest.rest .sb-emote > .emote.emote::after, .qdb.rest * { animation-play-state: paused !important; }   /* (P4: see restBoard) */
   .qdb.shake { animation: qdshake .16s linear infinite; }
   @keyframes qdon { 0% { opacity: 0; filter: brightness(.4) saturate(.4); } 7% { opacity: .85; filter: none; } 10% { opacity: .08; } 17% { opacity: .9; } 21% { opacity: .15; }
     29% { opacity: 1; } 33% { opacity: .45; } 39%, 100% { opacity: 1; } }

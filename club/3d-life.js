@@ -80,7 +80,9 @@ export async function makeLife({ THREE: T = THREE, scene, meshes, pageCam, W, H,
     const out = [], inside = x >= 0 && y >= 0 && x <= W && y <= H, k = Math.floor(y / CELL) * 1000 + Math.floor(x / CELL);
     for (const e of rects) {
       const { m, r } = e;
-      if (x < r[0] || x > r[2] || y < r[1] || y > r[3] || !m.layers.test(ray.layers)) continue;
+      if (!m.layers.test(ray.layers)) continue;
+      if (m.userData.door) { m.raycast(ray, out); continue; }   // (the leaves swing: their rectangle doesn't hold)
+      if (x < r[0] || x > r[2] || y < r[1] || y > r[3]) continue;
       if (e.plain || !inside) { m.raycast(ray, out); continue; }
       const list = (e.cells ||= cellsOf(e)).get(k);
       if (!list) continue;
