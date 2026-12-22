@@ -11,7 +11,8 @@
     'Anamorphic neon', 'Star-filter glass', 'Curved CRT', 'VHS rental', 'Milk-glass pastels',
     'Ultraviolet arcade', '35 mm midnight', 'Neon rain'];
   // (owner, 22 Dec 2026, as a test) looks that redraw the 3D picture (3d-looks.js); not in the automatic change yet
-  const scenes = { neon: 'Neon lines', comic: 'Comic book', heat: 'Heat camera', pocket: 'Pocket console', rave: 'Rave trails', cctv: 'Security camera' };
+  const scenes = { neon: 'Neon lines', comic: 'Comic book', heat: 'Heat camera', pocket: 'Pocket console', rave: 'Rave trails', cctv: 'Security camera',
+    code: 'Code rain', starry: 'Starry night', glass: 'Stained glass', flood: 'Flooded club', money: 'Banknote', silent: 'Silent film' };
   const nameOf = (p) => (p === 'off' ? 'no filter' : scenes[p] || presets[p] || String(p ?? '?'));
   // the DinkDonk lobby's strengths (percent); the club is lit like the lobby, not keyed like the auditorium
   const strengths = { club: { 0: 75, 2: 65, 4: 65, 7: 65, 10: 60, 12: 85 } };

@@ -345,7 +345,7 @@ const CTL_DEFS = {
   texts: { def: TEXT_DEFAULTS, check: textOk, norm: (v) => ({ ...TEXT_DEFAULTS, ...v, rotate: v.rotate?.length ? v.rotate : TEXT_DEFAULTS.rotate }) },
   // owner, 7 Dec 2026: filters off by default, the director doesn't switch them on its own
   filterDirector: { def: false, check: (v) => typeof v === 'boolean' },
-  cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2]|neon|comic|heat|pocket|rave|cctv)$/.test(String(v)), norm: String },   // (22 Dec 2026: 3d-looks.js)
+  cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2]|neon|comic|heat|pocket|rave|cctv|code|starry|glass|flood|money|silent)$/.test(String(v)), norm: String },   // (22 Dec 2026: 3d-looks.js)
   filterSeconds: { def: 30, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },
   jannies: { def: 2, check: (v) => Number.isInteger(v) && v >= 0 && v <= 6 },
   showers: { def: true, check: (v) => typeof v === 'boolean' },   // light rain now and then (was "rain showers"; owner, 10 Dec 2026)
