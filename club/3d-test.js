@@ -18,6 +18,7 @@ import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
 import { makeMirror } from './3d-mirror.js';
 import { makePieces, bodyHidden } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
+import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
 const q = new URLSearchParams(location.search);
@@ -1328,6 +1329,20 @@ function setPx(next) {
   setLabel();
   return PX;
 }
+// the panel's resolution (owner, 22 Dec 2026). ?px= in the link wins; between the panel and this page's Shift+P the last one
+// wins: the page remembers which panel value it has already followed. A size saved here before the panel had one is kept
+function panelRes(v) {
+  if (q.has('px')) return;
+  const next = { 540: 2, 1080: 1, 1440: 0.75, 2160: 0.5 }[v];
+  if (!next) return;
+  let seen = panelRes.seen;
+  try { seen ??= localStorage.getItem('club3d.resPanel'); } catch { /* private mode */ }
+  if (seen === v) return;
+  panelRes.seen = v;
+  const keep = seen == null && v === '1080' && PX_SAVED;
+  try { localStorage.setItem('club3d.resPanel', v); if (!keep) localStorage.removeItem('club3d.res'); } catch { /* private mode */ }
+  if (!keep) setPx(next);
+}
 function renderBloom() {
   if (!bloomA) return;
   renderer.setRenderTarget(bloomA); renderer.render(bloomPrefilter, haloCamera);
@@ -2001,7 +2016,8 @@ addEventListener('keydown', (ev) => {
     try { localStorage.setItem('club3d.res', String(next)); } catch { /* private mode: the address still carries it */ }
     setPx(next);
     // the address follows without a reload, so a later reload (a new deploy's) keeps the size
-    try { const u = new URL(location.href); u.searchParams.set('px', String(next)); history.replaceState(history.state, '', u); } catch { /* (file: or sandboxed) */ }
+    // (22 Dec 2026: only a link that has it already; on the others it would shut out the panel's resolution)
+    if (q.has('px')) try { const u = new URL(location.href); u.searchParams.set('px', String(next)); history.replaceState(history.state, '', u); } catch { /* (file: or sandboxed) */ }
   }
   keys.add(k);
 });
@@ -2220,6 +2236,7 @@ function applyDirector() {
   dirKey = key;
   pageCam.setViewOffset(W, H, r.x, r.y, r.z, r.w);
 }
+const looks = makeLooks({ renderer });
 function frame() {
   requestAnimationFrame(frame);
   // M43: the page's frame rate cap (panel `fps`: 30 by default, 60, or 0 = uncapped; ?fps= wins), so the rate is steady
@@ -2313,6 +2330,7 @@ function frame() {
   const sunset = beach?.B.ending;
   if (sunset?.active && sunset.opacity >= 1) {
     sunset.present();
+    looks.present(now);
     crowd?.overlay(cam, dt, mode === 'page');
     return;
   }
@@ -2334,6 +2352,7 @@ function frame() {
       screen.overlayCam(cam);
       renderer.autoClear = false; renderer.render(screen.overlay, cam); renderer.autoClear = true;
     }
+    looks.beforePeople();
     renderer.autoClear = false;
     quickdraw?.lightRoom(cam);   // F1: dim the room before blending the lit cutouts
     // Beach guest light normally rests at zero. Borrow the existing tint
@@ -2362,6 +2381,7 @@ function frame() {
   }
   try { quickdraw?.post(cam); } catch (e) { console.warn('quickdraw', e); }   // OPUS-Q1: the dark room, the spotlights
   if (sunset?.active) sunset.present();
+  looks.present(now);   // the filters that redraw the picture (3d-looks.js)
   OCU.on.value = 0; OCU.dec.value = 0;   // (M47c: the mirrors' captures next frame see the room's depth)
   // names, bubbles, floats and the events' layer over the picture
   try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
@@ -2522,6 +2542,7 @@ function settleRoom() {
     namePrep: NAMEHIDE === '0' || NAMEHIDE === 'depth' ? null : (bx) => { if (pieces) { const tb = life?.trafficBoxes?.(); pieces.prep(tb?.length ? bx.concat(tb) : bx); } },
     hd: hdApi(),
     reflHere: (x, y) => y < 1080,   // M44: the chatters' wet-floor copies are the club's (the page draws none at the beach)
+    panelRes,
     onCtl: (m) => {
       if (m.type === 'cmd' && m.cmd === 'wide') resetCamera();
       screen?.onCtl(m);

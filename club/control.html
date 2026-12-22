@@ -16,7 +16,7 @@
   main { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; padding: 16px 18px; max-width: 1100px; }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
     box-shadow: inset 0 3px 0 var(--cyan); }
-  section.filters { box-shadow: inset 0 3px 0 var(--pink); }
+  section.filters { box-shadow: inset 0 3px 0 var(--pink); } section.graphics { box-shadow: inset 0 3px 0 #7fe9ff; }
   section.camera { box-shadow: inset 0 3px 0 #ffd27a; } section.texts { grid-column: 1 / -1; box-shadow: inset 0 3px 0 #ff9de2; } #textfields label { justify-content: space-between; } #textfields input { width: 60%; } section.events { box-shadow: inset 0 3px 0 var(--ok); } section.tests { box-shadow: inset 0 3px 0 #ff9d3d; } section.look { box-shadow: inset 0 3px 0 #b45cff; } section.people { box-shadow: inset 0 3px 0 #3dff8a; }
   .now-card { grid-column: 1 / -1; } .now-card .scr { margin: 4px 0; } .now-card b { color: var(--cyan); }
   input:not([type]) { background: #0f0b1a; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
@@ -174,7 +174,6 @@
       <div class="rng"><span>Emote size</span><input type="range" id="emoteSize" min="50" max="200" step="5"><output id="emoteSize-v"></output></div>
       <p class="help">125% is the default; 100% is the first club's size.</p>
       <label><input type="checkbox" id="yeeTrueForm" checked> Yee emotes in their true form</label>
-      <label><input type="checkbox" id="guestLight" checked> Guests take the room's light</label>
       <label><input type="checkbox" id="armbands"> Chat rings at the feet</label>
       <p class="help">Every chatter stands in a small ring that shows their chat for good: green with a square K clasp for Kick, blue with a round D disc for DGG. Seated chatters show the clasp only.</p>
       <label>Name tags <select id="names"><option value="always">Always</option><option value="auto">Automatic</option><option value="never">Never</option></select></label>
@@ -239,9 +238,7 @@
       <div class="rng"><span>Resting view</span><input type="range" id="widezoom" min="1" max="1.6" step="0.01"><output id="widezoom-v"></output></div>
       <p class="help">The camera's view between shots: 1x = the whole club, 1.25x = the default. The director still goes to the parts outside it.</p>
       <h3>Living details</h3>
-      <label><input type="checkbox" id="reflections"> Chatters reflect in the floor</label>
       <label><input type="checkbox" id="ledScreen"> The big screen looks like an LED dot matrix</label>
-      <label><input type="checkbox" id="mirrorBall"> Mirror ball light dots on the floor</label>
       <label><input type="checkbox" id="drinks"> A drink in front of every seated chatter</label>
       <label><input type="checkbox" id="vipBottle"> A sparkler bottle at a booth for a gifted sub</label>
       <label><input type="checkbox" id="doorQueue"> New arrivals queue at the rope and the bouncer waves them in</label>
@@ -266,17 +263,30 @@
     <div class="row"><button id="textsReset" class="danger">Put every screen text back to its default</button></div>
   </section>
 
+  <section class="graphics">
+    <h2>Graphics <span class="tag both">Club + beach</span></h2>
+    <p class="lead">How sharp and how smooth the club is drawn, and its light effects.</p>
+    <fieldset id="gset" disabled>
+      <label>Resolution <select id="resolution"><option value="540">540p · chunky pixels (960x540)</option><option value="1080">1080p (default)</option><option value="1440">1440p</option><option value="2160">4K (2160p)</option></select></label>
+      <p class="help">Changes every open club page at once, without a reload. Higher is sharper and costs more graphics power. Shift+P on a club page still changes that page alone, until you change it here again.</p>
+      <label>Frame rate <select id="fps"><option value="30">30 fps (default)</option><option value="60">60 fps</option><option value="0">As fast as it can</option></select></label>
+      <p class="help">How often the club page draws itself. "As fast as it can" follows the screen or OBS. Each page's real rate and resolution show under Now.</p>
+      <h3>Light and reflections</h3>
+      <label><input type="checkbox" id="reflections"> Chatters reflect in the floor</label>
+      <label><input type="checkbox" id="guestLight" checked> Chatters take the room's light</label>
+      <label><input type="checkbox" id="mirrorBall"> Mirror ball light dots on the floor</label>
+    </fieldset>
+  </section>
+
   <section class="filters">
     <h2>Cinema filters <span class="tag both">Club + beach</span></h2>
-    <p class="lead">A film look over the whole picture (VHS, film grain and so on).</p>
+    <p class="lead">A look over the whole picture. The new ones redraw the scene; names and speech bubbles stay readable on top.</p>
     <fieldset id="fset" disabled>
       <label>Look <select id="look"></select></label>
       <label><input type="checkbox" id="auto"> Change the look by itself every <input type="number" id="secs" min="5" max="600" step="1"> seconds</label>
-      <p class="help">Off by default. Picking a look by hand turns the automatic change off.</p>
+      <p class="help">Off by default. Picking a look by hand turns the automatic change off. The automatic change only uses the older looks for now.</p>
     </fieldset>
     <p class="note">On screen now: <span class="now" id="now">…</span></p>
-    <label>Frame rate <select id="fps"><option value="30">30 fps (default)</option><option value="60">60 fps</option><option value="0">As fast as it can</option></select></label>
-    <p class="help">How often the club page draws itself. "As fast as it can" follows the screen or OBS. Each page's real rate shows under Now.</p>
   </section>
 
   <section class="tests">
@@ -355,7 +365,9 @@
 
   const look = $('look');
   const autoOpt = new Option('Auto (rotating)', '', false, false); autoOpt.disabled = true;
-  look.append(autoOpt, new Option('Off', 'off'), ...D.presets.map((n, i) => new Option(n, String(i))));
+  const lookGroup = (label, options) => { const g = document.createElement('optgroup'); g.label = label; g.append(...options); return g; };
+  look.append(autoOpt, new Option('Off', 'off'), lookGroup('New (test)', Object.entries(D.scenes).map(([k, n]) => new Option(n, k))),
+    lookGroup('Older color looks', D.presets.map((n, i) => new Option(n, String(i)))));
 
   function toast(text, bad) {
     const t = $('toast'); t.textContent = text; t.className = 'on' + (bad ? ' bad' : '');
@@ -381,13 +393,14 @@
     $('yeeTrueForm').checked = values.yeeTrueForm !== false;
     $('guestLight').checked = values.guestLight !== false;
     $('armbands').checked = values.armbands !== false;
-    for (const f of ['fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
+    for (const f of ['gset', 'fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
     for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'supMinutes', 'vipMinutes', 'endTitle']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
     $('whoTagRow').hidden = $('whoWalks').value !== 'tag';
     if (editing !== $('names') && values.names) $('names').value = values.names;
     showOutputs();
     renderVips();
     if (editing !== $('fps') && values.fps !== undefined) $('fps').value = String(values.fps);
+    if (editing !== $('resolution') && values.resolution !== undefined) $('resolution').value = String(values.resolution);
     for (const k of LIFE) $(k).checked = values[k] !== false;
     showNow();
     renderTexts();
@@ -395,7 +408,7 @@
   function showNow() {
     const now = Date.now() - epoch;
     const p = D.choosePreset('club', values, '', now);
-    const name = p === 'off' ? 'no filter' : D.presets[p];
+    const name = D.nameOf(p);
     const auto = values.filterDirector === true;
     $('now').textContent = auto ? `${name} (next in ${Math.ceil(D.untilNextPreset('club', values, '', now) / 1000)} s)` : name;
   }
@@ -582,6 +595,7 @@
   }
   $('textsReset').onclick = () => { if (confirm('Put every screen text back to its default?')) save({ texts: textDefaults }); };
   $('fps').onchange = () => save({ fps: Number($('fps').value) });
+  $('resolution').onchange = () => save({ resolution: $('resolution').value });
   for (const k of LIFE) $(k).onchange = () => save({ [k]: $(k).checked });
   $('bubstyle').onchange = () => save({ bubstyle: Number($('bubstyle').value) });
   $('bubmode').onchange = () => save({ bubmode: $('bubmode').value });
@@ -615,7 +629,7 @@
       window.syncHeldPeek?.(screens);
       for (const s of screens.sort((a, b) => (b.obs - a.obs) || a.id.localeCompare(b.id))) {
         const d = document.createElement('div'); d.className = 'scr';
-        const look = s.look === 'off' ? 'no filter' : (D.presets[Number(s.look)] || s.look || '?');
+        const look = D.nameOf(s.look);
         // (Sol QA1 1, 9 Dec 2026: any page can post here, so only numbers go into the markup; text goes in as text)
         const num = (v) => Math.max(0, Math.round(Number(v) || 0));
         d.innerHTML = `<b></b>${s.scene ? ' · <span class="sc"></span>' : ''} · camera <span class="c"></span> · ${num(s.chatters?.dgg)} DGG + ${num(s.chatters?.kick)} Kick chatters, ${num(s.jannies)} jannies · look <span class="l"></span>${s.rain ? ' · raining' : ''}${s.event ? ' · show: <span class="e"></span>' : ''}${s.poll ? ' · poll on screen' : ''}${s.hidden ? ' · <i style="color:var(--bad)">in the background (minimized, covered or another tab in front): nothing plays until it is in front</i>' : ''}${!s.event && s.evstatus && s.evstatus !== 'idle' ? ' · <span class="v"></span>' : ''}${num(s.fps) ? ` · ${num(s.fps)} fps` : ''}${s.res ? ' · <span class="rs"></span>' : ''}${num(s.age) > 6000 ? ` · last heard ${Math.round(num(s.age) / 1000)} s ago` : ''}`;

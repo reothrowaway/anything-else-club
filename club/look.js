@@ -48,7 +48,7 @@
   function apply(preset) {
     filter.replaceChildren();
     stage.dataset.cinemaFilter = preset;
-    if (preset === 'off') { stage.style.removeProperty('filter'); return; }
+    if (preset === 'off' || typeof preset === 'string') { stage.style.removeProperty('filter'); return; }
     const amount = director.strengthFor(ROOM, preset) / 100;
     const [shadow, light, tint, saturation, contrast, glow] = grades[preset];
     let source = 'SourceGraphic';

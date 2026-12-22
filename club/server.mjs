@@ -345,7 +345,7 @@ const CTL_DEFS = {
   texts: { def: TEXT_DEFAULTS, check: textOk, norm: (v) => ({ ...TEXT_DEFAULTS, ...v, rotate: v.rotate?.length ? v.rotate : TEXT_DEFAULTS.rotate }) },
   // owner, 7 Dec 2026: filters off by default, the director doesn't switch them on its own
   filterDirector: { def: false, check: (v) => typeof v === 'boolean' },
-  cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2])$/.test(String(v)), norm: String },
+  cinemaFilter: { def: 'off', check: (v) => v === 'off' || /^(?:[0-9]|1[0-2]|neon|comic|heat|pocket|rave|cctv)$/.test(String(v)), norm: String },   // (22 Dec 2026: 3d-looks.js)
   filterSeconds: { def: 30, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },
   jannies: { def: 2, check: (v) => Number.isInteger(v) && v >= 0 && v <= 6 },
   showers: { def: true, check: (v) => typeof v === 'boolean' },   // light rain now and then (was "rain showers"; owner, 10 Dec 2026)
@@ -375,6 +375,8 @@ const CTL_DEFS = {
   emoteSize: { def: 140, check: (v) => Number.isInteger(v) && v >= 50 && v <= 200 },   // % (owner, 7 Dec 2026: 25% larger by default)
   janidle: { def: 600, check: (v) => Number.isInteger(v) && v >= 20 && v <= 3600 },
   fps: { def: 30, check: (v) => [0, 30, 60].includes(v) },   // owner, 8 Dec 2026: the page's own frame rate cap: 30 (default), 60, 0 = uncapped
+  // (owner, 22 Dec 2026: "can the resolution be set via the control panel?") the 3D page's render height; Shift+P still changes one page
+  resolution: { def: '1080', check: (v) => ['540', '1080', '1440', '2160'].includes(String(v)), norm: String },
   names: { def: 'auto', check: (v) => ['always', 'auto', 'never'].includes(v) },   // owner, 7 Dec 2026: names always (default), automatic as in DinkDonk, or never
   maxChatters: { def: 80, check: (v) => Number.isInteger(v) && v >= 20 && v <= 250 },   // owner, 10 Dec 2026: 80 (was 40)
   // (owner, 10 Dec 2026) who outranks whom when the club is full: VIPs (the hosts, set here) and supporters (subs, gifts,

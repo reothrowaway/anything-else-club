@@ -2149,6 +2149,7 @@ export function makeCrowd(E) {
     if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
     if (!q.has('max') && Number.isInteger(v.maxChatters)) { const was = MAX; MAX = clamp(v.maxChatters, 20, 250); if (MAX < was) retire(); }
     if (!q.has('fps') && [0, 30, 60].includes(v.fps)) FPS = v.fps;
+    if (v.resolution !== undefined) E.panelRes?.(v.resolution);
     if (!q.has('names')) { if (NAME_MODES.includes(v.names)) NAMES = v.names; else if (typeof v.showNames === 'boolean') NAMES = v.showNames ? 'always' : 'auto'; }
     if (!q.has('size') && Number.isInteger(v.emoteSize)) SIZE = clamp(v.emoteSize, 50, 200) / 100;
     // the room's life switches (3d-life.js): showers, the mirror ball's dots, the vendor

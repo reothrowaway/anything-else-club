@@ -10,6 +10,9 @@
   const presets = ['After-hours mall', 'Pearl diffusion', 'Chrome & cyan', 'Pink halation', 'Miami dusk',
     'Anamorphic neon', 'Star-filter glass', 'Curved CRT', 'VHS rental', 'Milk-glass pastels',
     'Ultraviolet arcade', '35 mm midnight', 'Neon rain'];
+  // (owner, 22 Dec 2026, as a test) looks that redraw the 3D picture (3d-looks.js); not in the automatic change yet
+  const scenes = { neon: 'Neon lines', comic: 'Comic book', heat: 'Heat camera', pocket: 'Pocket console', rave: 'Rave trails', cctv: 'Security camera' };
+  const nameOf = (p) => (p === 'off' ? 'no filter' : scenes[p] || presets[p] || String(p ?? '?'));
   // the DinkDonk lobby's strengths (percent); the club is lit like the lobby, not keyed like the auditorium
   const strengths = { club: { 0: 75, 2: 65, 4: 65, 7: 65, 10: 60, 12: 85 } };
   function hash(text) {
@@ -41,6 +44,7 @@
     // (owner, 7 Dec 2026: off by default; the rotation runs only when Auto is switched on)
     if (settings.filterDirector !== true) {
       if (settings.cinemaFilter === 'off' || settings.cinemaFilter == null) return 'off';
+      if (Object.hasOwn(scenes, settings.cinemaFilter)) return settings.cinemaFilter;
       return /^(?:[0-9]|1[0-2])$/.test(String(settings.cinemaFilter)) ? Number(settings.cinemaFilter) : 12;
     }
     const interval = intervalMs(settings);
@@ -52,5 +56,5 @@
     if (pos < 2 && order[0] === shuffled(key, block - 1).at(-1)) [order[0], order[1]] = [order[1], order[0]];
     return order[pos];
   }
-  return { choosePreset, untilNextPreset, strengthFor, presets };
+  return { choosePreset, untilNextPreset, strengthFor, presets, scenes, nameOf };
 });
