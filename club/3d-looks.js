@@ -21,6 +21,12 @@ const HEAD = `varying vec2 st;
 const shader = (body) => `${HEAD}${body}`;
 // how much of a chatter is at a point: the picture with them against the picture just before they were drawn (0 without it: Sunset)
 const BODY = `float body(vec2 s) { vec3 d = abs(P(s) - textureLod(bare, uvOf(s), 0.).rgb); return masked * smoothstep(.05, .17, max(d.r, max(d.g, d.b))); }`;
+// 1 where the picture has a neon tube (its nearly white core too) or a small coloured light such as the screen's letters
+const LAMP = `float lamp(vec2 s) {
+    vec3 c = .4 * P(s) + .6 * soft(s, 1.6), w = .5 * soft(s, 3.) + .5 * soft(s, 6.);
+    float hi = max(c.r, max(c.g, c.b)), sat = (hi - min(c.r, min(c.g, c.b))) / max(hi, .02), wh = max(w.r, max(w.g, w.b)), ws = (wh - min(w.r, min(w.g, w.b))) / max(wh, .02), round = luma(soft(s, 8.));
+    float tube = max(step(.72, hi) * step(.42, sat), step(.80, hi) * step(.58, wh) * step(.40, ws)) * step(.10, hi - luma(soft(s, 15.)));
+    return max(tube, step(.045, luma(c) - round) * step(.50, sat) * step(.34, hi) * step(luma(w), .34)); }`;
 
 // ---------- 1 · Neon lines: only the glowing outlines of everything, on black, with a wave of light on the beat ----------
 const LINES = shader(`
@@ -232,16 +238,15 @@ const CODE = shader(`
     float edge = smoothstep(.16, .55, sqrt(dot(gx, gx) + dot(gy, gy))), L = pow(smoothstep(.10, .78, .6 * luma(k) + .4 * max(k.r, max(k.g, k.b))), 1.15);
     vec3 green = mix(vec3(.01, .30, .10), vec3(.55, 1., .62), L) * (.05 + 1.55 * L);
     green += vec3(.08, .50, .20) * tail * (.16 + .6 * L) + vec3(.75, 1., .85) * step(behind, 1.) * .55;
-    vec3 man = max(vec3(0.), mix(vec3(luma(c)), c, 1.5)) * 1.45 + .05;
-    vec3 o = mix(green * mix(.16, 1.05, g) + vec3(.0, .022, .010) + vec3(.10, .95, .38) * edge * .62, man * mix(.62, 1.1, g), m);
+    vec3 own = P(s), man = max(vec3(0.), mix(vec3(luma(own)), own, 1.3)) * 1.22 + .02;
+    vec3 o = mix(green * mix(.16, 1.05, g) + vec3(.0, .022, .010) + vec3(.10, .95, .38) * edge * .62, man * mix(.90, 1.06, g), smoothstep(.2, .6, m));
     gl_FragColor = vec4(o, 1.);
   }`);
 
 // ---------- 8 · Starry night: long strokes that follow a swirling wind, ultramarine and gold ----------
-const STARRY = shader(`
-  ${BODY}
+const WIND = shader(`
   // the wind: a slow drift and eight whirls (over the windows, the lamps, the floor and the street)
-  vec2 wind(vec2 s) {
+  vec2 windAt(vec2 s) {
     vec2 v = vec2(1., .30 * sin(s.x * .0045 + 1.) + .26 * sin(s.y * .009));
     for (int i = 0; i < 8; i++) {
       float k = float(i); vec2 c = vec2(150. + 1700. * hash(vec2(k, 1.)), 60. + 960. * fract(k * .381 + .1)), d = s - c; float r = 105. + 105. * hash(vec2(k, 5.)), w = exp(-dot(d, d) / (r * r * 1.7));
@@ -249,6 +254,11 @@ const STARRY = shader(`
     }
     return normalize(v);
   }
+  void main() { gl_FragColor = vec4(windAt(STAGE), 0., 1.); }`);
+const COPY = shader('void main() { gl_FragColor = vec4(texture2D(buf, st).rgb, 1.); }');
+const STARRY = shader(`
+  ${BODY}
+  vec2 wind(vec2 s) { return textureLod(buf, uvOf(s), 0.).rg; }
   void main() {
     vec2 s = STAGE; float m = body(s);
     // along the wind: the picture smeared into a stroke, and noise combed into bristles; both creep forward
@@ -284,6 +294,7 @@ const STARRY = shader(`
 // ---------- 9 · Stained glass: leaded panes lit from behind ----------
 const GLASS = shader(`
   ${BODY}
+  ${LAMP}
   // nearest seed and the distance to the border between the two nearest
   vec3 pane(vec2 s, float n) {
     vec2 g = floor(s / n), f = fract(s / n), at = vec2(0.); float a = 9., b = 9.;
@@ -295,16 +306,16 @@ const GLASS = shader(`
   }
   void main() {
     vec2 s = STAGE; float m = step(.5, body(s));
-    vec3 big = pane(s, 24.), small = pane(s, 11.);
-    vec3 v = m > .5 ? small : big;
-    vec3 c = m > .5 ? .5 * P(s) + .5 * soft(v.xy, 2.) : .38 * soft(v.xy, 4.) + .62 * soft(s, 1.6);
+    vec3 v = pane(s, 24.); float lit = (1. - m) * lamp(s);
+    vec3 c = m > .5 ? .8 * P(s) + .2 * soft(s, 1.5) : .38 * soft(v.xy, 4.) + .62 * soft(s, 1.6);
     c = pow(c, vec3(.74)); float L = luma(c); c = max(vec3(0.), mix(vec3(L), c, 1.6));
     float shine = .84 + .32 * hash(floor(v.xy)) + .16 * sin(t * .5 + v.x * .01) * sin(v.y * .013 - t * .3);
     c *= mix(shine, 1.12, m); c += .05 * c * hash(floor(s / 2.));
     float edge = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; edge = max(edge, abs(step(.5, body(s + 2.4 * vec2(cos(a), sin(a)))) - m)); }
-    float lead = max(m > .5 ? .35 * (1. - smoothstep(.5, 1.3, v.z)) : 1. - smoothstep(1.0, 2.2, v.z), edge);
+    float lead = max((1. - m) * (1. - smoothstep(1.0, 2.2, v.z)), edge);
     vec3 gx = soft(s + vec2(2.5, 0.), 1.2) - soft(s - vec2(2.5, 0.), 1.2), gy = soft(s + vec2(0., 2.5), 1.2) - soft(s - vec2(0., 2.5), 1.2);
-    lead = max(lead * (m > .5 ? 1. : .86), (1. - m) * smoothstep(.42, .72, sqrt(dot(gx, gx) + dot(gy, gy))) * .9);
+    lead = max(lead * (m > .5 ? 1. : .86), (1. - m) * smoothstep(.42, .72, sqrt(dot(gx, gx) + dot(gy, gy))) * .9) * (1. - .85 * lit);
+    c = mix(c, min(P(s) * 1.35 + .10, vec3(1.)), lit * .85);
     vec3 metal = vec3(.030, .026, .045) + .10 * smoothstep(1.2, .2, v.z) * (1. - m);
     gl_FragColor = vec4(mix(c, metal, lead), 1.);
   }`);
@@ -351,20 +362,21 @@ const FLOOD = shader(`
 // ---------- 11 · Banknote: engraved in green ink, darker where the lines swell ----------
 const MONEY = shader(`
   ${BODY}
+  ${LAMP}
   float cut(float x, float dark) { float d = abs(fract(x) - .5) * 2.; return smoothstep(dark + .16, dark - .16, d) * smoothstep(.02, .12, dark); }
   void main() {
     vec2 s = STAGE; float m = step(.5, body(s));
     vec3 c = .5 * P(s) + .5 * soft(s, 1.5); float L = luma(c);
-    float tone = m > .5 ? clamp(pow(L, .70) * 1.22, 0., 1.) : clamp(pow(L * 1.5, .62) * .92 + .08, 0., .93);
+    float lit = (1. - m) * lamp(s), tone = m > .5 ? smoothstep(.04, .52, L) : clamp(pow(L * 1.5, .72) * .92 - .02, 0., .92);
     float dark = 1. - tone, n = m > .5 ? 3.4 : 5.2;
     vec2 q = s + vec2(0., 7. * tone + 1.6 * sin(s.x * .045 + s.y * .01));
-    float ink = cut((q.y + q.x * .16) / n, dark * 1.02);
+    float ink = cut((q.y + q.x * .16) / n, m > .5 ? (dark - .22) * 1.25 : dark * 1.04);
     ink = max(ink, cut((q.x - q.y * .42) / n, (dark - .50) * 1.35));
     ink = max(ink, cut((q.x + q.y * .95) / n, (dark - .76) * 1.8));
     vec3 gx = soft(s + vec2(1.8, 0.), .8) - soft(s - vec2(1.8, 0.), .8), gy = soft(s + vec2(0., 1.8), .8) - soft(s - vec2(0., 1.8), .8);
     ink = max(ink, smoothstep(.34, .62, sqrt(dot(gx, gx) + dot(gy, gy))) * mix(.75, .95, m));
     float ring = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; ring = max(ring, body(s + 4.5 * vec2(cos(a), sin(a)))); }
-    ink *= 1. - (1. - m) * step(.5, ring);   // bare paper round every chatter
+    ink *= 1. - .95 * lit; ink *= 1. - (1. - m) * step(.5, ring);   // bare paper round every chatter
     vec3 paper = vec3(.905, .925, .800) - .035 * hash(floor(s / 3.)) - .05 * smoothstep(.1, .5, dot(st - .5, st - .5));
     paper = mix(paper, vec3(.80, .88, .70), .5 * (1. - m) * smoothstep(.0, .5, dark));
     vec3 green = mix(vec3(.05, .235, .15), vec3(.035, .11, .10), m);
@@ -379,7 +391,9 @@ const SILENT = shader(`
     vec2 s = STAGE + vec2(hash(vec2(f, 1.)) - .5, hash(vec2(f, 2.)) - .5) * 1.6;
     vec3 c = .6 * P(s) + .4 * soft(s, 1.6), h = .5 * soft(s, 6.) + .5 * soft(s, 11.); float m = body(s);
     float L = dot(c, vec3(.18, .62, .20)), H = luma(h);
-    L = mix(pow(clamp(L * 1.5, 0., 1.), .86) * .80, clamp(L * 1.18 + .13, 0., 1.), m) + .30 * H * H;
+    float ring = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; ring = max(ring, body(s + 3.2 * vec2(cos(a), sin(a)))); }
+    L = mix(pow(clamp(L * 1.5, 0., 1.), .95) * mix(1., .60, masked), clamp(L * 1.25 + .16, 0., 1.), m) + .24 * H * H * (1. - m);
+    L *= 1. - .82 * (1. - smoothstep(.2, .6, m)) * smoothstep(.35, .65, ring);
     L = clamp((L - .46) * 1.18 + .48, 0., 1.);
     L *= .975 + .05 * hash(vec2(f, 9.));
     L += (hash(floor(s / 1.6) + f * 3.1) - .5) * .13;
@@ -388,7 +402,7 @@ const SILENT = shader(`
     vec2 g = floor(s / 160.), q = fract(s / 160.) - .5; float d = hash(g + f * 1.7);
     if (d > .965) L += (d > .985 ? -.55 : .45) * smoothstep(.055, .02, length((q + .3 * vec2(hash(g + f) - .5, hash(g - f) - .5)) * vec2(1., 1.6)));
     vec2 v = (st - .5) * vec2(1.78, 1.);
-    L *= 1. - smoothstep(.52, .90, length(v) + .012 * hash(vec2(f, 5.)));
+    L *= 1. - .93 * smoothstep(.66, 1.06, length(v) + .012 * hash(vec2(f, 5.)));
     vec3 o = mix(vec3(.060, .036, .020), vec3(1., .915, .735), clamp(L, 0., 1.));
     gl_FragColor = vec4(o, 1.);
   }`);
@@ -455,7 +469,15 @@ export function makeLooks({ renderer, bpm = 118 }) {
       tex.needsUpdate = true;
       return { parts: [end], textures: [tex], bare: true, draw() { U.hud.value = tex; draw(end); } };
     },
-    starry: plain(STARRY) });
+    starry: () => {
+      const wind = pass(WIND), end = pass(STARRY), copy = pass(COPY), A = new THREE.WebGLRenderTarget(480, 270, { type: THREE.HalfFloatType, depthBuffer: false }), B = target(W, H); let blown = false;
+      return { parts: [wind, end, copy], targets: [A, B], bare: true, draw() {
+        if (!blown) { blown = true; draw(wind, A); }
+        U.buf.value = A.texture;
+        if (size.x <= W) { draw(end); return; }
+        draw(end, B); U.buf.value = B.texture; draw(copy);   // painted at 1080p above that size: strokes gain nothing there
+      } };
+    } });
   const made = {};
   let on = null, name = '';
   function pick() {
