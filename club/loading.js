@@ -18,7 +18,7 @@
     [/\/7tv\/set\.json/, '7TV emotes (Kick chat)'], [/\/scene[-\w]*\.json/, 'Room layout'], [/manifest\.json/, 'Art pack list'],
     [/\/ctl\/settings/, 'Control panel settings'], [/\/mods$/, 'Mod list (jannies)'], [/\/kick\/status/, 'Kick live status'],
     [/\/polls$/, 'Polls'], [/emote-facing\.json/, 'Emote facing'], [/\/core\.js$/, 'Chat engine'], [/\/look(-director)?\.js$/, 'Cinema filters'],
-    [/cinema-filters\//, 'Filter textures'], [/\/dgg\/emote-img/, 'DGG emote pictures'], [/\/7tv\/img\//, '7TV emote pictures'],
+    [/\/dgg\/emote-img/, 'DGG emote pictures'], [/\/7tv\/img\//, '7TV emote pictures'],
     [/\/kick\/emote\//, 'Kick emote pictures'], [/\/kick\/events/, 'Kick chat'], [/\.(woff2?|ttf)$/, 'Fonts']];
   const done = {}, totals = {};
   let current = 'Starting…', counted = false;
