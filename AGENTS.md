@@ -44,7 +44,7 @@ Theme from the owner (5 Dec 2026): people hanging out in Miami on the beach, may
   and `?px=` choose 1080p, 1440p, 4K or 960x540; 640x360 and 480x270 are gone. The art packs stay 960x540.
 - **The stream ending is live WebGL** (owner, 12 Dec 2026: "go live in webgl", then "get the WebGL version all the way
   up and promote it. No more movie, please"): `club/3d-ending.js` plays the approved camera move live over the ocean,
-  sky and coves (`club/art/ending3d-a/`), with the chatters in the scene, and can play in reverse back to the beach
+  sky and coves (`club/art/ending3d-b/`), with the chatters in the scene, and can play in reverse back to the beach
   (`ending.play(-1)`). The pre-rendered movie (`club/art/ending/`) is only the `?ending=video` rollback and the
   automatic fallback if a shader fails; don't re-render it.
 - **Jannies, as in DinkDonk** (owner, 6 Dec 2026, "remember always"): moderators never walk in as ordinary

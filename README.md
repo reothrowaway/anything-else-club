@@ -133,7 +133,8 @@ flowchart LR
 | **Conga line** | A PepoTurtle leads a conga line twice round the dance floor on the 1-2-3-kick (club only). |
 | **PEPE Dan vs YEE Mouton** | A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner. |
 | **Quickdraw** | Chat has 30 seconds to vote PARDNER or YEEHAW with emotes, then the duel. |
-| **Reeducate** | A YEE wearer bursts into a PEPE: "PEPE WINS". |
+| **Reeducate** | A YEE wearer rots, bursts and comes back as the matching Pepe: "PEPE WINS". The panel can pick who. |
+| **Fireworks** | Over the skyline, behind the windows and mirrored in the sea: for big gifts, New Year in Miami, a Quickdraw win, or from the panel. |
 | **Welcome** | The DJ sheep hypes from the decks ("WELCOME TO THE CLUB!"), or the lifeguard calls from the tower at the beach. |
 | **Dear Leader arrives** | A spotlight at the door, a golden glowing arrival, and the crowd salutes. |
 | **Janny spill** | Someone drops a drink, someone slips, and a janny comes to mop it up. |
@@ -288,7 +289,7 @@ club/
   server.mjs        the one server: page files, DGG + Kick chat, emotes, panel settings and commands
   control.html      the control panel
   index.html        the original pixel-art club, kept at /classic.html
-  art/              3D models (club3d-*, beach3d-a, ending3d-a) and the art packs they use
+  art/              3D models (club3d-*, beach3d-a, ending3d-b) and the art packs they use
   vendor/three/     the three.js files the page loads (MIT)
   deploy/deploy.sh  hosting
 shared/             chat and emote code shared with DinkDonk Cinema (core.js, base.css, emote data)
