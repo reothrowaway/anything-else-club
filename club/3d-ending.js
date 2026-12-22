@@ -1,6 +1,7 @@
 // E1 live sunset. Keep Blender's Z-up space, including its camera's local -Z view.
 // w is the width in meters of the OSL ray bundle at forward distance d.
 // At mix=0 even points behind the sensor are visible from the shifted ray origins.
+import { fireworksUniforms, skyShader, washShader } from './3d-fireworks.js';
 import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
 
 export function makeCamera(T, spec, samples) {
@@ -98,7 +99,7 @@ export async function makeEnding(E) {
     damp.minFilter=damp.magFilter=T.NearestFilter;
     damp.needsUpdate=true;
   }
-  const uniforms = {o0,ux,uy,dd,plate,seen,time,opening,size,skim,noise:{value:noise},mirrorMap:{value:mirror.texture},
+  const uniforms = {...fireworksUniforms,o0,ux,uy,dd,plate,seen,time,opening,size,skim,noise:{value:noise},mirrorMap:{value:mirror.texture},
     damp:{value:damp},shore:{value:shore},cove:{value:cove},
     lights:{value:spec.torch.slice(6).map(v=>new T.Vector4(...v))}};
   const rays = `
@@ -108,10 +109,11 @@ export async function makeEnding(E) {
     }`;
   const screen = new T.PlaneGeometry(2,2);
   const skyMesh = new T.Mesh(screen,new T.ShaderMaterial({
-    uniforms:{panorama:{value:panorama}}, depthWrite:false, depthTest:false,
+    uniforms:{...fireworksUniforms,panorama:{value:panorama}}, depthWrite:false, depthTest:false,
     vertexShader:rays+`
       void main(){ ray=direction(position.xy); gl_Position=vec4(position.xy,1.,1.); }`,
     fragmentShader:`
+      ${skyShader}
       uniform sampler2D panorama;
       varying vec3 ray;
       void main(){
@@ -122,6 +124,7 @@ export async function makeEnding(E) {
         float angle=atan(d.y,d.x);
         float shaft=pow(.5+.5*cos(angle*31.+.65*sin(13.*angle)),4.)*exp(-4.*length(d))*smoothstep(0.,.04,d.y);
         vec3 c=texture2D(panorama,vec2(u,v)).rgb;
+        c+=burst(vec2((.425-u)*6.7+.60, (v-.132)*3.9));
         gl_FragColor=vec4(c+vec3(.135,.076,.045)*shaft,1.);
       }`
   }));
@@ -148,6 +151,7 @@ export async function makeEnding(E) {
       varying vec3 ray,p;
       varying vec4 pigment;
       uniform float time,opening,skim;
+      ${washShader}
       uniform vec2 size;
       uniform vec3 o0,ux,uy,dd;
       uniform sampler2D plate,seen,noise,mirrorMap;
@@ -306,6 +310,7 @@ export async function makeEnding(E) {
             c=mix(c,painted,opening*smoothstep(0.,.035,margin));
           }
         }
+        if(tag==1. && fwLight.w>0.) c+=.34*sweep(uv.x,smoothstep(.35,.8,swell.r));
         gl_FragColor=vec4(c,1.);
       }`
   })));

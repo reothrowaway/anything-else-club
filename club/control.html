@@ -132,7 +132,7 @@
       <div class="row"><select id="evsel"></select><button id="evrun">Play it now</button></div>
       <p class="help" id="evhelp"></p>
       <!-- (L5, 11 Dec 2026) the owner's four life picks: index.html (club) and beach.js (beach) -->
-      <div class="row"><span class="note">Life:</span><button data-ev="conga">Conga</button><button data-ev="spill">Spill</button><button data-ev="yacht">Yacht</button><button data-ev="cart">Coconut cart</button></div>
+      <div class="row"><span class="note">Life:</span><button data-ev="conga">Conga</button><button data-ev="spill">Spill</button><button data-ev="yacht">Yacht</button><button data-ev="cart">Coconut cart</button><button data-ev="fireworks">Fireworks</button></div>
       <p class="help">Spill plays in the club or on the beach. Conga plays in the club, Yacht and Coconut cart at the beach. They also come by themselves: the conga on a dance combo or in the show rotation (at most every 8 minutes), the spill on a chat spike (at most every 6 minutes), the yacht every 6-10 minutes and the cart every 8-12 minutes at the beach.</p>
       <!-- (owner, 12 Dec 2026: "remove the music for the beach dance party ... we don't serve music. That's up to the streamer": the switch is gone) -->
       <p class="help">Playing one by hand works with the switch above off too. Missing roles are filled by chatters in a costume. Any camera button stops a running show.</p>
@@ -436,7 +436,7 @@
   $('showers').onchange = () => save({ showers: $('showers').checked });
   $('jan').onchange = () => { const v = $('jan').valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= 6) save({ jannies: v }); else render(); };
   const EVENTS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw (3D chat vote)', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep / lifeguard welcome', leader: 'Dear Leader arrives', limbo: 'Limbo',
-    conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart' };
+    conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart', fireworks: 'Fireworks' };
   // (owner, 13 Dec 2026: "the sunset ... it was a transition") Sunset and Reverse Sunset live only under "Club, beach and Sunset"
   for (const [k, n] of Object.entries(EVENTS)) $('evsel').add(new Option(n, k));
   const EVHELP = {
