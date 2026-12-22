@@ -26,7 +26,7 @@ export function makeCamera(T, spec, samples) {
   return at;
 }
 
-const root = '/club/art/ending3d-a/';
+const root = '/club/art/ending3d-b/';
 async function load(file) {
   const response = await fetch(root + file);
   if (!response.ok) throw Error(file + ' ' + response.status);
@@ -36,9 +36,9 @@ async function load(file) {
 // B1: index the last run-up key in the couple's cove once. Each cell stores
 // the closest swash section and squared distance in meters, even on bends where
 // different sections share an X coordinate. Ignore the rest of the coast.
-function shoreMap(T, waves, cols, center) {
+function shoreMap(T, waves, cols, center, stride) {
   const width=192, height=96, cells=new Float32Array(width*height*2);
-  const top=new Float32Array(waves,10*cols*6*4,cols*6);
+  const top=new Float32Array(waves,10*stride*4,cols*6);
   for(let i=1;i<cells.length;i+=2) cells[i]=9;
   for(let col=0;col<cols;col++){
     const x=(top[6*col+3]-center.x)*8+width/2-.5;
@@ -58,7 +58,12 @@ function shoreMap(T, waves, cols, center) {
 
 export async function makeEnding(E) {
   const { THREE:T, renderer, endingSize, BW } = E;
-  const [spec,path,data,pixels,waves] = await Promise.all(['manifest.json','camera.bin','coast.bin','panorama.bin','surf.bin'].map(load));
+  const [spec,path,data,pixels,waves,face] = await Promise.all(
+    ['manifest.json','camera.bin','coast.bin','panorama.bin','surf.bin','portrait.bin'].map(load));
+  const club=E.q.get('s2')!=='0', fire=E.q.get('s5')!=='0';
+  const foam=E.q.get('s6')==='0' ? spec.originalFoam : spec.foam;
+  const portrait=new T.DataTexture(new Uint8Array(face),...spec.portrait);
+  portrait.needsUpdate=true;
   const pose = makeCamera(T,spec,new Float32Array(path));
   const { vertices:n, triangles, sky, move, fps, loop } = spec;
   if (data.byteLength !== 16*n + 12*triangles || pixels.byteLength !== sky[0]*sky[1]*4) throw Error('Incomplete ending set');
@@ -89,17 +94,18 @@ export async function makeEnding(E) {
   const time = { value:0 }, opening = { value:1 }, size = { value:new T.Vector2() };
   const {o0,ux,uy,dd,plate,seen} = BW.mat.uniforms;
   const skim = { value:0 };
-  // B1: one dampness value per cross-section of the first swash strip.
-  const damp = E.q.get('b1') === '0' ? null : new T.DataTexture(new Uint8Array(spec.foam[0].vertices/2),
-    spec.foam[0].vertices/2,1,T.RedFormat);
+  // Keep the original B1 tide map. The added run-out must not move the
+  // nearest-section lookup on the couple's side of the beach.
+  const marks=spec.originalFoam[0].vertices/2;
+  const damp = E.q.get('b1') === '0' ? null : new T.DataTexture(new Uint8Array(marks),marks,1,T.RedFormat);
   const cove=new T.Vector2().fromArray(spec.tracks[0].at(-1));
-  const shore=damp && shoreMap(T,waves,damp.image.width,cove);
+  const shore=damp && shoreMap(T,waves,damp.image.width,cove,spec.foam[0].vertices*3);
   if(damp) {
     damp.minFilter=damp.magFilter=T.NearestFilter;
     damp.needsUpdate=true;
   }
   const uniforms = {o0,ux,uy,dd,plate,seen,time,opening,size,skim,noise:{value:noise},mirrorMap:{value:mirror.texture},
-    damp:{value:damp},shore:{value:shore},cove:{value:cove},
+    damp:{value:damp},shore:{value:shore},cove:{value:cove},portrait:{value:portrait},
     lights:{value:spec.torch.slice(6).map(v=>new T.Vector4(...v))}};
   const rays = `
     varying vec3 ray;
@@ -137,12 +143,12 @@ export async function makeEnding(E) {
       pigment=ink; p=position;
       float tag=floor(ink.a*255.+.5);
       if(tag==7.) p.xy+=.036*sin(12.5663706*fract(time)+p.xy*.7+p.z);
-      if(tag==6.) p.z+=.044*sin(194.778744*fract(time)+p.y*3.);
+      if(tag==6. || tag==14.) p.z+=.044*sin(194.778744*fract(time)+p.y*3.);
       gl_Position=projectionMatrix * modelViewMatrix * vec4(p,1.);
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
   scene.add(new T.Mesh(geometry,new T.ShaderMaterial({
-    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0' },
+    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', CLUB_LIGHTS:club, HOT_CORE:fire },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -151,7 +157,7 @@ export async function makeEnding(E) {
       uniform vec2 size;
       uniform vec3 o0,ux,uy,dd;
       uniform sampler2D plate,seen,noise,mirrorMap;
-      uniform sampler2D damp,shore;
+      uniform sampler2D damp,shore,portrait;
       uniform vec2 cove;
       uniform vec4 lights[6];
       // The camera crosses the shoreline looking out to sea. Let scattered
@@ -175,7 +181,45 @@ export async function makeEnding(E) {
         vec4 swell=texture2D(noise,(st*vec2(.82,3.8)-vec2(0.,2.)*flow)/256.);
         float shade=dot(n,vec3(-.72,-.38,.58));
         vec3 c=pigment.rgb*(.82+.27*shade);
-        if(tag==6.) c=vec3(1.,.72+.12*sin(232.477856*fract(time)+p.y),.24);
+        if(tag==6. || tag==14.){
+          float flicker=sin(232.477856*fract(time)+p.y);
+          c=vec3(1.,.72+.12*flicker,.24);
+          #ifdef HOT_CORE
+            // Each flame section carries its own radial vector, including
+            // the leaning tip. Measure across the flame as the lens turns.
+            if(p.y < -77.){
+              float side=dot(pigment.rg*2.-1.,normalize(vec2(-r.y,r.x)));
+              float h=pigment.b;
+              float heat=1.-.86*abs(side)-.79*h*h+.055*flicker+(tag==14.?.19:0.);
+              float band=floor(clamp(heat,0.,1.)*7.)/7.;
+              c=mix(vec3(1.,.31,.055),vec3(1.,.79,.23),smoothstep(.0,.54,band));
+              c=mix(c,vec3(1.,.98,.78),smoothstep(.45,.86,band));
+              c.g+=.043*flicker;
+            }
+          #endif
+        }
+        #ifdef CLUB_LIGHTS
+          if(tag==10.) c=vec3(.21,.105,.15);
+          if(tag==11.){
+            vec4 face=texture2D(portrait,pigment.rg);
+            c=mix(vec3(.21,.105,.15),face.rgb,face.a);
+          }
+          if(tag==12.){
+            vec2 pane=pigment.rg;
+            float light=1.-smoothstep(.01,.27,abs(pane.y-.58));
+            float stripe=floor(pane.x*13.);
+            c=mix(vec3(.29,.16,.43),vec3(.71,.45,.69),pane.y);
+            c+=vec3(.52,.26,.025)*light+vec3(.09,.065,.09)*sin(stripe*4.+p.x*.1);
+          }
+          if(tag==13.){
+            // Keep the movie's dark screen, catching the neon bezel.
+            float rim=abs(p.z-3.77);
+            c=vec3(.10,.065,.20)+vec3(.37,.055,.23)*smoothstep(.59,1.42,rim)
+              +vec3(.16,.085,.20)*smoothstep(.68,.97,cos(p.x*1.35-p.z));
+          }
+        #else
+          if(tag==11. || tag==12.) c=vec3(.82+.27*shade);
+        #endif
         if(tag==9.) c*=1.35;
         // Static white surf cards float beyond the shallows at grazing angles.
         // The beach plate carries the opening surf, the cove has its own swash.
@@ -334,12 +378,17 @@ export async function makeEnding(E) {
   const reflected = new T.Mesh(shadeGeo,new T.ShaderMaterial({
     side:T.DoubleSide,
     vertexShader:`attribute vec4 ink; varying vec3 tint;
-      void main(){ tint=ink.rgb; vec3 p=vec3(position.xy,.1-position.z);
+      void main(){ tint=ink.rgb;
+        float tag=floor(ink.a*255.+.5);
+        if(tag==6.) tint=vec3(255.,169.,61.)/255.;
+        if(tag==14.) tint=vec3(255.,207.,80.)/255.;
+        vec3 p=vec3(position.xy,.1-position.z);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
     fragmentShader:`varying vec3 tint;void main(){gl_FragColor=vec4(tint,.56);}`
   }));
   reflections.add(reflected);
-  const surf = makeSurf(T,scene,waves,spec.foam,time,noise,damp);
+  const glow=fire && flameGlow(T,scene,uniforms);
+  const surf = makeSurf(T,scene,waves,spec.foam,foam,time,noise,damp);
   const actors = makeActors(E,scene,reflections,spec,shadeGeo);
   const quad = new T.Mesh(screen,new T.ShaderMaterial({
     uniforms:{picture:{value:target.texture},fade:{value:1},size},depthWrite:false,depthTest:false,transparent:true,
@@ -398,6 +447,7 @@ export async function makeEnding(E) {
       opening.value=1-T.MathUtils.smoothstep(t,2.4,6.6);
       skim.value=T.MathUtils.smoothstep(t,3.5,6)*(1-T.MathUtils.smoothstep(t,17.2,19.5));
       shade.visible=reflected.visible=t<17;
+      if(glow) glow.visible=skim.value>0;
       surf(this.ambient,t);
       actors.update(camera,t,this.active,this.ambient,this.roles);
       const previous=renderer.getRenderTarget(), alpha=renderer.getClearAlpha();
@@ -448,7 +498,7 @@ export async function makeEnding(E) {
         this.draw();
         if(failed) throw Error('Sunset shader failed during warm-up');
       } catch(error) {
-        const resources=new Set([target,mirror,panorama,noise,damp,shore]);
+        const resources=new Set([target,mirror,panorama,portrait,noise,damp,shore]);
         for(const root of [scene,reflections,quad]) root.traverse(obj=>{
           if(obj.geometry) resources.add(obj.geometry);
           if(obj.material) resources.add(obj.material);
@@ -466,7 +516,46 @@ export async function makeEnding(E) {
   return ending;
 }
 
-function makeSurf(T,scene,bytes,foam,time,noise,damp){
+// One soft, depth-tested pool of light per lamp, including the bonfire.
+function flameGlow(T,scene,uniforms){
+  const geo=new T.BufferGeometry(), positions=[], corners=[], indices=[];
+  for(const light of uniforms.lights.value){
+    const i=positions.length/3, radius=light.w ? 1.65 : .69;
+    for(let j=0;j<4;j++) positions.push(light.x,light.y,light.z+.13*light.w);
+    corners.push(-radius,-radius, radius,-radius, radius,radius, -radius,radius);
+    indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(corners,2));
+  geo.setIndex(indices);
+  const mesh=new T.Mesh(geo,new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      varying vec2 offset;
+      varying float strength;
+      uniform float time,opening;
+      void main(){
+        vec4 v=viewMatrix*vec4(position,1.);
+        v.xy+=uv;
+        offset=sign(uv);
+        strength=(1.-opening)*(.94+.09*sin(232.477856*fract(time)+position.y));
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`
+      varying vec2 offset;
+      varying float strength;
+      void main(){
+        float d=dot(offset,offset);
+        gl_FragColor=vec4(1.,.38,.085,strength*.52*exp(-4.3*d)*(1.-smoothstep(.64,1.,d)));
+      }`
+  }));
+  mesh.frustumCulled=false;
+  mesh.renderOrder=-1;
+  scene.add(mesh);
+  return mesh;
+}
+
+function makeSurf(T,scene,bytes,packed,foam,time,noise,damp){
   let offset=0;
   const amount={value:0};
   const material=new T.ShaderMaterial({
@@ -502,11 +591,12 @@ function makeSurf(T,scene,bytes,foam,time,noise,damp){
       }`
   });
   const strips=foam.map(({vertices,triangles,phase},layer)=>{
-    const len=vertices*3, keys=new Float32Array(bytes,offset,len*11);
+    // The original strips are prefixes of each extended key and index list.
+    const len=packed[layer].vertices*3, keys=new Float32Array(bytes,offset,len*11);
     offset+=keys.byteLength;
     const index=new Uint16Array(bytes,offset,triangles*3);
-    offset+=index.byteLength;
-    const pos=new T.BufferAttribute(new Float32Array(len),3);
+    offset+=packed[layer].triangles*6;
+    const pos=new T.BufferAttribute(new Float32Array(vertices*3),3);
     const crest=new T.BufferAttribute(new Float32Array(vertices),1);
     const geo=new T.BufferGeometry();
     geo.setIndex(new T.BufferAttribute(index,1)); geo.setAttribute('position',pos);
@@ -589,10 +679,10 @@ function swash(T,scene,vertices,amount,time,noise,damp){
   mesh.frustumCulled=false; mesh.renderOrder=-2; scene.add(mesh);
   // Retain the high-water mark while the foam retreats. Use the same
   // forward-running clock as the waves, even on the return to the beach.
-  const marks=damp && new Float32Array(cols);
+  const marks=damp && new Float32Array(damp.image.width);
   let last=-1, drain=0;
   function section(col,keys,len,i,reach){
-    if(marks){
+    if(marks && col<marks.length){
       marks[col]=Math.max(reach*.1,marks[col]-drain);
       damp.image.data[col]=Math.round(255*marks[col]);
     }
@@ -645,19 +735,45 @@ function labelCover(T,geometry){
 // per-quad translation carries its owner's fade. No second atlas or palette.
 function floorBatches(E,scene,feet){
   const {THREE:T}=E;
+  const turn={value:0};
   const batches=['shadow','fire','wearD','wearK','ring'].map(key=>{
+    const ring=E.q.get('s5')!=='0' && (key==='ring' || key==='wearD' || key==='wearK');
     const geo=new T.BufferGeometry();
     const material=new T.ShaderMaterial({
-      uniforms:{sheet:{value:null},cut:{value:key==='ring'?.5:.001}},
+      defines:{ FACE_RING:ring },
+      uniforms:{sheet:{value:null},cut:{value:key==='ring'?.5:.001},
+        turn,stageRight:{value:E.SR.right},stageUp:{value:E.SR.up}},
       transparent:true, depthWrite:false, side:T.DoubleSide,
       vertexShader:`
         attribute vec4 shift;
+        #ifdef FACE_RING
+          attribute vec3 anchor;
+          uniform vec3 stageRight,stageUp;
+          uniform float turn;
+        #endif
         varying vec2 cell;
         varying float alpha;
         void main(){
           cell=uv; alpha=shift.w;
           vec3 point=vec3(position.x,-position.z,position.y)+shift.xyz;
           gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+          #ifdef FACE_RING
+            // Recover the two atlas halves in page pixels, then face them
+            // toward the moving camera. Keep the lower arc above the water
+            // by sliding it up the viewing ray, preserving its projection.
+            vec3 delta=position-anchor;
+            vec2 off=vec2(dot(delta,stageRight),dot(delta,stageUp));
+            vec4 view=viewMatrix*vec4(point-vec3(delta.x,-delta.z,delta.y),1.);
+            view.xy+=off;
+            vec4 clip=projectionMatrix*view;
+            vec3 vertical=viewMatrix[2].xyz;
+            float rise=vertical.z+projectionMatrix[2].w*dot(vertical.xy,view.xy)/max(.01,clip.w);
+            float pull=-dot(vertical.xy,off)/max(.025,rise);
+            view.z+=min(pull+.012,max(0.,-view.z-.12));
+            vec4 depth=projectionMatrix*view;
+            if(depth.w>0.) clip.z=depth.z/depth.w*clip.w;
+            gl_Position=mix(gl_Position,clip,turn);
+          #endif
         }`,
       fragmentShader:`
         uniform sampler2D sheet;
@@ -674,7 +790,7 @@ function floorBatches(E,scene,feet){
     mesh.frustumCulled=false; mesh.visible=false;
     mesh.renderOrder=key==='ring'?5:key==='fire'?-2:-1;
     scene.add(mesh);
-    return ()=>{
+    return right=>{
       const batch=E.decals[key];
       mesh.visible=!!(batch?.mesh.visible && feet.size);
       if(!mesh.visible) return;
@@ -684,6 +800,7 @@ function floorBatches(E,scene,feet){
         geo.setAttribute('position',src.attributes.position);
         geo.setAttribute('uv',src.attributes.uv);
         geo.setAttribute('shift',new T.BufferAttribute(new Float32Array(src.attributes.position.count*4),4));
+        if(ring) geo.setAttribute('anchor',new T.BufferAttribute(new Float32Array(src.attributes.position.count*3),3));
         material.uniforms.sheet.value=batch.mesh.material.map;
       }
       const attr=geo.attributes.shift;
@@ -691,20 +808,27 @@ function floorBatches(E,scene,feet){
         const w=batch.owners[i], mark=feet.get(w);
         const j=i*16;
         if(!mark){ attr.array.fill(0,j,j+16); continue; }
+        if(ring) for(let k=i*4;k<i*4+4;k++) geo.attributes.anchor.setXYZ(k,w.feet.x,w.feet.y,w.feet.z);
+        // The beach inset follows the prone torso. Recenter it with the
+        // body on the towel once the page view gives way to the turn.
+        const dx=ring ? right.x : E.SR.rightFlat.x, dy=ring ? right.y : -E.SR.rightFlat.z;
         for(let k=j;k<j+16;k+=4){
-          attr.array[k]=mark.x-w.feet.x; attr.array[k+1]=mark.y+w.feet.z;
+          attr.array[k]=mark.x-w.feet.x+mark.center*dx; attr.array[k+1]=mark.y+w.feet.z+mark.center*dy;
           attr.array[k+2]=mark.z-(w.fy??.008); attr.array[k+3]=mark.alpha;
         }
       }
       attr.needsUpdate=true;
+      if(ring) geo.attributes.anchor.needsUpdate=true;
       geo.setDrawRange(0,src.drawRange.count);
     };
   });
-  return ()=>{ for(const update of batches) update(); };
+  return (right,leaving)=>{ turn.value=leaving; for(const update of batches) update(right); };
 }
 
 function makeActors(E,scene,reflections,spec,shadeGeo){
   const {THREE:T,C,SR}=E;
+  const towels=E.q.get('s4')!=='0';
+  const prone=w=>towels && w.beach?.there && w.beach.spot?.kind==='towel' && Math.abs(w.sprite.material.rotation)>1;
   const chairs=E.q.get('wheelchair')==='0' ? null : wheelchairPool(scene,null,reflections);
   let prevTime=0;
   const feet=new Map(), floor=floorBatches(E,scene,feet);
@@ -720,7 +844,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     fragmentShader:`uniform float alpha;varying vec2 p;void main(){float a=1.-smoothstep(.15,1.,length(p)); gl_FragColor=vec4(.155,.033,.122,.56*a*alpha);}`
   });
   const shoreAngle=Math.atan2(-SR.rightFlat.z,SR.rightFlat.x);
-  const delta=new T.Vector3(), right=new T.Vector3(), up=new T.Vector3();
+  const delta=new T.Vector3(), right=new T.Vector3(), up=new T.Vector3(), toward=new T.Vector3();
   function slot(){
     const u={pull:{value:0},art:{value:null},rect:{value:new T.Vector4()},gold:{value:0},wet:{value:0},pivot:{value:.0},alpha:{value:1},tint:{value:new T.Color()}};
     const mesh=reverse=>new T.Mesh(plane,new T.ShaderMaterial({
@@ -758,7 +882,9 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
   // page keeps walking the beach chatters through the live ending, so each is drawn where the page has them right now.
   // (It used to freeze them and sample their routes ahead, which showed the moment the button was pressed.)
   function walk(w){
-    const h=w.wade ? .058 : Math.max(.024,Math.min(.16,w.fy||0));
+    // The highest woven stripe is at .094 m. Lift the shared foot and
+    // decals along the page ray, leaving their opening projection intact.
+    const h=w.wade ? .058 : prone(w) ? .10 : Math.max(.024,Math.min(.16,w.fy||0));
     return at(w.x,w.y,h);
   }
   const tracks=spec.tracks.slice().reverse().map(points=>{
@@ -790,6 +916,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
     count=0; labels.clear(); feet.clear();
     right.setFromMatrixColumn(cam.matrixWorld,0);
     up.setFromMatrixColumn(cam.matrixWorld,1);
+    toward.setFromMatrixColumn(cam.matrixWorld,2);
     // (owner, 13 Dec 2026: "the emotes fade way too early when they get too close to the camera") the Close-up fade scales
     // all three fades below: 1 = the E1 fade, lower = later and smaller, 0 = none. The owner tried it on a panel slider
     // and picked 2% ("by default, the close-up fade should be at 2% ... remove that option from the control panel")
@@ -843,6 +970,8 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       if (riding && role) body.position.addScaledVector(right,seatOffset(role.name,width));
       body.renderOrder=0; body.material.depthWrite=body.material.depthTest=true;
       body.material.blending=T.NormalBlending;
+      let recline=0;
+      mark.center=0;
       if(w && !role && w.feet){
         // Carry the actual page pose, including horizontal dance offsets and
         // the submerged part of the cutout. Do not lower it a second time.
@@ -852,6 +981,22 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
           body.position.z+=seatHeight*unit;
         }
         body.position.addScaledVector(right,delta.dot(SR.right)).addScaledVector(up,delta.dot(SR.up));
+        if(prone(w)){
+          // A rotated cutout pivots about the middle of its bottom edge.
+          // Clear the lower corner in world Z, including signed sprite widths.
+          const sine=Math.sin(w.sprite.material.rotation);
+          const half=Math.abs(w.sprite.scale.x*sine)*.5;
+          // Tip the top away from the lens, pivoting on the lower corner.
+          // Leave enough pitch above the ground for the face to stay legible.
+          recline=leaving*Math.max(0,Math.atan2(up.z,toward.z)-.42);
+          mark.center=leaving*sine*(w.emH||60)*(w.s||1)*SR.k*.36;
+          body.position.addScaledVector(right,mark.center).addScaledVector(toward,-half*Math.sin(recline));
+          const clearance=(half*Math.cos(recline)+.022)*up.z;
+          // At handoff only depth changes. Ease toward a vertical lift as
+          // the lens turns, keeping the breathing and accessory offsets.
+          body.position.addScaledVector(toward,clearance*(1-leaving)/Math.max(.1,toward.z));
+          body.position.z+=clearance*leaving;
+        }
         if(extra){
           const kit=w.beach?.boardParts;
           if(kit && (sp===kit.glint || sp===kit.wake || sp===kit.board || sp===kit.stroke)){
@@ -864,7 +1009,9 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
           if(sp===w.glow) body.material.blending=T.AdditiveBlending;
         }
       }
-      body.quaternion.copy(cam.quaternion); body.rotateZ(angle); body.scale.set(width,h,1);
+      body.quaternion.copy(cam.quaternion);
+      if(recline) body.rotateX(-recline);
+      body.rotateZ(angle); body.scale.set(width,h,1);
       mirror.visible=reflect && bottom<.4 && (!extra || sp===w.hat || sp===w.drink);
       mirror.position.copy(body.position); mirror.position.z-=2*(riding ? seatHeight*unit : lift);
       mirror.scale.copy(body.scale); mirror.quaternion.copy(body.quaternion);
@@ -925,7 +1072,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo){
       if(w.drink?.visible) place(w.drink,p,1,w,0,null,true);
     }
     chairs?.end();
-    floor();
+    floor(right,leaving);
     if(beachAlpha>0){
       const {ball,disc,boxArt,lifeguard}=E.props;
       const entries=E.endingEntries();
