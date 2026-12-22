@@ -1897,3 +1897,15 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   rain (idea A) and reflections in the sea (idea D) wait for the owner.
 - Shipped: main 4902af4 pushed; club, testclub and test3dclub deployed with no club page open; 22 of 22 changed page files match by SHA-256 on each; the hosted
   club and Test Club opened with real chat, no page errors (the club at its own 60 fps setting).
+
+## 22 Dec 2026 - PERF-04: the 3D club does less work per frame (Claude Opus 5.6, no Codex session)
+
+- Owner: "do the same performance pass and profiling to the anything else project", then "Ship it" after the numbers. Same picture is the condition.
+- The page's own code was the limit, not the graphics card (about a fifth of it at 60 fps). Changed: flat cutouts drawn once instead of twice, the still room off
+  the per-frame walk (`?settle=0` = as before), quick floor lookups for walking animals, the invisible Quickdraw board rests, all of Sunset and the duel ring
+  made ready at load. Numbers, checks and dead ends: `NOTES-PERF-04.md`.
+- Club with 91 people at 60 fps: page work 9.8 -> 6.1 ms a frame, graphics process 25.9 -> 13.7 ms. Beach uncapped 109 -> 148 fps. Portable OBS, one matched
+  round: 34 -> 23 % of a core. Stalls gone: skater and animals (up to 67 ms), the start of the first Sunset (102 -> 27 ms), first duel (118 -> 43 ms).
+- Checked: no pixel differs consistently between old and new drawing, independent code review (two small points taken), main with real chat. Backup
+  `logs/bak-before-perf4/`.
+- Open: the full stream load (film and encoding) and live Kick chat weren't tested. Floor mirror, car reflections and dance floor lights weren't measured alone.

@@ -13,14 +13,15 @@ stalls gone: a walking animal, the first Sunset, the first duel and an invisible
 | The still room is off the per-frame walk (`settleRoom`, `?settle=0` = as before) | `3d-test.js` | 4,373 objects, 29 of them drawn, were walked and recomputed every frame |
 | Quick floor lookup (`firstHit`) | `3d-life.js` | A walking skater, ibis or raccoon tested the whole room (3,443 meshes, 1.1 million triangles) for every new pixel: up to 67 ms in one frame |
 | The hidden vote board rests (`restBoard`) | `3d-quickdraw.js` | Its two emotes kept playing while invisible, so the browser repainted the board with each step |
-| Sunset warmed at six moments | `3d-ending.js` | The graphics driver finishes a program at its first draw. The first Sunset stalled 7-8 s in |
+| Sunset warmed at six moments | `3d-ending.js` | The graphics driver finishes a program at its first draw. The first Sunset paused about 0.1 s as it started |
 | One duel ring drawn in the first frame and kept | `3d-crowd.js` | Its program was built when the first duel started, and dropped after each duel |
 | Name styles written only on change, no layout for an empty prop list | `3d-crowd.js`, `3d-mirror.js` | Small |
 
 ## Numbers
 
 Live version against branch, open side by side in one headless Edge at 1080p with the same real chat, in turns, medians of three. The club at 60 fps with 91
-people, the beach uncapped with 107. The first Sunset and first duel were measured on the branch before and after their own fix, not on the live version.
+people, the beach uncapped with 107. The first duel was measured on the branch before and after its own fix, not on the live version. The first Sunset: one run of the old files and one of the
+new ones on main.
 
 | | Live (or before) | Branch |
 |---|---:|---:|
@@ -30,7 +31,7 @@ people, the beach uncapped with 107. The first Sunset and first duel were measur
 | Club: share of the graphics card at 60 fps | about 20% | about 21% |
 | Beach: page work per frame | 8.6 ms | 6.3 ms |
 | Beach: uncapped | 109 fps | 148 fps |
-| First Sunset on a fresh page, gaps over 40 ms | 4, worst 224 ms | none |
+| First Sunset on a fresh page, longest gap | 102 ms, as it starts | 27 ms |
 | First duel on a fresh page, longest gap | 118 ms | 43 ms |
 | Room-life step, longest in 50 s of ordinary running | 67 ms | 4 ms |
 
@@ -48,6 +49,11 @@ against 38 and a second OBS running. A repeat of the matched round was stopped b
   checked 1,500 more. Door leaves swing, so they are always tested whole.
 - **Independent code review** (read-only Opus agent): no blocking defect. Taken: door leaves, and a stronger pause rule for the board. Left: sorting
   the largest mesh takes about 10 ms once, a few seconds after the reveal.
+
+## Corrected before shipping
+
+An earlier version of these notes said the first Sunset froze for up to 224 ms, 7-8 s in. That test pressed Sunset 9 s after the beach button, but the trip down takes 27 s,
+so those gaps were in the trip, on a busy PC, and don't show a fault of the page. `sun.mjs` waits for the beach and measures Sunset itself.
 
 ## Looked at and left alone
 
