@@ -525,6 +525,10 @@ export async function makeEnding(E) {
         }
         if(failed) throw Error('Sunset shader failed to link');
         this.draw();
+        // P4: and once at the moments where something else comes into the picture (the lamps' glow, the couple's cove, the
+        // last shot). The graphics driver finishes a program at its first draw: that froze the first Sunset 7 s in
+        for(const s of [4.5,8,14,19,29]){ this.seconds=s; this.draw(); }
+        this.seconds=0;
         if(failed) throw Error('Sunset shader failed during warm-up');
       } catch(error) {
         const resources=new Set([target,mirror,panorama,portrait,noise,damp,shore]);

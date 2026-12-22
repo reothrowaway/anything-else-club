@@ -84,6 +84,7 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
       if ((el.tagName === 'DIV' || el.tagName === 'SPAN') && !el.style.backgroundImage && !el.classList.contains('emote')) continue;
       register(el);
     }
+    if (!entries.size) return;   // (P4: nothing to place: no need to make the browser lay the page out now)
     // (#ev carries the camera transform of the frame it was last placed in: stage px = its own coordinates)
     const sr = stage.getBoundingClientRect(), fitK = sr.width / 1920 || 1, lr = evLayer.getBoundingClientRect();
     const z = Number(/scale\(([\d.]+)\)/.exec(evLayer.style.transform || '')?.[1]) || 1;

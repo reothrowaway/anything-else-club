@@ -2878,7 +2878,7 @@ export function makeCrowd(E) {
       // F1: foreground props can hide a name with its owner, never cut individual letters.
       const showTag = on && !w.hideForMop && w.named && (NAMES !== 'never' || w.sup || w.gold) && !label?.covered &&
         !(pageMode && !w.over && !w.couple && E.nameHidden?.(w));
-      w.tag.style.display = showTag ? '' : 'none';
+      if (w.tagOn !== showTag) { w.tagOn = showTag; w.tag.style.display = showTag ? '' : 'none'; }   // (P4: styles written only when they change)
       if (label || w.sunsetLabel) {
         w.tag.style.opacity = label ? String(label.alpha) : '';
         w.sunsetLabel = !!label;
@@ -2887,7 +2887,9 @@ export function makeCrowd(E) {
         // M46: the page's box sits 7 px under the feet, 15 px when the admission ring is on (armband.js
         // .has-admission-band .nm); the box's top is 8 px into the .tag (its mask margin)
         const T = w.riding ? 24*w.s : w.banded ? 15 : 7;
-        w.tag.style.left = `${p[0].toFixed(1)}px`; w.tag.style.top = `${(p[1] + T * zN - 8).toFixed(1)}px`;
+        const tl = p[0].toFixed(1), tt = (p[1] + T * zN - 8).toFixed(1);
+        if (w.tagL !== tl) { w.tagL = tl; w.tag.style.left = `${tl}px`; }
+        if (w.tagY !== tt) { w.tagY = tt; w.tag.style.top = `${tt}px`; }
         if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
         if (!!w.gold !== !!w.tagGold) {
           w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold);   // (the page's .w.gold .nm)

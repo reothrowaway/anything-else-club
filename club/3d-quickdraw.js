@@ -272,6 +272,7 @@ export function makeQuickdraw(X) {
   .qdb.on { animation: qdon 1.15s linear, qdbuzz 2.6s steps(1) 1.15s infinite; }
   .qdb.off { opacity: .001; animation: none; transition: opacity .5s; }
   .qdb { will-change: opacity, transform; }   /* (drawn once while still invisible: its first paint at 2x with the glows cost ~100-150 ms) */
+  .qdb.rest * { animation-play-state: paused !important; }   /* (P4: see restBoard) */
   .qdb.shake { animation: qdshake .16s linear infinite; }
   @keyframes qdon { 0% { opacity: 0; filter: brightness(.4) saturate(.4); } 7% { opacity: .85; filter: none; } 10% { opacity: .08; } 17% { opacity: .9; } 21% { opacity: .15; }
     29% { opacity: 1; } 33% { opacity: .45; } 39%, 100% { opacity: 1; } }
@@ -563,10 +564,18 @@ export function makeQuickdraw(X) {
   }
 
   // ---------- the board ----------
+  // P4: the board waits for the next duel invisible but drawn (its first paint is slow). Its two emotes kept playing all the
+  // time, so the browser painted the whole board again with every step of theirs, all day. They stand still from a second
+  // after the fade until the board comes back
+  function restBoard(b) {
+    clearTimeout(b.restT);
+    b.restT = setTimeout(() => { if (b.classList.contains('off')) b.classList.add('rest'); }, 1200);
+  }
   function makeBoard() {
     const b = BOARD || (BOARD = el('qdb off' + (TEST ? ' test' : ''), `<div class="ttl">Showdown!</div><div class="ic l"></div><div class="ic r"></div>
       <div class="tr"><div class="fl"></div></div><div class="n l"></div><div class="n r"></div><div class="v"></div><div class="t"></div><div class="tv">TEST VOTES</div>`));
     b.className = 'qdb off' + (TEST ? ' test' : '');
+    restBoard(b);
     b.querySelector('.ic.l').replaceChildren(emoteEl('PARDNER', 40)); b.querySelector('.ic.r').replaceChildren(emoteEl('YEEHAW', 40));
     b.querySelector('.fl').style.width = '50%';
     b.k = {};
@@ -603,7 +612,7 @@ export function makeQuickdraw(X) {
       else S.iconsReady = false;
     }
   }
-  function boardOn() { const b = S.board; b.classList.remove('off'); b.classList.add('on'); }
+  function boardOn() { const b = S.board; b.classList.remove('off', 'rest'); b.classList.add('on'); }
   function updateBoard(t) {
     const b = S.board; if (!b) return;
     if (!S.iconsReady && t >= (S.retryIcons || 0)) { S.retryIcons = t + 250; boardIcons(); }
@@ -1235,7 +1244,7 @@ export function makeQuickdraw(X) {
     s.noon?.remove(); s.drawEl?.remove(); s.bangEl?.remove(); s.flashIn?.remove(); s.draw?.remove(); s.bang?.remove(); s.gun?.remove();
     const winEl = s.winEl; if (winEl) setTimeout(() => winEl.remove(), 2600);
     if (winEl && !s.over) window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelend' } }));   // (cut short: the lights fade with the title)
-    const board = s.board; if (board) { board.classList.remove('on', 'shake'); board.classList.add('off'); }   // (kept, invisible, for the next one)
+    const board = s.board; if (board) { board.classList.remove('on', 'shake'); board.classList.add('off'); restBoard(board); }   // (kept, invisible, for the next one)
     for (const d of layer.querySelectorAll('.qdvote')) d.remove();
     restoreLoser();
     plates(false);
