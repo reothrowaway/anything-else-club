@@ -24,6 +24,7 @@ const BODY = `float body(vec2 s) { vec3 d = abs(P(s) - texture2D(bare, uvOf(s)).
 
 // ---------- 1 · Neon lines: only the glowing outlines of everything, on black, with a wave of light on the beat ----------
 const LINES = shader(`
+  ${BODY}
   void main() {
     vec2 s = STAGE; const float r = 2.;
     vec3 c = soft(s, 1.), l = soft(s - vec2(r, 0.), 1.), q = soft(s + vec2(r, 0.), 1.), u = soft(s - vec2(0., r), 1.), d = soft(s + vec2(0., r), 1.);
@@ -33,7 +34,10 @@ const LINES = shader(`
     vec3 m = max(c, max(max(l, q), max(u, d)));
     float hi = max(m.r, max(m.g, m.b)), lo = min(m.r, min(m.g, m.b));
     vec3 hue = (m - lo * .8) / max(hi - lo * .8, .05);
-    gl_FragColor = vec4(hue * e, e);
+    // chatters: their own colours and a third of the light, so a crowd doesn't burn out into one white patch
+    float who = body(s);
+    hue = mix(hue, min(m * 1.25, vec3(1.)), who * .8);
+    gl_FragColor = vec4(hue * e * mix(1., .34, who), e * (1. - who));
   }`);
 const BLUR = (dir) => shader(`
   void main() {
@@ -44,39 +48,62 @@ const BLUR = (dir) => shader(`
     gl_FragColor = c;
   }`);
 const NEON = shader(`
+  ${BODY}
   uniform sampler2D glow;
   void main() {
     vec2 s = STAGE;
     vec4 e = texture2D(buf, st), g = texture2D(glow, st);
     float far = length((s - vec2(620., 700.)) * vec2(1., 1.5));
     float wave = exp(-pow((far - fract(beat / 4.) * 2100.) / 150., 2.));
-    vec3 c = vec3(.010, .005, .030) + P(s) * vec3(.055, .045, .085);
-    c += e.rgb * (.85 + 1.0 * wave) + vec3(.30 * e.a * e.a) * (.6 + wave);
-    c += g.rgb * (.95 + 1.6 * wave);
+    float who = body(s);
+    vec3 c = vec3(.010, .005, .030) + P(s) * mix(vec3(.055, .045, .085), vec3(.42), who);
+    c += e.rgb * mix(.85 + 1.0 * wave, 2.1, who) + vec3(.30 * e.a * e.a) * (.6 + wave);
+    c += g.rgb * (.95 + 1.6 * wave) * mix(1., .25, who);
     gl_FragColor = vec4(c, 1.);
   }`);
 
 // ---------- 2 · Comic book: ink outlines, flat print colours and halftone dots ----------
 const COMIC = shader(`
+  ${BODY}
+  float dots(vec2 s, float size) { vec2 h = mat2(.7071, -.7071, .7071, .7071) * s / 8.; return smoothstep(size + .07, size - .07, length(fract(h) - .5)); }
+  float ring(vec2 s, float r) { float m = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; m = max(m, body(s + r * vec2(cos(a), sin(a)))); } return m; }
   void main() {
     vec2 s = STAGE;
-    vec3 c = .5 * P(s) + .5 * soft(s, 2.2);
+    vec3 c = .4 * P(s) + .6 * soft(s, 2.2);
     vec3 l = soft(s - vec2(2., 0.), 1.), q = soft(s + vec2(2., 0.), 1.), u = soft(s - vec2(0., 2.), 1.), d = soft(s + vec2(0., 2.), 1.);
     vec3 gx = q - l, gy = d - u;
-    float ink = smoothstep(.34, .70, sqrt(dot(gx, gx) + dot(gy, gy)));
-    // print colours: lifted, saturated, five flat steps
-    c = pow(c, vec3(.62)) * 1.06;
-    float L = luma(c);
-    c = max(vec3(0.), mix(vec3(L), c, 1.55));
-    float step5 = (floor(L * 5. + .35) + .5) / 5.5;
-    c *= clamp(step5 / max(L, .04), .55, 1.6);
-    // dots on a 45 degree screen, larger where it is darker
-    vec2 h = mat2(.7071, -.7071, .7071, .7071) * s / 7.5;
-    float dotR = .60 * sqrt(clamp(1.05 - L * 1.45, 0., 1.));
-    float dots = smoothstep(dotR + .07, dotR - .07, length(fract(h) - .5)) * smoothstep(.02, .10, dotR);
-    c = mix(c, c * vec3(.34, .22, .52), dots * .78);
-    c = mix(vec3(.985, .955, .87) * c + vec3(.055, .040, .045), vec3(.045, .020, .085), ink);
-    gl_FragColor = vec4(c, 1.);
+    float ink = smoothstep(.26, .52, sqrt(dot(gx, gx) + dot(gy, gy)));
+    float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), sat = (hi - lo) / max(hi, .02), L = luma(c);
+    const vec3 INK = vec3(.055, .035, .13), NAVY = vec3(.13, .17, .47), BLUE = vec3(.16, .52, .86), SUN = vec3(1., .80, .24), PAPER = vec3(1., .955, .85), PINK = vec3(1., .13, .48), AQUA = vec3(.10, .84, .90);
+    vec3 o;
+    if (masked > .5) {
+      // the room in five flat inks, dots only where one goes over into the next
+      float v = pow(L, .72);
+      o = mix(NAVY, BLUE, max(step(.44, v), dots(s, clamp((v - .24) * 2.9, 0., .52))));
+      o = mix(o, SUN, max(step(.74, v), dots(s, clamp((v - .56) * 2.6, 0., .52)) * step(.56, v)));
+      o = mix(o, PAPER, step(.88, v));
+      // the neon keeps its own two inks, solid to the core (whose own colour is nearly white: ask a little around it)
+      vec3 w = .5 * soft(s, 3.) + .5 * soft(s, 6.);
+      float wh = max(w.r, max(w.g, w.b)), wl = min(w.r, min(w.g, w.b)), ws = (wh - wl) / max(wh, .02);
+      float neon = max(step(.72, hi) * step(.42, sat), step(.80, hi) * step(.58, wh) * step(.40, ws));
+      float letter = step(.045, L - luma(soft(s, 8.))) * step(.50, sat) * step(.34, hi) * step(luma(w), .34);
+      neon = max(neon, letter);
+      o = mix(o, PINK, neon * step(w.g, w.r * .82) * step(w.g, w.b));
+      o = mix(o, AQUA, neon * step(w.r, w.g * .86));
+      o = mix(o, INK, ink * (1. - neon));
+      // the chatters: flat full colours, no dots, a black line and a white sticker edge
+      float m = body(s), near = ring(s, 2.5), far = ring(s, 6.);
+      vec3 man = pow(P(s), vec3(.80)); float ml = luma(man);
+      man = clamp(mix(vec3(ml), man, 1.45), 0., 1.); man = mix(man, floor(man * 5. + .5) / 5., .75);
+      o = mix(o, PAPER, step(.5, far)); o = mix(o, INK, step(.5, near)); o = mix(o, man, step(.5, m));
+    } else {
+      // Sunset (chatters and scene come as one picture): its own colours, lifted and flat
+      o = pow(c, vec3(.62)) * 1.06; float k = luma(o);
+      o = max(vec3(0.), mix(vec3(k), o, 1.55)) * clamp((floor(k * 5. + .35) + .5) / 5.5 / max(k, .04), .55, 1.6);
+      o = mix(o, o * vec3(.34, .22, .52), dots(s, .60 * sqrt(clamp(1.05 - k * 1.45, 0., 1.))) * .7);
+      o = mix(o, INK, ink * .9);
+    }
+    gl_FragColor = vec4(o, 1.);
   }`);
 
 // ---------- 3 · Heat camera: the room is cold, the chatters are hot ----------
@@ -118,11 +145,15 @@ const POCKET = shader(`
     vec2 s = STAGE, cell = floor(s / 4.), mid = cell * 4. + 2.;
     vec3 c = soft(mid, 1.);
     float v = .62 * luma(c) + .38 * max(c.r, max(c.g, c.b));
-    // the room is a calm backdrop in the three darker greens, with less dither; the chatters get all four and a dark outline
+    v = clamp((v - .10) * 1.32, 0., 1.);
+    // the room keeps to the darker shades; the lightest one belongs to the chatters, who aren't dithered: light with dark
+    // features and a dark outline (Sunset has no such split: all four shades for everything)
     float m = step(.5, who(mid)), near = max(max(who(mid + vec2(4., 0.)), who(mid - vec2(4., 0.))), max(who(mid + vec2(0., 4.)), who(mid - vec2(0., 4.))));
-    float room = clamp((v - .16) * 1.02, 0., .74), man = (v - .47) * 4.6 + 1.95;
-    float q = m > .5 ? floor(clamp(man + (bayer(cell) - .5) * .45, 0., 3.)) : floor(clamp(room * 3. + .20 + bayer(cell) * .60, 0., 3.));
-    if (m < .5 && near > .5) q = 0.;
+    float room = masked > .5 ? min(2., floor(clamp((v - .24) * 2.5 + .1 + bayer(cell) * .55, 0., 2.9))) : floor(clamp(v * 3. + bayer(cell) * .8, 0., 3.));
+    float k = luma(c), cut = length(vec2(luma(soft(mid + vec2(4., 0.), 1.)) - luma(soft(mid - vec2(4., 0.), 1.)), luma(soft(mid + vec2(0., 4.), 1.)) - luma(soft(mid - vec2(0., 4.), 1.))));
+    float y = .5 * k + .5 * v, man = y > .47 ? 3. : y > .27 ? 2. : y > .14 ? 1. : 0.;
+    man = max(0., man - step(.46, cut));
+    float q = m > .5 ? man : near > .5 ? 0. : room;
     vec3 o = q < .5 ? vec3(.043, .125, .075) : q < 1.5 ? vec3(.153, .345, .192) : q < 2.5 ? vec3(.498, .659, .235) : vec3(.800, .878, .420);
     vec2 f = abs(fract(s / 4.) - .5);
     o *= 1. - .16 * step(.38, max(f.x, f.y));
@@ -161,16 +192,18 @@ const RAVE = shader(`${HUE}
 
 // ---------- 6 · Security camera: the DSA is watching ----------
 const CCTV = shader(`
+  ${BODY}
   void main() {
     vec2 s = STAGE; float f = floor(t * 15.);
     float line = floor(s.y / 3.);
-    float tear = step(.9965, hash(vec2(floor(s.y / 14.), f))) * (hash(vec2(f, 3.)) - .5) * 14.;
+    float tear = step(.9988, hash(vec2(floor(s.y / 14.), f))) * (hash(vec2(f, 3.)) - .5) * 14.;
     float roll = mod(t * 95., 1500.) - 200., bar = exp(-pow((s.y - roll) / 70., 2.));
     vec2 p = vec2(floor(s.x / 2.5) * 2.5 + tear + bar * 2.5 * sin(s.y * .35), line * 3. + 1.);
     float L = luma(.5 * P(p) + .25 * P(p + vec2(3., 0.)) + .25 * P(p - vec2(3., 0.)));
     L += .22 * max(0., L - luma(soft(p, 5.)));
     L = pow(clamp(L * 1.42, 0., 1.), .78);
     L = clamp((L - .5) * 1.16 + .47, 0., 1.);
+    if (masked > .5) L = mix(L * .46, clamp(luma(P(p)) * 1.02 + .25 + (L - pow(clamp(luma(P(p)) * 1.42, 0., 1.), .78)) * .5, .05, .97), smoothstep(.3, .7, body(p)));   // the room in the dark, the people lit
     L += (hash(floor(p / 2.) + f * 7.3) - .5) * (.13 + .10 * bar) + .07 * bar;
     L *= .86 + .14 * step(.5, fract(s.y / 6.));
     vec2 v = (st - .5) * vec2(1.05, 1.);
@@ -203,12 +236,12 @@ export function makeLooks({ renderer, bpm = 118 }) {
   const looks = {
     neon: () => {
       const edge = pass(LINES), bx = pass(BLUR('1.6, 0.')), by = pass(BLUR('0., 1.6')), end = pass(NEON), A = target(W, H), B = target(480, 270), C = target(480, 270);
-      return { parts: [edge, bx, by, end], targets: [A, B, C], draw() {
+      return { parts: [edge, bx, by, end], targets: [A, B, C], bare: true, draw() {
         draw(edge, A); U.buf.value = A.texture; draw(bx, B); U.buf.value = B.texture; draw(by, C);
         U.buf.value = A.texture; U.glow.value = C.texture; draw(end);
       } };
     },
-    comic: () => { const end = pass(COMIC); return { parts: [end], draw: () => draw(end) }; },
+    comic: () => { const end = pass(COMIC); return { parts: [end], bare: true, draw: () => draw(end) }; },
     heat: () => { const end = pass(HEAT); return { parts: [end], bare: true, draw: () => draw(end) }; },
     pocket: () => { const end = pass(POCKET); return { parts: [end], bare: true, draw: () => draw(end) }; },
     rave: () => {
@@ -223,7 +256,7 @@ export function makeLooks({ renderer, bpm = 118 }) {
       const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
       const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
       let shown = '';
-      return { parts: [end], textures: [tex], draw(now) {
+      return { parts: [end], textures: [tex], bare: true, draw(now) {
         const sec = Math.floor(Date.now() / 1000), b = window.Beach, where = b?.ending?.active ? 'CAM 07  SUNSET' : b?.clubHidden ? 'CAM 04  THE BEACH' : 'CAM 01  THE CLUB', key = sec + where;
         if (key !== shown) {
           shown = key; g.clearRect(0, 0, 960, 64); g.font = 'bold 19px Consolas, "Courier New", monospace'; g.textBaseline = 'middle';
