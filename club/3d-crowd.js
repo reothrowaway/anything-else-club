@@ -2447,6 +2447,13 @@ export function makeCrowd(E) {
     if (w.duelMat?.userData.col !== col) { w.duelMat?.dispose(); w.duelMat = duelRingHD(col); w.duelMat.userData.col = col; }
     return w.duelMat;
   }
+  // P4: one ring drawn far below the picture in the first frame and its material kept, so the first duel doesn't stop for
+  // ~0.1 s to build the ring's program (and later ones don't build it again: three.js drops a program nobody uses)
+  if (E.hd) {
+    const keep = new THREE.Mesh(reflGeo, duelRingHD('#ffd58a'));
+    keep.layers.set(2); keep.frustumCulled = false; keep.position.set(0, -9000, 0); E.hd.scene.add(keep);
+    setTimeout(() => { keep.visible = false; }, 10_000);
+  }
   function duelRingMat(role) {
     const col = /^(PEPE|YEEHAW)$/.test(role) ? '#8df5db' : '#ffd58a';
     if (duelMats.has(col)) return duelMats.get(col);
