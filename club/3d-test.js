@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { tickEmotes, emoteStats } from './3d-emotes.js';
-import { makeFireworks, fireworksUniforms, flare, skyShader, washShader } from './3d-fireworks.js';
+import { makeFireworks, fireworksUniforms, flare, clubSky, shoreSky, washShader } from './3d-fireworks.js';
 import { makeCrowd } from './3d-crowd.js';
 import { power as partyPower, tiles as partyTiles, stepParty, makeRig, mirrorSweep, sandCue, sandShader } from './3d-party.js'; // U1
 import { makeScreen } from './3d-screen.js';
@@ -417,7 +417,9 @@ const roomReturn = `
     float stamp = 1. - smoothstep(.46, .74, image.a);
     // Undo part of the capture's height attenuation and tint the dark silhouettes violet.
     vec3 surface = min(image.rgb * (1.15 + 3.2 * image.a), vec3(.54)) + vec3(.013,.005,.033);
-    return mix(base, surface, gain * stamp * (.42 + .58 * min(grain, 1.)));
+    // Preserve dark gaps and the brightest neon while lifting the furniture.
+    float weight = min(.91, gain * 1.95 * stamp * (.42 + .58 * min(grain, 1.)));
+    return mix(base, surface, weight);
   }`;
 
 // M39 (pass 2): only bright sources streak. The mirror is read through a bright-pass and smeared down the screen in
@@ -473,6 +475,7 @@ function prepareWetSurfaces() {
         '#include <project_vertex>', '#include <project_vertex>\n clubWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
       shader.fragmentShader = `varying vec3 clubWorld;
         ${washShader}
+        uniform vec4 fwDisplay;
         uniform sampler2D clubMirror, clubSpill;
         uniform mat4 clubProject;
         uniform float clubTime;
@@ -603,8 +606,10 @@ function prepareWetSurfaces() {
           ${mirrorRoom && f.floor ? 'outgoingLight = roomReturn(outgoingLight, furniture, colGain, .61 * inside);' : ''}
           outgoingLight += echo * (${f.gain.toFixed(2)} * inside * ink * wet * (.35 + .65 * colGain));`}
           if (fwLight.w > 0. && clubCaptureHeight < -10.) {
-            ${f.water ? `outgoingLight += sweep((clubWorld.x-12.)/13. + .035*wave, broken) * wet * .67;` :
-              `outgoingLight += sweep(clubWorld.x/45.+.5 + .21*jit, colGain) * wet * ${f.floor ? '.23' : '.29'};`}
+            ${f.water ? `outgoingLight += (sweep((clubWorld.x-12.)/13.+.035*wave,broken)*.41
+                          + fwDisplay.rgb*(.06+.22*broken)) * wet;` :
+              `outgoingLight += (sweep(clubWorld.x/45.+.5+.21*jit,colGain)*.27
+                          + fwDisplay.rgb*(.048+.122*colGain)) * wet * ${f.floor ? '.83' : '1.'};`}
           }
           #include <opaque_fragment>
           ${f.floor ? `// M42: the club floor carries alpha 0.96 in the picture: the final pass grades it gentler and leaves it out
@@ -993,7 +998,7 @@ function prepareWindowGlass() {
       mat.customProgramCacheKey = () => 'ocean-glazing-' + pulse;
       mat.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, fireworksUniforms, { fwCapture: captureHeight });
-        shader.fragmentShader = skyShader + 'uniform float fwCapture;\n' + shader.fragmentShader;
+        shader.fragmentShader = clubSky + 'uniform vec4 fwLight; uniform float fwCapture;\n' + shader.fragmentShader;
         if (pulse) {
           shader.uniforms.clubBeat = beatU;
           shader.fragmentShader = 'uniform float clubBeat;\n' + shader.fragmentShader;
@@ -1029,8 +1034,10 @@ function prepareWindowGlass() {
           cyanLine *= reflected;` : ''}
           outgoingLight += pane * (vec3(.62, .03, .42) * magBand + vec3(.03, .20, .42) * cyanLine);
           if (fwLight.w > 0. && fwCapture < -10.) {
-            vec2 vista = vec2((paneWorld.x+1.6)/23., (paneWorld.y-2.45)/5.7);
-            outgoingLight += pane * (burst(vista)*2.1 + fwLight.rgb*.05);
+            vec3 sparks = windowSky(paneWorld);
+            float lit = max(sparks.r,max(sparks.g,sparks.b));
+            outgoingLight *= 1. - pane * (.18 * min(1.,dot(fwDisplay.rgb,vec3(1.))) + .7*lit);
+            outgoingLight += pane * (sparks*sparks*3.4 + sparks*.68 + fwDisplay.rgb*.032);
           }
           #include <opaque_fragment>`);
       };
@@ -1045,7 +1052,7 @@ function prepareWindowGlass() {
 let haloTarget, haloQuad;
 // Q5C: the room keeps its native grid. Draw the people together at output resolution,
 // into the same depth buffer as the finished room, before lights and DOM overlays.
-const fireworks = makeFireworks(q, scene);
+let fireworks;
 const peopleScene = new THREE.Scene();
 const haloCamera = new THREE.Camera();
 // M39: plus a soft bloom (`bloom=0` turns it off): the bright neon, sign, roof band and lamp globes, box-filtered
@@ -1595,6 +1602,7 @@ async function loadBeachWorld() {
     fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
       ${sandShader}
       ${washShader}
+      ${shoreSky}
       ${HASH}
       #ifdef F3_TILES
         uniform sampler2D detailMap;
@@ -1634,7 +1642,13 @@ async function loadBeachWorld() {
               float sea = smoothstep(2170.,2330.,vSt.y) * smoothstep(.01,.19,c.b-c.r);
               float row = floor(vSt.y*.5);
               float grain = clubHash(row*3.13 + floor(vSt.x*.043));
-              c += sweep(vSt.x/1920. + sea*(clubHash(row)-.5)*.11, mix(.8,grain,sea)) * (.13 + .47*sea) * (1.-.7*c);
+              float strand = smoothstep(2020.,2380.,vSt.y + (vSt.x-960.)*.078);
+              c += (1.-.7*c) * strand * (fwDisplay.rgb*.16 +
+                sweep(vSt.x/1920.+sea*(clubHash(row)-.5)*.11,mix(.8,grain,sea))*(.24+.14*sea));
+              if (sea > .01) {
+                vec3 stars = oceanBurst(vSt.xy,grain);
+                c += stars * sea * 1.24;
+              }
             }
           }
         }
@@ -2210,7 +2224,7 @@ function frame() {
   // life (mascots, traffic, loops), tile boost, doors and wind step only every WARM_MS (0.5 s, ?warmms=), as the page's
   // stepArt; the club's mirrors pause (below); the chatters' wet-floor copies are the club's only
   const clubOff = !!window.Beach?.clubHidden && mode === 'page';
-  partyRig?.(!clubOff, crowd?.ctl.mirrorBall !== false); // U1
+  partyRig?.(!clubOff, crowd?.ctl.mirrorBall !== false, fireworks?.win); // U1
   if (!clubOff || now - (frame.warm || 0) > WARM_MS) {
     frame.warm = now;
     life?.step(now);
@@ -2283,7 +2297,12 @@ function frame() {
     if (pulse.w && window.Beach?.clubHidden) {
       for (let i = 0; i < guests.length; i++) {
         const d = guests[i].material?.userData;
-        if (d?.guestLight && !d.gold?.value) d.guestLight.value.set(pulse.x*.27,pulse.y*.27,pulse.z*.27);
+        if (d?.guestLight && !d.gold?.value) {
+          // Occlusion depth is the guest's foot line in eighths of a stage pixel.
+          const feet = (d.occlWz?.value ?? 2340*8)/8;
+          const shore = Math.min(1,Math.max(0,(feet-2010)/330));
+          d.guestLight.value.set(pulse.x,pulse.y,pulse.z).multiplyScalar(.54*shore);
+        }
       }
     }
     renderer.render(peopleScene, cam);
@@ -2396,6 +2415,7 @@ function frame() {
   stageCam = pageCam.clone();
   stageCam.updateMatrixWorld(true);
   setupStageRays();
+  fireworks = makeFireworks(q, scene, SR, posAt);
   partyRig = makeRig(scene, lightsJson?.mesh_emitters || [], posAt, SR, useBakedLight && tileGlints); // U1
   // M44: the beach model, in the same world, before the height map (the chatters stand on its sand too)
   label.textContent = 'loading the club… 92%';

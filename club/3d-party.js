@@ -176,7 +176,7 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
     .sort((a, b) => a.node.localeCompare(b.node))
     .map(e => new THREE.Vector3().fromArray(e.parts[0].position));
   const geometry = new THREE.BufferGeometry();
-  const capacity = 3 * lamps.length + 4 + 24 + 144;
+  const capacity = 6 * lamps.length + 4 + 24 + 144;
   const position = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3).setUsage(THREE.DynamicDrawUsage);
   const tint = new THREE.BufferAttribute(new Float32Array(capacity * 16), 4).setUsage(THREE.DynamicDrawUsage);
   const indices = [], uv = [];
@@ -188,8 +188,9 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setAttribute('position', position);
   geometry.setAttribute('tint', tint);
+  const gain = { value: 0 };
   const material = new THREE.ShaderMaterial({
-    uniforms: { gain: power }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { gain }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     forceSinglePass: true, blending: THREE.AdditiveBlending, premultipliedAlpha: true,
     vertexShader: `attribute vec4 tint; varying vec4 colorKind; varying vec2 p;
       void main() {
@@ -229,8 +230,9 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
     shafts.push({ mx, my, color, lx: r.dot(sr.rx)/sr.rx.lengthSq(),
       ly: r.dot(sr.ry)/sr.ry.lengthSq(), width: shaftWidth/sr.k });
   });
-  let count;
+  let count, intensity;
   function quad(a, b, x, halfWidth, y, halfHeight, color, strength, kind) {
+    strength *= intensity;
     for (let i = 0; i < 4; i++) {
       const p = i < 2 ? a : b, w = i & 1 ? halfWidth : -halfWidth, h = i < 2 ? -halfHeight : halfHeight;
       position.setXYZ(count, p.x + w*x.x + h*y.x, p.y + w*x.y + h*y.y, p.z + w*x.z + h*y.z);
@@ -240,13 +242,34 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
   function star(p, size, color, k) {
     quad(p, p, sr.right, size * sr.k, sr.up, size * sr.k, color, k, 1);
   }
-  return function rig(visible, dots) {
+  const emerald = [.022,1.56,.16];
+  return function rig(visible, dots, win) {
     mirrorSweep.value.z = 0;
     // Warm the material on the first frame even when the setting is off.
-    if (!power.value || !visible) { mesh.visible = count == null; count = 0; geometry.setDrawRange(0, 0); return; }
+    const victory = win?.gain || 0;
+    gain.value = victory ? 1 : power.value;
+    if (!gain.value || !visible) { mesh.visible = count == null; count = 0; geometry.setDrawRange(0, 0); return; }
     mesh.visible = true;
     count = 0;
-    for (let i = 0; i < lamps.length; i++) {
+    intensity = 1;
+    if (victory) {
+      // Trace a fan across the tiles from each real head. Keep the title
+      // center clear. These ribbons share the existing party draw.
+      for (let i=0; i<lamps.length; i++) {
+        const lamp = lamps[i], s = shafts[i];
+        const shade = win.side === 'P' ? (i%2 ? cyan : emerald) : (i%2 ? pink : gold);
+        const t = win.time*2.35 + i*.47;
+        posAt(s.mx+Math.sin(t)*105, s.my+Math.cos(t)*42, .085, end);
+        side.crossVectors(delta.subVectors(end,lamp),sr.d).normalize();
+        quad(lamp,end,side,shaftWidth*.8,sr.up,0,shade,.58*victory,2);
+        quad(end,end,sr.rightFlat,2.1,sr.toward,2.4,shade,.36*victory,0);
+        star(lamp,36,shade,1.52*victory);
+      }
+    }
+    // When the winner owns the gain uniform, fade the ordinary party
+    // lights by the same amount as usual as we write their vertices.
+    if (victory) intensity = power.value;
+    if (power.value) for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i], { x, y, color, k } = shafts[i];
       posAt(x, y, .085, end);
       side.crossVectors(delta.subVectors(end, lamp), sr.d).normalize();
@@ -254,7 +277,7 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
       quad(end, end, sr.rightFlat, 2.35, sr.toward, 2.6, color, .69*k, 0);
       star(lamp, 33, color, 1.5*k);
     }
-    if (dots) {
+    if (power.value && dots) {
       // The tiles catch the sweep underneath the original four flares.
       if (tileGlints) mirrorSweep.value.set(Math.sin(beat*wallSpeed), Math.cos(beat*wallSpeed), power.value);
       star(ball, 78, violet, .31 + .08*Math.cos(beat*Math.PI));
