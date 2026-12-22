@@ -8,6 +8,7 @@
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
 import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
 import { isYee as isYeeName } from './3d-beach.js';
+import { PEPE_OF, REEDU, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
 import { makeClubShows } from './3d-shows2.js'; // Q5A
 import { wash, floorSampler, partyBounce, power as partyPower } from './3d-party.js'; // U1/U4
 import { makeCrowdLife } from './3d-crowd-life.js'; // L1
@@ -537,6 +538,7 @@ export function makeCrowd(E) {
     w.dancer = d;
   }
   function setEmote(w, e) {
+    if (w.reeducated && !w.costume && PEPE_OF[e?.name] && SB.emotes.names.has(PEPE_OF[e.name])) e = { t: 'emote', name: PEPE_OF[e.name] };   // V3: reeducated stays reeducated
     if (w.emote && emoteKey(w.emote) === emoteKey(e) && isYeeName(w.emote.name) === isYeeName(e.name)) return;
     w.emote = e;
     picture(w, e);
@@ -657,6 +659,7 @@ export function makeCrowd(E) {
     // V3 (owner, 22 Dec 2026): Quickdraw's two stand in the room like cardboard cutouts: `stand` 1 = the picture lies in the
     // plane of `standAxis` and the vertical instead of turning to the camera (thin, or gone, when the camera passes its edge)
     const stand = mat.userData.stand = { value: 0 }, standAxis = mat.userData.standAxis = { value: new THREE.Vector3(1, 0, 0) };
+    const look = mat.userData.look = { value: new THREE.Vector4(0, 0, 1, 1) }, edge = mat.userData.edge = { value: new THREE.Vector4() };   // V3: grey, sepia, brightness, contrast; the glow at the outline
     const gold = { value: 0 }, cut = { value: 0 };
     mat.userData.gold = gold; mat.userData.cut = cut;
     const sharp = sharpFaces ? (mat.userData.sharp = { value: 0 }) : null;
@@ -669,7 +672,7 @@ export function makeCrowd(E) {
     // waterline, beach.js setWade; in the room the sea's own depth hides it)
     mat.onBeforeCompile = (s) => {
       s.uniforms.clubGold = gold; s.uniforms.clubCut = cut;
-      Object.assign(s.uniforms, { partyWash, partyHit, partyPower, guestLight, stand, standAxis });
+      Object.assign(s.uniforms, { partyWash, partyHit, partyPower, guestLight, stand, standAxis, look, edge });
       // (M45: three's sprites take the size of their scale, not its sign: a mirrored chatter (negative x scale: facing the
       // way they walk, emote-facing.json; the spin move) is mirrored here, in its picture's coordinates)
       s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -681,7 +684,7 @@ export function makeCrowd(E) {
       s.vertexShader = 'uniform float stand; uniform vec3 standAxis;\n' + s.vertexShader;
       // F1: r187's sprite has no premultiplied_alpha_fragment. Tint the output first,
       // then premultiply once for ONE blending, before Quickdraw applies its gain.
-      s.fragmentShader = guestShader + 'uniform vec3 partyWash, partyHit; uniform float clubGold, clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` gl_FragColor.rgb = roomTint(gl_FragColor.rgb, clubV);
+      s.fragmentShader = guestShader + 'uniform vec4 look, edge; uniform vec3 partyWash, partyHit; uniform float clubGold, clubCut; varying float clubV;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < clubCut) discard;').replace(/}\s*$/, ` gl_FragColor.rgb = roomTint(gl_FragColor.rgb, clubV);
         if (clubGold > .5) { float l = dot(gl_FragColor.rgb, vec3(.299, .587, .114));
         gl_FragColor.rgb = clamp(vec3(1.25, .93, .38) * (l * 1.35 + .06), 0., 1.); }
         else if (partyPower > 0.) {
@@ -707,6 +710,18 @@ export function makeCrowd(E) {
           // Leave detail in dark pixels and tint highlights without clipping.
           gl_FragColor.rgb = base * (1.-(.28+.17*rim)*(strength-light))
                            + (1.-base)*light*(.27+.59*rim+.14*base);
+        }
+        if (look != vec4(0., 0., 1., 1.) || edge.a > 0.) {
+          vec3 c = gl_FragColor.rgb;
+          c = mix(c, vec3(dot(c, vec3(.213, .715, .072))), look.x);
+          c = mix(c, vec3(dot(c, vec3(.393, .769, .189)), dot(c, vec3(.349, .686, .168)), dot(c, vec3(.272, .534, .131))), look.y);
+          c = clamp((c * look.z - .5) * look.w + .5, 0., 1.);
+          #ifdef USE_MAP
+            vec2 ex = 3. * dFdx(vMapUv), ey = 3. * dFdy(vMapUv);
+            float inside = min(min(texture2D(map, vMapUv + ex).a, texture2D(map, vMapUv - ex).a), min(texture2D(map, vMapUv + ey).a, texture2D(map, vMapUv - ey).a));
+            c = mix(c, edge.rgb, edge.a * (.18 + .82 * (1. - inside)));
+          #endif
+          gl_FragColor.rgb = c;
         }
         gl_FragColor.rgb *= gl_FragColor.a;
       }`);
@@ -1464,6 +1479,7 @@ export function makeCrowd(E) {
     wear(w, costume);
     return w;
   }
+  const reeduFx = reeduEffects(E.evLayer, document.getElementById('stage'));
   const SHOWS = {
     fight: {
       automatic: true, small: true,
@@ -1570,36 +1586,45 @@ export function makeCrowd(E) {
       },
       end(s) { s.noon?.remove(); s.draw?.remove(); s.bang?.remove(); s.weed?.remove(); if (s.lose) s.lose.pose = null; showRelease(s.c.a); showRelease(s.c.b); },
     },
+    // V3 (owner, 22 Dec 2026): DinkDonk's own Reeducate (3d-reeducate.js), in the club and at the beach. `who`: a chat name
+    // from the panel; without one a random Yee wearer, or (run by hand) a chatter in a Yee costume
     reeducate: {
       automatic: false, small: true,
-      cast(manual) {
-        const all = showCandidates();
-        const y = all.filter(isYee);
-        if (y.length) return { w: y[Math.floor(Math.random() * y.length)] };
+      cast(manual, who) {
+        const all = showCandidates().filter((w) => isYeeName(w.emote?.name) && !w.reeducated);
+        if (who) { const w = all.find((o) => o.nick.toLowerCase() === String(who).toLowerCase()); return w ? { w } : null; }
+        if (all.length) return { w: all[Math.floor(Math.random() * all.length)] };
         if (!manual) return null;
         const w = fillRole(isYee, 'YEE', [], beachShows()?.center('sand') || [960, 640]);
-        return w ? { w } : null;
+        return w ? { w, extra: true } : null;
       },
       start(c) {
         if (beachShows()) beachShows().hold(c.w);
-        else { c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.5, 3)); }
-        return { c };
+        else { c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.6, 3)); }
+        const s = { c, step: 0, at: performance.now() };
+        c.w.pose = () => reeduPose(performance.now() - s.at);
+        return s;
       },
       step(s, t) {
-        const w = s.c.w, e = t - s.start;
-        if (beachShows()) events.camera = { x: w.x, y: w.y - 66, z: clamp(director.zoom * 1.35, 1.5, 3) };
-        else if (director.follow?.w !== w && e < 9000) startFollow(w, clamp(director.zoom * 1.35, 1.5, 3));
-        if (e > 2500 && !s.pop) {
-          s.pop = evEl('scuffle pop', '<i></i><i></i><i></i><i></i><i></i>', w.x, w.y - personH(w.y) * 0.45, Math.round(w.y) + 5);
-          s.pop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, fill: 'forwards' });
-          const pep = SB.emotes.names.has('PEPE') ? 'PEPE' : null;
-          if (pep) { w.costume = null; w.emote = null; setEmote(w, { t: 'emote', name: pep }); }
-          // F1: the new costume and cheer are the reveal.
-          w.cheerUntil = t + 2500;
+        const w = s.c.w, e = t - s.at;
+        if (walkers.get(w.key) !== w) return 'end';
+        if (beachShows()) events.camera = { x: w.x, y: w.y - 66, z: clamp(director.zoom * 1.35, 1.6, 3) };
+        else if (director.follow?.w !== w) startFollow(w, clamp(director.zoom * 1.35, 1.6, 3));
+        const hh = emHOf(w) * (w.s || 1), k = Math.max(0.6, hh / 50), seat = w.riding ? seatHeight * (w.s || 1) * 0.9 : 0, mid = w.y - seat - hh * 0.55;
+        if (s.step === 0 && e >= REEDU.arrive) { s.step = 1; reeduFx.rot(w.x, mid, k); for (const b of bubbles.filter((o) => o.w === w)) dropBubble(b); say(w, [{ t: 'text', v: 'oh no' }]); }
+        if (s.step === 1 && e >= REEDU.burst) {
+          s.step = 2;
+          for (const b of bubbles.filter((o) => o.w === w)) dropBubble(b);   // (the "oh no" goes with the old emote)
+          const to = PEPE_OF[w.emote?.name], name = SB.emotes.names.has(to) ? to : 'PEPE', top = w.y > 1080 ? 1080 : 0;
+          w.reeducated = true;
+          if (SB.emotes.names.has(name)) { w.costume = null; setEmote(w, { t: 'emote', name }); }
+          const R = Math.max(...[[0, top], [1920, top], [0, top + 1080], [1920, top + 1080]].map(([x, y]) => Math.hypot(x - w.x, y - w.y))) + 60;
+          reeduFx.burst(w.x, w.y - hh * 0.55, k, R);
         }
-        return e > 9500 ? 'end' : 'play';
+        if (s.step === 2 && e >= REEDU.win) { s.step = 3; reeduFx.win(w.x, w.y - hh - 34 * k, k); }
+        return e >= REEDU.total ? 'end' : 'play';
       },
-      end(s) { s.pop?.remove(); showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
+      end(s) { if (s.step < 3) reeduFx.clear(); s.c.w.pose = null; showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
     },
     party: {
       automatic: true, small: false,
@@ -2172,6 +2197,14 @@ export function makeCrowd(E) {
         else { peek(m.spot, !director.on); m.peekSaid = director.on ? 'a short look (the director is on)' : 'holding until you press it again'; }
       }
     } else if (m.cmd === 'runEvent' && SHOWS[m.event]) { events.interrupt('panel run'); events.request(m.event); }
+    else if (m.cmd === 'reeducate') {   // V3: the panel's Reeducate on one chatter, as DinkDonk's
+      const w = [...walkers.values()].find((o) => o.nick.toLowerCase() === String(m.nick).toLowerCase() && !o.leaving);
+      if (!w) return `Reeducate: ${m.nick} is not here`;
+      if (w.reeducated) return `Reeducate: ${w.nick} already is`;
+      if (!isYeeName(w.emote?.name)) return `Reeducate: ${w.nick} wears no Yee emote`;
+      events.interrupt('panel run'); events.request('reeducate', w.nick);
+      return `Reeducate: ${w.nick}`;
+    }
     else if (m.cmd === 'test') runTest(m.what, m.src === 'k' ? 'k' : 'd');
     else if (m.cmd === 'say') panelSay(m);
     else if (m.cmd === 'reset') emptyClub();
@@ -2465,7 +2498,14 @@ export function makeCrowd(E) {
         bob = partyBounce(w, w.sprite.material.userData, bob, s, b);
       }
     }
-    if (w.pose) { const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = 0; }
+    let poseK = 1;
+    const rotU = w.sprite.material.userData;
+    rotU.look.value.set(0, 0, 1, 1); rotU.edge.value.set(0, 0, 0, 0); w.sprite.material.opacity = 1;
+    if (w.pose) {
+      const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = (o.dx ?? 0) * s;
+      poseK = o.k ?? 1;   // V3: Reeducate's swelling, rotting emote
+      if (o.look) { rotU.look.value.set(...o.look); rotU.edge.value.set(...o.glow); w.sprite.material.opacity = o.op; }
+    }
     // L1: a temporary pose at the feet. Leave the walk, facing and dance clock alone.
     const accent = reactions.pose(w, t);
     if (shuffle?.w === w) { // L2
@@ -2554,7 +2594,7 @@ export function makeCrowd(E) {
       const pull = E.wallPull(sp.position, w.x + dx - wPx / 2, w.y - bob - hPx, w.x + dx + wPx / 2, w.y - bob);
       if (pull > 0) sp.position.addScaledVector(E.viewDir, -pull);
     }
-    sp.scale.set(wPx * k * sx * near * (w.flip ? -1 : 1), hPx * k * near, 1);
+    sp.scale.set(wPx * k * sx * near * poseK * (w.flip ? -1 : 1), hPx * k * near * poseK, 1);
     sp.material.rotation = -tilt * Math.PI / 180;
     // A6 is a club page experiment only. A look flip is still full width.
     if (sharpFaces) sp.material.userData.sharp.value = w.pixelFace && upright && Math.abs(sx) === 1 &&
@@ -2633,7 +2673,7 @@ export function makeCrowd(E) {
     if (w.reflMesh) {
       w.reflMesh.visible = wantRefl;
       if (wantRefl) {
-        const len = 0.85 * hPx * k / E.sinElev, wid = wPx * k * sx * (w.flip ? -1 : 1);
+        const len = 0.85 * hPx * poseK * k / E.sinElev, wid = wPx * poseK * k * sx * (w.flip ? -1 : 1);
         const m = w.reflMesh.matrix;
         // local x along the camera's right (mirrored like the emote), local y from the feet toward the viewer on the floor
         m.makeBasis(v3.copy(E.stageRightFlat).multiplyScalar(wid), flatFwd.copy(E.towardViewer).multiplyScalar(len), UPV);

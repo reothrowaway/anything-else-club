@@ -51,9 +51,9 @@ function styles() {
     .reedu-aura { border-radius: 50%; mix-blend-mode: screen; background: radial-gradient(ellipse, rgba(200,255,200,.5) 0 12%, rgba(77,255,115,.42) 28%, rgba(31,216,76,.22) 52%, transparent 74%); }
     .reedu-ash { border-radius: 45% 55% 55% 45%; background: radial-gradient(circle at 30% 25%, #c7b69b, #655648 68%, #302820); box-shadow: 0 0 2px rgba(38,29,22,.85); }
     .reedu-spark { border-radius: 50%; background: #baff9b; box-shadow: 0 0 4px #45ff70, 0 0 9px rgba(53,255,98,.86); }
-    .reedu-wave { border-radius: 50%; border: 5px solid rgba(195,255,200,.98); box-sizing: border-box;
-      box-shadow: 0 0 30px 9px rgba(54,255,105,.8), inset 0 0 34px 9px rgba(51,255,101,.5), 0 0 80px 24px rgba(28,200,68,.35); }
-    .reedu-wash { border-radius: 50%; background: radial-gradient(circle, rgba(132,255,153,.22) 0 23%, rgba(69,247,105,.17) 35%, rgba(29,180,70,.08) 51%, transparent 66%); }
+    .reedu-wave { border-radius: 50%; border: 1px solid rgba(195,255,200,.98); box-sizing: border-box; will-change: transform, opacity;
+      box-shadow: 0 0 5px 1.5px rgba(54,255,105,.8), inset 0 0 6px 1.5px rgba(51,255,101,.5), 0 0 13px 4px rgba(28,200,68,.35); }
+    .reedu-wash { border-radius: 50%; will-change: transform, opacity; background: radial-gradient(circle, rgba(132,255,153,.22) 0 23%, rgba(69,247,105,.17) 35%, rgba(29,180,70,.08) 51%, transparent 66%); }
     .reedu-win { font: 400 34px/1 'Bebas Neue', Oswald, Impact, sans-serif; letter-spacing: .08em; color: #7dff7a; white-space: nowrap;
       text-shadow: 0 0 6px #2bff4d, 0 0 14px #19d63a, 0 0 28px rgba(25,214,58,.8), 0 2px 0 #0b3d12; -webkit-text-stroke: .6px #0d4d18; }`;
   document.head.append(st);
@@ -102,10 +102,11 @@ export function reeduEffects(layer, stage) {
     stage?.animate([{ translate: '0 0' }, { translate: '-9px 5px' }, { translate: '8px -6px' }, { translate: '-6px -4px' }, { translate: '5px 4px' }, { translate: '-3px 2px' }, { translate: '2px -1px' }, { translate: '0 0' }],
       { duration: 520, easing: 'ease-out' });
     // the wave: out to the farthest corner of the room
-    fx('reedu-wave', x, y, [{ transform: 'scale(.03)', opacity: .9 }, { transform: 'scale(.14)', opacity: 1, offset: .12 }, { transform: 'scale(.8)', opacity: .9, offset: .68 }, { transform: 'scale(1.04)', opacity: 0 }],
-      { duration: 2600, delay: 120, easing: 'cubic-bezier(.12,.5,.22,1)' }, R * 2);
-    fx('reedu-wash', x, y, [{ transform: 'scale(.05)', opacity: .7 }, { transform: 'scale(.35)', opacity: 1, offset: .26 }, { transform: 'scale(.75)', opacity: .5, offset: .65 }, { transform: 'scale(1.05)', opacity: 0 }],
-      { duration: 2600, delay: 120, easing: 'ease-out' }, R * 2);
+    // (V3: made at a sixth of the size and scaled up on the compositor: at full size its glow took seconds to paint)
+    fx('reedu-wave', x, y, [{ transform: 'scale(.18)', opacity: .9 }, { transform: 'scale(.84)', opacity: 1, offset: .12 }, { transform: 'scale(4.8)', opacity: .9, offset: .68 }, { transform: 'scale(6.24)', opacity: 0 }],
+      { duration: 2600, delay: 120, easing: 'cubic-bezier(.12,.5,.22,1)' }, R / 3);
+    fx('reedu-wash', x, y, [{ transform: 'scale(.3)', opacity: .7 }, { transform: 'scale(2.1)', opacity: 1, offset: .26 }, { transform: 'scale(4.5)', opacity: .5, offset: .65 }, { transform: 'scale(6.3)', opacity: 0 }],
+      { duration: 2600, delay: 120, easing: 'ease-out' }, R / 3);
     fx('reedu-aura', x, y, [{ transform: `scale(${.7 * k})`, opacity: 0 }, { transform: `scale(${1.3 * k})`, opacity: .85, offset: .14 }, { transform: `scale(${1.05 * k})`, opacity: .5, offset: .3 },
       { transform: `scale(${1.5 * k})`, opacity: .9, offset: .46 }, { transform: `scale(${1.15 * k})`, opacity: .5, offset: .63 }, { transform: `scale(${1.35 * k})`, opacity: .75, offset: .78 }, { transform: `scale(${1.6 * k})`, opacity: 0 }],
     { duration: 4800, delay: 250, easing: 'ease-in-out' }, 120);

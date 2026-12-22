@@ -121,12 +121,12 @@ export function branchKeys(g, winner) {
   const keys = [solveDraw(6.3, 5.0, 15, 0), solveDraw(7.45, 4.7, 14.5, -2 * s)];
   // BANG: whip to a low hero angle on the winner (42% of the picture's height), Dutch tilt (+ the shake: shake())
   const th0 = Math.atan2(2.85, -2.5) / D2R;   // front, on the loser's side
-  const dh = fit(0.42, 40, WW);
+  const dh = fit(WS ? 0.58 : 0.42, 40, WW);   // (V3: a rider fills more of the picture, so the camera stays inside the tables)
   keys.push(keyPT(MOVE.BANG, at(Wm, dh * Math.cos(th0 * D2R), 0.16, dh * Math.sin(th0 * D2R)), add(Wm, mul(up, 0.55 * HW)), 40, 17 * s));
   // the orbit: three quarters of a circle round the winner the other way, fast, bullet time, fast. The slow third passes
   // behind the winner, opposite the loser, and high enough (1.5 m) that the loser's fall (or burial) shows above and
   // beyond the winner's head in the same shot
-  const R = fit(0.40, 44, WW), up0 = 0.5 * WS;
+  const R = fit(WS ? 0.62 : 0.40, 44, WW), up0 = WS ? 0.5 * WS + 0.2 : 0;
   const orbit = [[8.3, -15, 0.3, 42, 12], [8.8, -85, 0.8, 44, 6], [10.4, -131, 1.55, 44, 0], [12.0, -176, 1.3, 44, -4], [12.65, -270, 1.0, 48, -8]];
   for (const [t, da, h, fov, roll] of orbit) {
     const a = (th0 + da) * D2R;
@@ -894,8 +894,8 @@ export function makeQuickdraw(X) {
     winP: ['qdtxt win p', 'Pepe wins!'], winY: ['qdtxt win', 'Yee wins!'] };
   const TXT = {};
   const txt = (k) => TXT[k] || (TXT[k] = el(TXTDEF[k][0] + ' qdpre', TXTDEF[k][1]));
-  function showTxt(k, frames, opts) {
-    const e = txt(k);
+  function showTxt(k, frames, opts, top = '') {
+    const e = txt(k); e.style.top = top;   // (V3: higher when the winner sits in a wheelchair, clear of the face)
     for (const a of e.getAnimations()) a.cancel();
     e.animate(frames, opts);
     return { remove: () => { for (const a of e.getAnimations()) a.cancel(); } };
@@ -1138,10 +1138,10 @@ export function makeQuickdraw(X) {
         const me = (t - s.lockAt) / 1000;
         if (s.branch && me >= 6.3) s.board?.classList.add('off');   // (the result was up for two seconds; the move has the screen)
         // DRAW! and BANG! (screen text over the move)
-        if (s.branch && me >= 6.45 && !s.drawEl) { s.drawEl = showTxt('draw', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1350, fill: 'forwards' }); }
+        if (s.branch && me >= 6.45 && !s.drawEl) { s.drawEl = showTxt('draw', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1350, fill: 'forwards' }, (s.result.w === 'P' ? a : b).riding ? '95px' : ''); }
         if (s.branch && me >= MOVE.BANG && !s.bangEl) {
           const win = s.result.w === 'P' ? a : b;
-          s.bangEl = showTxt(HOLIDAY ? 'splat' : 'bang', [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.15) rotate(-4deg)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-4deg)', offset: 0.7 }, { opacity: 0 }], { duration: 1500, fill: 'forwards' });
+          s.bangEl = showTxt(HOLIDAY ? 'splat' : 'bang', [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.15) rotate(-4deg)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-4deg)', offset: 0.7 }, { opacity: 0 }], { duration: 1500, fill: 'forwards' }, win.riding ? '110px' : '');
           win.pose = (tt) => ({ tilt: -6 * Math.exp(-(tt - t) / 300), bob: 0 });
         }
         // the lights come back up during the rise (exactly 1 at the landing), the spots and the board go out

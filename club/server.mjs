@@ -409,7 +409,7 @@ const CTL_DEFS = {
   vendor: { def: true, check: (v) => typeof v === 'boolean' },        // A1 the cafecito vendor serves passers-by
 };
 const ctlDefaults = () => Object.fromEntries(Object.entries(CTL_DEFS).map(([k, d]) => [k, d.def]));
-const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', 'follow', 'peek', 'runEvent', 'test', 'say', 'reset', 'settingsReset',
+const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', 'follow', 'reeducate', 'peek', 'runEvent', 'test', 'say', 'reset', 'settingsReset',
   'beach', 'club', 'ending', 'sunsetBack',   // U2: Sunset in either direction
   'restart']);   // "Restart the scene" (owner, 11 Dec 2026, M48b): back to the club at once, from a show, the beach or the ending
 // panel 'Test' card (owner, 7 Dec 2026: test what chat or the stream would trigger, without waiting for it)
@@ -516,7 +516,7 @@ function pruneScreens() {
 }
 setInterval(pruneScreens, 5000).unref();
 const EVENT_LABELS = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo', conga: 'Conga line', spill: 'Janny spill', yacht: 'Party yacht', cart: 'Coconut cart' };
-const CMD_NAMES = { shower: 'Light rain', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow',
+const CMD_NAMES = { shower: 'Light rain', dry: 'Stop the rain', reload: 'Reload the pages', next: 'Camera: next', random: 'Camera: random chatter', wide: 'Camera: wide', follow: 'Camera: follow', reeducate: 'Reeducate',
   peek: 'Camera: look at', runEvent: 'Run event', test: 'Test', say: 'Make someone talk', reset: 'Empty the club', settingsReset: 'Settings back to defaults', beach: 'Go to the beach', club: 'Back to the club', ending: 'Sunset', sunsetBack: 'Reverse Sunset', restart: 'Restart the scene' };
 
 // ---------- files ----------
@@ -664,7 +664,8 @@ const server = http.createServer(async (req, res) => {
         if (!CTL_CMDS.has(body.cmd)) { send(res, 400, 'text/plain', 'Unknown command'); return; }
         log('ctl cmd:', body.cmd);
         const extra = {};
-        if (body.cmd === 'follow' && typeof body.nick === 'string' && /^[\w.-]{1,40}$/.test(body.nick)) extra.nick = body.nick;
+        if (body.cmd === 'reeducate' && !(typeof body.nick === 'string' && /^[\w.-]{1,40}$/.test(body.nick))) { send(res, 400, 'text/plain', 'Bad nick'); return; }
+        if ((body.cmd === 'follow' || body.cmd === 'reeducate') && typeof body.nick === 'string' && /^[\w.-]{1,40}$/.test(body.nick)) extra.nick = body.nick;
         if (body.cmd === 'peek' && CTL_PEEKS.has(body.spot)) extra.spot = body.spot;
         if (body.cmd === 'settingsReset') {   // every setting back to its default (as DinkDonk's panel)
           let r; try { r = await commitSettings(() => ctlDefaults()); } catch (e) { clog(e.message, 'bad'); send(res, 500, 'text/plain', e.message); return; }

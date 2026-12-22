@@ -131,6 +131,8 @@
       <p class="help">A small show every 3-6 minutes and a dance party every 12-20 minutes. A show only starts by itself when its cast is there (a PEPE and a YEE wearer for the fight, for example).</p>
       <div class="row"><select id="evsel"></select><button id="evrun">Play it now</button></div>
       <p class="help" id="evhelp"></p>
+      <div class="row"><input id="reedunick" placeholder="chat name" size="16" autocomplete="off"><button id="reedugo" style="border-color:#2f8f3e;color:#8dff94">Reeducate this chatter</button></div>
+      <p class="help">For a chatter wearing a Yee emote: the camera moves in, the emote shakes, "oh no", it bursts into its Pepe version: PEPE WINS. They stay a Pepe.</p>
       <!-- (L5, 11 Dec 2026) the owner's four life picks: index.html (club) and beach.js (beach) -->
       <div class="row"><span class="note">Life:</span><button data-ev="conga">Conga</button><button data-ev="spill">Spill</button><button data-ev="yacht">Yacht</button><button data-ev="cart">Coconut cart</button></div>
       <p class="help">Spill plays in the club or on the beach. Conga plays in the club, Yacht and Coconut cart at the beach. They also come by themselves: the conga on a dance combo or in the show rotation (at most every 8 minutes), the spill on a chat spike (at most every 6 minutes), the yacht every 6-10 minutes and the cart every 8-12 minutes at the beach.</p>
@@ -442,7 +444,7 @@
   const EVHELP = {
     fight: 'A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner and the loser sees stars.',
     quickdraw: 'In 3D, chat has 30 seconds to vote for PARDNER or YEEHAW. Every emote counts, including repeats. A coin flip breaks a tie. The regular club plays the scripted duel.',
-    reeducate: 'A YEE wearer bursts into a PEPE: "PEPE WINS".',
+    reeducate: 'A YEE wearer rots, bursts and comes back as the matching Pepe: "PEPE WINS".',
     party: 'The sheep drops the beat: the floor flashes and people pile onto the dance floor and dance. At the beach: up to twelve dance round the bonfire ("THE BONFIRE BEAT"). Also plays by itself every 12-20 minutes.',
     vice: 'The DJ sheep hypes at the decks under a spotlight and says "WELCOME TO THE CLUB!" (the line is under The big screen). At the beach the lifeguard calls "WELCOME TO THE BEACH!" from the tower. Plays by itself when MrMouton chats, at most once per 30 minutes.',
     leader: 'A spotlight at the door, the Dear Leader walks in as the golden WEOW, glowing yellow, and the crowd turns and salutes; at the beach the arrival comes down the park path. Plays by itself when Destiny chats.',
@@ -458,6 +460,7 @@
   $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
   $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 3) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
   $('tev').onchange = () => save({ timedEvents: $('tev').checked });
+  $('reedugo').onclick = async () => { const nick = $('reedunick').value.trim(); if (!nick) return; const r = await post('/ctl/cmd', { cmd: 'reeducate', nick }); if (r) toast(`Reeducate ${nick} · ${told(r)}`); };
   $('evrun').onclick = async () => {
     const event = $('evsel').value;
     const r = await post('/ctl/cmd', { cmd: 'runEvent', event });
