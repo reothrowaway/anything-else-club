@@ -122,9 +122,14 @@
   .tag > span { display: block; white-space: nowrap; font: 500 14px/1 Roboto, Helvetica, 'Trebuchet MS', Verdana, sans-serif;
     border: 2px solid var(--wc); border-radius: 999px; padding: 1px 7px 2px; background: rgba(8, 6, 18, .72);
     text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 2px #000; box-shadow: 0 0 5px color-mix(in srgb, var(--wc) 55%, transparent); }
-  .tag.gold > span { color: #ffd75a !important; text-shadow: 0 0 6px rgba(255, 200, 60, .9); width: fit-content; margin: 0 auto; }
+  /* (owner, 22 Dec 2026: "like glowing red") the Dear Leader's name as the DSA script draws it: its red and its aura; the <b> on
+     top is the aura at its strongest, 3d-crowd.js stepLeaderTag moves its opacity */
+  .tag.gold > span { position: relative; color: #ff4646 !important; font-weight: 700; width: fit-content; margin: 0 auto;
+    text-shadow: 0 0 .2em rgba(255, 42, 42, 1), 0 0 .52em rgba(225, 0, 0, .92), 0 0 .95em rgba(145, 0, 0, .8); }
+  .tag.gold > span > b { position: absolute; inset: 0; padding: inherit; font: inherit; opacity: 0; will-change: opacity;
+    text-shadow: 0 0 .3em rgba(255, 65, 65, 1), 0 0 .78em rgba(238, 0, 0, 1), 0 0 1.28em rgba(155, 0, 0, .94); }
   /* (owner, 13 Dec 2026) Dear Leader's title under his name box */
-  .tag > .leadsub { display: block; margin-top: 3px; text-align: center; white-space: nowrap; font: italic 600 10px/1.25 Roboto, Helvetica, sans-serif;
+  .tag > .leadsub { display: block; margin-top: 3px; text-align: center; white-space: pre; transition: opacity .35s; font: italic 600 10px/1.25 Roboto, Helvetica, sans-serif;
     letter-spacing: .04em; text-transform: uppercase; color: #ffd75a; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 6px rgba(255, 200, 60, .7); }
   .m3d { visibility: hidden !important; }   /* M45: drawn in the 3D picture instead (club/3d-mirror.js) */
   /* M45: a beach duel's role under the name (the page's .w[data-duel]::after); M46: its ring (::before) is in the 3D picture, 3d-crowd.js */

@@ -1903,6 +1903,28 @@ export function makeCrowd(E) {
   if (E.quickdraw) SHOWS.quickdraw = E.quickdraw.attach({ seatHeight, seatOffset, walkers, events, director, cam, get WIDE_Z() { return WIDE_Z; }, k: E.k, go, cast, release,
     showCast, showRelease, fillRole, wear, unwear, face, floatAt, personH, onFloor, onDance, randPoint, nearestClear, inClubFloor, freeSeat, atDoor,
     isDancer, beachShows, evEl, showCandidates, cheer });
+  // the titles under the Dear Leader's name box (owner, 22 Dec 2026: several, rotating). Kim Jong Il's real honorifics (Wikipedia,
+  // "List of Kim Jong Il's titles") and the DSA script's own line for him, two lines at a time, a random pair to start with
+  const LEADER_TITLES = [
+    ['Invincible and Triumphant General', 'Guiding Star of the 21st Century'],
+    ['Supreme Commander of the Daliban', 'Eternal Guiding Light of the People\u2019s Chat'],
+    ['Glorious General, Who Descended from Heaven', 'Bright Sun of the 21st Century'],
+    ['Ever-Victorious, Iron-Willed Commander', 'Shining Star of Paektu Mountain'],
+    ['Great Man, Who Is a Man of Deeds', 'Mastermind of the Revolution'],
+    ['Leader of the Party and the People', 'The Great Sun of Life'],
+    ['Leader of the Revolutionary Armed Forces', 'Great Sun of the Nation'],
+    ['Supreme Leader of the Nation', 'World Leader of the 21st Century'],
+  ];
+  const TITLE_MS = 20_000, TITLE_FADE = 350;
+  // each frame while his name box shows: the next title when it is time, and the red glow's pulse (the DSA script's 2.1 s aura).
+  // The strong glow is a copy of the name on its own layer and only its opacity changes, so nothing is painted again
+  function stepLeaderTag(w, t) {
+    const sub = w.leadSub;
+    if (t - w.leadAt > TITLE_MS) { w.leadAt = t; w.leadIx = (w.leadIx + 1) % LEADER_TITLES.length; w.leadSwap = t + TITLE_FADE; sub.style.opacity = '0'; }
+    if (w.leadSwap && t >= w.leadSwap) { w.leadSwap = 0; sub.textContent = LEADER_TITLES[w.leadIx].join('\n'); sub.style.opacity = ''; }
+    const k = (0.5 - 0.5 * Math.cos(t / 2100 * Math.PI * 2)).toFixed(2);
+    if (w.leadK !== k) { w.leadK = k; w.leadGlow.style.opacity = k; }
+  }
   // the Dear Leader is the golden WEOW: 3D: the cutout's face turns gold, with a gold halo and the aura behind it
   function gildLeader(w, on) {
     if (!w || w.removed) return;
@@ -2900,12 +2922,18 @@ export function makeCrowd(E) {
         if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
         if (!!w.gold !== !!w.tagGold) {
           w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold);   // (the page's .w.gold .nm)
-          // (owner, 13 Dec 2026) Dear Leader's name box says his name (Destiny) with a North Korean state-media title under it,
-          // two of Kim Jong Il's real honorifics (owner: "something North Korean")
+          // (owner, 13 Dec 2026) Dear Leader's name box says his name (Destiny) with a North Korean state-media title under it
+          // (owner, 22 Dec 2026: the titles rotate, and the name glows red as in the DSA script)
           let sub = w.tag.querySelector('.leadsub');
-          if (w.tagGold && !sub) { sub = document.createElement('i'); sub.className = 'leadsub'; sub.innerHTML = 'Invincible and Triumphant General<br>Guiding Star of the 21st Century'; w.tag.append(sub); }
-          else if (!w.tagGold && sub) sub.remove();
+          if (w.tagGold && !sub) {
+            sub = w.leadSub = document.createElement('i'); sub.className = 'leadsub';
+            w.leadIx = Math.floor(Math.random() * LEADER_TITLES.length); w.leadAt = t; w.leadSwap = 0;
+            sub.textContent = LEADER_TITLES[w.leadIx].join('\n'); w.tag.append(sub);
+            const name = w.tag.firstChild;
+            w.leadGlow = document.createElement('b'); w.leadGlow.textContent = name.textContent; w.leadK = null; name.append(w.leadGlow);
+          } else if (!w.tagGold && sub) { sub.remove(); w.leadGlow?.remove(); w.leadSub = w.leadGlow = null; }
         }
+        if (w.leadSub) stepLeaderTag(w, t);
       }
       // M45: the duel's marks (the page's .w[data-duel]: a ring at the feet and the role under the name, beach duels)
       // F1: both beach duels keep their rings. Only Quickdraw gets text.
