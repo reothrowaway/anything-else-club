@@ -531,7 +531,7 @@ function send(res, status, type, body, extra = {}) {
 // must reach open pages at once); pictures and video are revalidated by their ETag instead of downloaded again.
 async function sendFile(req, res, file, type) {
   const st = await stat(file);
-  const media = /^(image|video)\//.test(type);
+  const media = /^(image|video|audio|font|model)\//.test(type);
   const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
   const head = { 'Content-Type': type, 'Cache-Control': media ? 'no-cache' : 'no-store', 'Accept-Ranges': 'bytes', ETag: etag, 'Last-Modified': new Date(st.mtimeMs).toUTCString() };
   if (media && req.headers['if-none-match'] === etag) { res.writeHead(304, head); res.end(); return; }
@@ -583,6 +583,27 @@ function guard(req, res) {   // true when the request may go on; else it answere
   if (authFails.size > 500) authFails.clear();
   if (f.n > 10) { send(res, 429, 'text/plain', 'Too many wrong passwords: wait a minute'); return false; }
   send(res, 401, 'text/plain', 'Panel password needed'); return false;
+}
+// 23 Dec 2026: private add-ons for the owner, kept outside this repo: a folder with addons.json { "Key<letter>": { "dir": "...", "entry": "index.js" } }
+// (CLUB_X_DIR, else ../local). On the hosted clubs only a browser that gave the panel password gets the list or a file (a cookie, /x only).
+const X_DIR = path.resolve(process.env.CLUB_X_DIR || path.join(PROJECT, 'local'));
+const X_TYPES = { ...TYPES, '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.otf': 'font/otf', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+const X_COOKIE = ADMIN_HASH ? crypto.createHash('sha256').update(ADMIN_HASH).update(':x').digest('hex') : '';
+const xOpen = (req) => (!ADMIN_HASH ? !process.env.CLUB_ADMIN_HASH_FILE && process.env.NODE_ENV !== 'production' : String(req.headers.cookie || '').split(/;\s*/).includes(`x=${X_COOKIE}`));   // (no password set: open on this PC only, closed on a hosted club)
+async function serveX(req, res, p) {
+  if (p === '/x/open' && req.method === 'POST') {
+    if (!guard(req, res)) return;
+    res.writeHead(204, { 'Cache-Control': 'no-store', ...(ADMIN_HASH ? { 'Set-Cookie': `x=${X_COOKIE}; Path=/x; HttpOnly; SameSite=Strict; Max-Age=2592000${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}` } : {}) });
+    res.end(); return;
+  }
+  let list = {}; try { list = JSON.parse(await readFile(path.join(X_DIR, 'addons.json'), 'utf8')); } catch { /* none here */ }
+  const key = /^\/x\/(Key[A-Z])$/.exec(p)?.[1];
+  if (key && !list[key]) { send(res, 404, 'text/plain', 'Not found'); return; }
+  if (!xOpen(req)) { send(res, 401, 'text/plain', 'Password needed'); return; }
+  if (key) { send(res, 200, TYPES['.json'], JSON.stringify({ entry: `/x/f/${key}/${list[key].entry}` }), { 'Cache-Control': 'no-store' }); return; }
+  const m = /^\/x\/f\/(Key[A-Z])\/(.+)$/.exec(p), a = m && list[m[1]], file = a && await fileFrom(path.resolve(X_DIR, a.dir), m[2]), type = file && X_TYPES[path.extname(file).toLowerCase()];
+  if (!type) { send(res, 404, 'text/plain', 'Not found'); return; }
+  await sendFile(req, res, file, type);
 }
 const clientLog = { t: 0, n: 0 };
 const server = http.createServer(async (req, res) => {
@@ -649,6 +670,7 @@ const server = http.createServer(async (req, res) => {
       clog(`${pageLabel(v)}: ${String(b.text || '').slice(0, 200)}`, b.bad ? 'bad' : 'ack');
       res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;
     }
+    if (p.startsWith('/x/')) { await serveX(req, res, p); return; }
     if (p === '/ctl/auth') {
       if (!guard(req, res)) return;
       res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return;

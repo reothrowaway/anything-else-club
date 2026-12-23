@@ -21,6 +21,7 @@ import { makeOccl, OCCL_EPS } from './3d-occl.js';
 import { makeVehicles } from './3d-vehicles.js';   // the street's vehicles, and the room's own new pieces (statics)
 import { makeDetails, furnish } from './3d-details.js';   // the many small things that move
 import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
+import { makeAddons } from './3d-addon.js';   // private add-ons (not in this repo)
 import { makeReady } from './3d-ready.js';   // 23 Dec 2026: programs made before something new is drawn
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
@@ -2231,7 +2232,7 @@ function stepDoors(dt) {
 const T0 = performance.now();
 const inUse = new Set();
 let emoteUpdates = 0;   // animated cutout frames drawn (for the capture tool's progress lines)
-let life = null, screen = null, beach = null, mirror = null, quickdraw = null;
+let life = null, screen = null, beach = null, mirror = null, quickdraw = null, addons = null;
 const timer = new THREE.Timer();
 let fpsN = 0, fpsT = 0, fps = 0, scale = 1, fpsDue = 0;
 const fwd = new THREE.Vector3(), side = new THREE.Vector3();
@@ -2251,7 +2252,7 @@ const looks = makeLooks({ renderer, beat: beatU });
 function frame() {
   requestAnimationFrame(frame);
   // M43: the page's frame rate cap (panel `fps`: 30 by default, 60, or 0 = uncapped; ?fps= wins), so the rate is steady
-  const tNow = performance.now(), CAP = crowd?.FPS ?? 0;
+  const tNow = performance.now(), CAP = addons?.fps ?? crowd?.FPS ?? 0;
   if (CAP > 0) {
     const iv = 1000 / CAP;
     if (tNow < fpsDue - 2) return;
@@ -2286,7 +2287,8 @@ function frame() {
   // the crowd: the club page's tick (routes, seats, groups, shows, the director), then each chatter's cutout
   fireworks?.step(now, !!quickdraw?.running, !!window.Beach?.clubHidden);
   stepParty(now, dt, crowd?.ctl.partyLights, quickdraw?.running); // U1
-  try { crowd?.step(now, dt, cam); } catch (e) { console.warn('crowd', e); }
+  if (addons?.holds) addons.step(now, dt);
+  else try { crowd?.step(now, dt, cam); } catch (e) { console.warn('crowd', e); }
   // M41: the emotes in use move on to their current frame; the room's life; the light director's clock
   inUse.clear(); if (crowd) for (const w of crowd.walkers.values()) if (w.tex) inUse.add(w.tex);
   if (crowd) for (const w of crowd.clubApi.deckCopies) inUse.add(w.tex); // U2: independent yacht passengers
@@ -2353,7 +2355,7 @@ function frame() {
   }
   // M47c: which pieces are drawn now (markHoldouts: the chatters' and the vehicles' boxes) and their cover map
   if (occlNow) {
-    try { const tb = life?.trafficBoxes?.(), bx = crowd.holdBoxes(); if (!occl.update(now, tb?.length ? bx.concat(tb) : bx)) occlNow = false; }
+    try { const tb = life?.trafficBoxes?.(), bx = addons?.holds ? addons.boxes() : crowd.holdBoxes(); if (!occl.update(now, tb?.length ? bx.concat(tb) : bx)) occlNow = false; }
     catch (e) { console.warn('occl', e); occlNow = false; }
   }
   OCU.on.value = occlNow ? 1 : 0; OCU.dec.value = occlNow ? OCCL_EPS : 0;
@@ -2404,7 +2406,8 @@ function frame() {
   looks.present(now, sunset?.active ? 1 - sunset.opacity : 1);   // the filters that redraw the picture (3d-looks.js)
   OCU.on.value = 0; OCU.dec.value = 0;   // (M47c: the mirrors' captures next frame see the room's depth)
   // names, bubbles, floats and the events' layer over the picture
-  try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
+  if (addons?.holds) addons.after(now, dt);
+  else try { crowd?.overlay(cam, dt, mode === 'page'); } catch (e) { console.warn('overlay', e); }
   if (!help.classList.contains('off')) help.textContent =
     `3D test · ${mode === 'page' ? 'page camera' : mode} · ${crowd?.walkers.size ?? 0} chatters (${crowd?.activeJannies().length ?? 0} jannies) · ${fps} fps · ${resText()}\n` +
     `Tab free fly (hold right mouse to look, WASD, Q/E, Shift) · C page camera · wheel zoom · O orbit${flyOK() ? '' : ' (director off first: D)'} · H hide · Shift+P resolution\n` +
@@ -2591,6 +2594,8 @@ function settleRoom() {
   if ((NAMEHIDE !== '0' && NAMEHIDE !== 'depth') || occl) makePieces({ manifest, mover: (id) => life?.mover?.(id) ?? null, palmLean,
     musicTick: (t) => (life ? life.musicTick(t) : 0) }).then((p) => { pieces = p; return occl?.setPieces(p); }).catch((e) => console.warn('name pieces', e));
   crowd.start().then(setLabel).catch((e) => console.warn('crowd start', e));
+  addons = makeAddons({ THREE, scene, people, renderer, SR, posAt, hAt, project, basis, occl, zoomOf, stage, labels, bubbles, evLayer, beat: beatU, ready, crowd: () => crowd, api: () => window.__club, SB,
+    toPage: () => { if (mode !== 'page') { cam = pageCam; mode = 'page'; dirKey = ''; } wheelZoom = 1; }, reset: () => { dirKey = ''; resetCamera(); } });
   setTimeout(() => fireworks?.warm(), 4000);   // V3
   setTimeout(() => quickdraw?.warm(pageCam), 2500);   // OPUS-Q1: its programs made before the first show
   SB.start();
@@ -2611,7 +2616,7 @@ function settleRoom() {
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
     captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, peopleScene, hdScene, HDU,   // (M47d: hdScene, HDU)
-    ready, get details() { return details; }, setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
+    ready, get addons() { return addons; }, get details() { return details; }, setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
     fireworks, get quickdraw() { return quickdraw; } };   // (OPUS-Q1)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
   window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,

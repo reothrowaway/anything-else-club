@@ -137,6 +137,8 @@ User=mrmclub
 WorkingDirectory=$D/current
 Environment=NODE_ENV=production PORT=$PORT SHARED_DIR=$D/current/shared KICK_CHANNEL=anythingelse
 Environment=CLUB_STATE=/var/lib/$SVC "CLUB_NAME=$TITLE"
+# (private add-ons, if any: not in this repo and not in the bundle; served only after the panel password, see serveX in server.mjs)
+Environment=CLUB_X_DIR=/opt/mrmouton-x
 $HASHENV
 StateDirectory=$SVC
 ExecStart=/usr/bin/node club/server.mjs

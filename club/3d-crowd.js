@@ -3075,7 +3075,8 @@ export function makeCrowd(E) {
   }
   // M44: what club/3d-beach.js drives (the club page's window.__club for club/beach.js)
   const beatAt = (t) => (t / 60000) * BPM;
-  const clubApi = { rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
+  // rest(): the wheelchairs are drawn in one batch per frame; while the crowd rests (3d-addon.js) none is left standing
+  const clubApi = { rest: () => { chairs?.begin(); chairs?.end(); }, rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
