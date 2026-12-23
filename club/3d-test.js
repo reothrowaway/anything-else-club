@@ -19,6 +19,7 @@ import { makeMirror } from './3d-mirror.js';
 import { makePieces, bodyHidden } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
 import { makeVehicles } from './3d-vehicles.js';   // the street's vehicles, and the room's own new pieces (statics)
+import { makeDetails, furnish } from './3d-details.js';   // the many small things that move
 import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
@@ -2202,8 +2203,8 @@ const figures = [];
 // The Art Deco redesign (owner, 22 Dec 2026: "redesign static objects ... the bar, or the walls or club lights"; drafts ST1): new
 // pieces from blender/statics stand on the old walls and furniture; the old parts they replace are left out. ?statics=0: as before.
 const STATICS = q.get('statics') !== '0' && MODEL === '/club/art/club3d-d/club.glb';
-const RETIRED = /^(Bar canopy|Canopy\.(Marquee|Neon)|Truss \d • lattice|Truss\.\d\.\d\.Head|Entrance\.\d+\.Shell|DJ • illuminated console • luminous)/;
-let statics = null; const outside = [];   // the beach's and the park's pieces, shown with them
+const RETIRED = /^(Bar canopy|Canopy\.(Marquee|Neon)|Truss \d • lattice|Truss\.\d\.\d\.Head|Entrance\.\d+\.Shell|DJ • illuminated console • luminous|Deck\.Speaker)/;
+let statics = null; const outside = []; let details = null;   // the beach's and the park's pieces, shown with them
 const FIGURE_PARTS = /^(Apron bib|Bean crease|Eye|Face|Forearm|Hand|Hat ribbon|Loafer|Nose|Panama brim|Rolled coral sleeve|Rolled sleeve guayabera|Second sleeve|Trouser leg|Wiping forearm|Woven crown|Black trouser|Bow tie|Broad snout|Cream lower jaw|Curled green tail|Dark shirt front|Dinner shoe|Eye ridge|Folded claw|Golden eye|Green crown|Green hand|Left crossed forearm|Left jacket sleeve|Pupil|Raised brow|Right crossed forearm|Right jacket sleeve|Visible nostril|White dinner jacket|White satin lapel)(\.\d+)?$/;
 function setupFigures() {
   const spots = [[-13.5, 25.7, 1.6], [-0.4, 20.9, 1.2]], b = new THREE.Box3(), c = new THREE.Vector3();
@@ -2305,6 +2306,7 @@ function frame() {
   stepDecals();
   beatU.value = ((now - T0) / 60000) * 118; statics?.tick(now / 1000);
   if (statics) { const b = window.Beach, away = !!b?.clubHidden && mode === 'page'; statics.g.visible = !away; const near = away || mode !== 'page' || (crowd?.cam?.y ?? 0) > 560; for (const o of outside) { o.tick(now / 1000); o.g.visible = near; } }
+  if (details) { const y = mode === 'page' ? crowd?.cam?.y ?? 0 : -1; details.tick(now / 1000); details.show('club', y < 0 || !window.Beach?.clubHidden); details.show('street', y < 1750); details.show('beach', y < 0 || y > 1050); }
   signT.value = (now - T0) / 1000;
   flashU.value = crowd && now < crowd.floorFlash ? 1 : 0;
   if (now > (frame.dipNext ??= now + 25000 + Math.random() * 45000)) { signDip.value.set(1 + Math.floor(Math.random() * 13), signT.value + .15 + Math.random() * .25); frame.dipNext = now + 25000 + Math.random() * 45000; }
@@ -2572,6 +2574,7 @@ function settleRoom() {
     stageRight: SR.right, viewDir: SR.d, // R3: keep the binoculars on the lookout's plane, just in front
     crowd: { cam: crowd.cam, zoom: zoomOf }, pageMode: () => mode === 'page',
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
+  if (STATICS && q.get('details') !== '0') getJson('/club/art/statics-a/places.json').then((places) => { if (!places) return; details = makeDetails({ scene, sun: BW.sunK, beat: beatU, px: () => PX, occl }); furnish(details, places); details.build(); }).catch((e) => console.warn('details', e));
   if (statics) for (const [name, patched] of [['beach', true], ['fire', false]]) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene, still: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU, occl: patched ? occl : null })
     .then((o) => { o.g = o.get(name).group; o.g.visible = false; outside.push(o); }).catch((e) => console.warn('statics', e));
   setupDecals().catch((e) => console.warn('decals', e));
@@ -2600,7 +2603,7 @@ function settleRoom() {
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
     captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, peopleScene, hdScene, HDU,   // (M47d: hdScene, HDU)
-    setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
+    get details() { return details; }, setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
     fireworks, get quickdraw() { return quickdraw; } };   // (OPUS-Q1)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
   window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,

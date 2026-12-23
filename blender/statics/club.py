@@ -32,12 +32,12 @@ def bulbs(g, pts, r=.055, mat=BULB):
 def signwall():
     v = Vehicle('signwall'); g = v.g; W = Fr((-10.70, -1.05), -23)
     # gold screen frame, two lines, with corner blocks
-    for wd, k, o in ((.17, 0, .42), (.06, .17, .38)): ribbon(g, W, [(-4.72 - k, 2.10 - k), (4.92 + k, 2.0 - k), (4.92 + k, 5.60 + k), (-4.72 - k, 5.66 + k)], wd, .02, o, GOLD, True)
-    for u, y in ((-4.80, 2.02), (5.0, 1.92), (5.0, 5.70), (-4.80, 5.75)): g.box(W(u, y, .26), (.30, .34, .30), GOLD2, .04, Matrix.Rotation(-W.d, 3, 'Z'))
+    for wd, k, o in ((.13, 0, .42), (.05, .14, .38)): ribbon(g, W, [(-4.72 - k, 2.10 - k), (4.92 + k, 2.0 - k), (4.92 + k, 5.50 + k * .4), (-4.72 - k, 5.54 + k * .4)], wd, .02, o, GOLD, True)
+    for u, y in ((-4.80, 2.02), (5.0, 1.92), (5.0, 5.55), (-4.80, 5.59)): g.box(W(u, y, .26), (.30, .34, .30), GOLD2, .04, Matrix.Rotation(-W.d, 3, 'Z'))
     # marquee: a gold cornice with chasing bulbs under the roof neon
     for path in M['marquee']:
-        ribbon(g, W, [(u, y - .46) for u, y in path], .42, 1.30, 1.92, 'paint.3a1030'); ribbon(g, W, [(u, y - .24) for u, y in path], .07, 1.3, 2.06, GOLD); ribbon(g, W, [(u, y - .69) for u, y in path], .07, 1.3, 2.06, GOLD)
-        bulbs(g, [W(p.x, p.y - .46, 1.97) for p in along(path, .36, .18)], .075)
+        ribbon(g, W, [(u, y - .31) for u, y in path], .27, 1.30, 1.92, 'paint.3a1030'); ribbon(g, W, [(u, y - .17) for u, y in path], .06, 1.3, 2.06, GOLD); ribbon(g, W, [(u, y - .46) for u, y in path], .06, 1.3, 2.06, GOLD)
+        bulbs(g, [W(p.x, p.y - .31, 1.97) for p in along(path, .36, .18)], .068)
     # the crown over the sign: gold edges round the fins
     for a, b, lo, hi in M['fins']:
         m = (a + b) / 2; ribbon(g, W, [(a + .03, lo), (a + .03, hi - .22), (m, hi + .05), (b - .03, hi - .22), (b - .03, lo)], .07, 2.6, 3.06, GOLD); g.box(W(m, (lo + hi) / 2 - .1, 3.04), (.07, .05, (hi - lo) * .62), 'lamp.ff5ac8.z', .02)
@@ -96,10 +96,10 @@ def windows():
     return v
 
 def bar():
-    v = Vehicle('bar'); g = v.g; X, Z, R = 5.6, -5.2, 3.16; P = lambda r, a, y: w(X + r * cos(a), y, Z + r * sin(a))
+    v = Vehicle('bar'); g = v.g; X, Z, R = 5.6, -5.2, 3.0; UP = .42; P = lambda r, a, y: w(X + r * cos(a), y + UP, Z + r * sin(a))   # (UP: the cat's plaque and the bottles stay in sight)
     ring = lambda r, y, t, m, n: [g.tube([P(r, 2 * pi * (i + j / 3) / n, y) for j in range(4)], t, m, 6) for i in range(n)]
-    g.rings([[P(r, 2 * pi * i / 48, y) for i in range(48)] for r, y in ((2.5, 4.62), (3.0, 4.66), (3.06, 4.80), (3.06, 5.48), (2.8, 5.62))], 'paint.2c1a6a', False)
-    ring(3.11, 4.92, .055, 'lamp.30e4ff.z', 24); ring(3.15, 5.24, .070, 'lamp.ff4ad0.z', 24); ring(3.09, 4.72, .035, GOLD, 24); ring(3.15, 5.08, .028, GOLD, 24); ring(3.17, 5.42, .035, GOLD, 24)
+    g.rings([[P(r, 2 * pi * i / 48, y) for i in range(48)] for r, y in ((2.4, 4.72), (2.86, 4.76), (2.91, 4.86), (2.91, 5.48), (2.7, 5.62))], 'paint.2c1a6a', False)
+    ring(2.96, 4.96, .055, 'lamp.30e4ff.z', 24); ring(3.0, 5.26, .070, 'lamp.ff4ad0.z', 24); ring(2.94, 4.80, .035, GOLD, 24); ring(3.0, 5.11, .028, GOLD, 24); ring(3.02, 5.42, .035, GOLD, 24)
     # the shell roof: sixteen ribs, each a soft lit bulge
     N = 16; prof = [(1.0, 5.56), (.98, 5.74), (.86, 6.08), (.66, 6.44), (.44, 6.70), (.22, 6.86), (.06, 6.92)]; cols = ('paint.f0408c', 'paint.ff78a8', 'paint.ffcfc4', 'paint.ff78a8', 'paint.f0408c')
     for i in range(N):
@@ -111,7 +111,7 @@ def bar():
         a = 2 * pi * i / N; g.tube([P(R * k + .015, a, y + .02) for k, y in prof], .042, GOLD, 6); g.tube([P(R * (1 + .075 * sin(pi * t)) + .10 * sin(pi * t), 2 * pi * (i + t) / N, 5.54 + .02 * sin(pi * t)) for t in (j / 6 for j in range(7))], .055, GOLD, 6)
         g.ball(P(R * 1.09, 2 * pi * (i + .5) / N, 5.42), .062, BULB, 6)
     # crest: an upright scallop at the front
-    b = (X, 6.25, Z + 1.30); n = 9; rim = []; C = lambda a, k, o: w(b[0] + k * cos(a), b[1] + k * sin(a), b[2] + o - .10 * k)
+    b = (X, 6.25 + UP, Z + 1.24); n = 9; rim = []; C = lambda a, k, o: w(b[0] + k * cos(a), b[1] + k * sin(a), b[2] + o - .10 * k)
     for i in range(n):
         a0, a1 = radians(172 - 164 * i / n), radians(172 - 164 * (i + 1) / n); L = 1.34 + .38 * sin(pi * (i + .5) / n)
         for j in range(5):
@@ -120,8 +120,8 @@ def bar():
     rim.append(last); g.tube(rim, .06, GOLD, 6); g.ball(C(0, 0, .16), .22, GOLD, 10); g.add([C(a, k, -.02) for a, k in [(radians(172 - 164 * i / 18), 1.27 + .38 * sin(pi * i / 18)) for i in range(19)]] + [C(0, 0, .0)], [tuple(range(20))], 'paint.a03a78')
     # twisted gold columns from the counter to the canopy
     for x in (3.92, 7.80):
-        for ph in (0, pi): g.tube([w(x + .10 * cos(ph + 9.0 * t), 1.95 + 2.85 * t, -4.72 + .10 * sin(ph + 9.0 * t)) for t in (i / 26 for i in range(27))], .058, GOLD, 6)
-        for y, r in ((1.97, .20), (4.72, .22)): g.turn(w(x, y, -4.72), (0, 0, 1), [(0, -.05), (r, -.05), (r, .06), (r * .7, .10), (0, .10)], GOLD2, 12)
+        for ph in (0, pi): g.tube([w(x + .10 * cos(ph + 9.0 * t), 1.95 + 3.3 * t, -4.72 + .10 * sin(ph + 9.0 * t)) for t in (i / 26 for i in range(27))], .058, GOLD, 6)
+        for y, r in ((1.97, .20), (5.15, .22)): g.turn(w(x, y, -4.72), (0, 0, 1), [(0, -.05), (r, -.05), (r, .06), (r * .7, .10), (0, .10)], GOLD2, 12)
     # counter: gold rim, fluted front, amber mosaic top
     f = [(-3.35, -.52), (-3.0, -.10), (-2.6, .18), (-2.2, .36), (-1.8, .46), (-1.4, .575), (-1.0, .64), (-.5, .685), (0, .70), (.5, .685), (1.0, .64), (1.4, .565), (1.8, .46), (2.2, .36), (2.6, .18), (3.0, -.10), (3.35, -.53)]
     E = lambda q, y, o=0.: w(5.87 + q[0], y, -4.89 + q[1] + o); g.tube([E(q, 1.93, .02) for q in f], .055, GOLD, 6); g.tube([E(q, 1.72, .015) for q in f], .028, GOLD, 5); g.tube([E(q, 1.0, .03) for q in f], .040, GOLD, 5)
@@ -182,6 +182,9 @@ def stage():
     for part in M['jukebox']: J = Fr(part['c'], part['d']); u0, r, ys, y0_, o = part['u'], part['r'], part['spring'], part['y0'], part['out']
     hoop = [(u0 - r, y0_), (u0 - r, ys)] + [(u0 - r * cos(t), ys + r * 1.02 * sin(t)) for t in (pi * i / 14 for i in range(1, 14))] + [(u0 + r, ys), (u0 + r, y0_)]
     ribbon(g, J, hoop, .17, o - .20, o + .06, 'paint.c01848'); ribbon(g, J, [(u0 + (x - u0) * 1.10, ys + (y - ys) * 1.09 if y > ys else y) for x, y in hoop], .045, o - .2, o + .08, GOLD); ribbon(g, J, [(u0 + (x - u0) * .88, ys + (y - ys) * .88 if y > ys else y) for x, y in hoop], .035, o - .1, o + .08, GOLD)
+    g.quad(J(u0 - .50, y0_ + .10, o - .12), J(u0 + .50, y0_ + .10, o - .12), J(u0 + .50, y0_ + .86, o - .12), J(u0 - .50, y0_ + .86, o - .12), 'paint.0d6a68'); ribbon(g, J, [(u0 - .50, y0_ + .10), (u0 + .50, y0_ + .10), (u0 + .50, y0_ + .86), (u0 - .50, y0_ + .86)], .05, o - .13, o - .06, GOLD, True)   # the sunrise grille
+    for i in range(9): t = pi * i / 8; k = min(.47 / max(.05, abs(cos(t))), .70 / max(.05, sin(t)), .66); g.tube([J(u0 + .12 * cos(t), y0_ + .13 + .12 * sin(t), o - .09), J(u0 + k * cos(t), y0_ + .13 + k * sin(t), o - .09)], .018, GOLD, 4)
+    g.tube([J(u0 + .15 * cos(pi * i / 8), y0_ + .13 + .15 * sin(pi * i / 8), o - .08) for i in range(9)], .032, GOLD, 5)
     for q in BOTH:
         for y in (y0_ + .06, (y0_ + ys) / 2, ys): g.box(J(u0 + q * r, y, o - .04), (.25, .30, .075), CHR, .02, Matrix.Rotation(-J.d, 3, 'Z'))
     return v
