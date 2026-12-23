@@ -965,7 +965,7 @@ function makeActors(E,scene,reflections,spec,shadeGeo,s5){
           c.rgb=sRGBTransferOETF(c).rgb;
           if(gold>.5) c.rgb=clamp(vec3(1.25,.93,.38)*(dot(c.rgb,vec3(.299,.587,.114))*1.35+.06),0.,1.);
           if(gold<-.5) c.rgb=sRGBTransferOETF(vec4(tint,1.)).rgb;
-          gl_FragColor=vec4(c.rgb,c.a*alpha${reverse?'*(1.-.67*height)':''});
+          gl_FragColor=vec4(c.rgb,c.a*alpha${reverse?'*(1.-(wet>0.?.30:.67)*height)':''});
         }`
     }));
     const decals=[contact.clone(),new T.ShaderMaterial(E.ripSpec({...E.ripU(),t:E.rippleClock,alpha:u.alpha},true))];
@@ -1114,8 +1114,13 @@ function makeActors(E,scene,reflections,spec,shadeGeo,s5){
       mirror.visible=reflect && bottom<.4 && (!extra || sp===w.hat || sp===w.drink);
       mirror.position.copy(body.position); mirror.position.z-=2*(riding ? seatHeight*unit : lift);
       // (23 Dec 2026: a wader's cutout is lowered into the water by its cut part, so its mirror image comes up by as much: they meet at the waterline)
-      if(w && !role && w.feet && w.wade>0 && !riding && E.q.get('searefl')!=='0') mirror.position.z+=2*up.z*w.wade*Math.abs(w.sprite.scale.y)*scale;
-      mirror.scale.copy(body.scale); mirror.quaternion.copy(body.quaternion);
+      // It is drawn as long as the one on the beach (3d-crowd.js SEA_LEN), stretched from the waterline down.
+      const tall=!extra && w && !role && w.feet && w.wade>0 && !riding && E.q.get('searefl')!=='0' ? 1.45 : 1;
+      if(tall>1){
+        const c=w.wade*Math.abs(w.sprite.scale.y)*scale, z=mirror.position.z;
+        mirror.position.addScaledVector(up,(1-tall)*c); mirror.position.z=z+(1+tall)*up.z*c;
+      }
+      mirror.scale.copy(body.scale); mirror.scale.y*=tall; mirror.quaternion.copy(body.quaternion);
       shadow.visible=!extra && bottom<.4 && (!w || !!role || wet>.12);
       shadow.position.copy(p); shadow.position.z+=w?.couple ? .013 : .017;
       const d=Math.max(.24,Math.abs(width));
