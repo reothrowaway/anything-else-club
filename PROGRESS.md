@@ -1975,3 +1975,8 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - Checked on fresh pages with real chat, times spent waiting on first uses after start: eight events 307 -> 60 ms, beach trip with Sunset 701 -> 76 ms. After the first 6 s no event frame over 30 ms, longest
   frame on the beach trip 41 ms (Sunset's start). Scanning costs 0.001 ms a frame. Club, park, beach, duel and Sunset looked at, 0 page errors.
 - Left: the first seconds of loading still have frames of 45-120 ms. Backup `logs/bak-before-ready/`.
+
+## 23 Dec 2026 - Tier V subs count in full (Claude Opus 5.6)
+
+- DGG has five sub tiers; the club knew four, so a Tier V sub counted as Tier IV. Now it is 16 subs' worth: 2.5x size for 160 minutes (owner: "Fix Tier V"). `shared/core.js`, `club/3d-crowd.js`, `club/index.html`.
+- Checked by handing one sub event of each tier to a local page: 1 / 2 / 4 / 8 / 16 subs' worth, sizes 1.1 / 1.2 / 1.4 / 1.8 / 2.5, 0 page errors.
