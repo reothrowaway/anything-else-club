@@ -1996,3 +1996,11 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - Review: sunlight passed; people passed with one fix (Sunset's too short), done and looked at. Graphics time a frame, uncapped: sun shot 2.3 -> 2.1 ms, opening of Sunset about 3.5 ms both. 0 page errors.
 - Open, seen in the same recording: big soft patches of light close to the camera (22 to 25 s) and a thin line across the water at 25.7 to 26.4 s (two layers of sea 5 cm apart end there).
   Backup `logs/bak-before-refl/`. Moment-by-moment pictures of Sunset: `logs/veh/sunstep.mjs`.
+
+## 23 Dec 2026 - Sunset: the near light glitters too, the line in the water is gone (Claude Opus 5.6; review by Astra: PASS, logs/veh/REVIEW-ST5.md)
+
+- Owner: "Fix them" (the two points left open in the entry above). `club/3d-ending.js`, `NEAR_GLINT`: close to the camera the light is made of thin uneven dashes lying on the water, two sizes blended so
+  they stay about as large on screen, gathered on the chop's crests, each lit for a moment. It was single texels of the noise, stretched into soft patches. `?sunnear=0` = the old one.
+- The line: the open sea is two sheets, 5 cm apart. The wave pattern is now read where the ray meets the upper one, so it no longer jumps at that sheet's edge.
+- `club/3d-details.js`: a sea glint in Sunset is never larger than about 26 px (one passed close to the camera as a big white cross).
+- Looked at from 14 s to the final shot, 0 page errors. Graphics time a frame at the sun, uncapped: 1.8 -> 2.0 ms. Backup `logs/bak-before-near/`.
