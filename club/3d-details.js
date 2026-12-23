@@ -187,5 +187,5 @@ export function furnish(D, M, only) {
   many(12, (i) => D.add(B, 'cloth', kite, { c: ['#ff4a7a', '#ffd040', '#30c8d8'][Math.floor(i / 4)], seed: .7, p: [i, 12, 0, 0], size: 1.5, gate: .85 })); many(12, (i) => D.add(B, 'cloth', [kite[0] + .1, kite[1] - .85, kite[2]], { c: i % 4 < 2 ? '#ffd040' : '#ff4a7a', seed: .2, p: [i, 12, 0, 0], size: 2.3, gate: .14 }));
   // flags: the tower's, two pennants on the net posts
   const flag = (area, x, y, z, len, h, c) => many(12, (i) => D.add(area, 'cloth', [x, y, z], { c: c[Math.floor(i / 12 * c.length)], seed: .3, p: [i, 12, 0, 0], size: len, gate: h }));
-  flag(B, 2.50, 5.72, 90.91, 1.15, .62, ['#ffc020']); flag(B, -12.36, 2.98, 86.47, .62, .30, ['#ff5a7a', '#fff0d4']); flag(B, -9.32, 2.98, 94.83, .62, .30, ['#2a9ac0', '#fff0d4']);
+  flag(B, -12.36, 2.98, 86.47, .62, .30, ['#ff5a7a', '#fff0d4']); flag(B, -9.32, 2.98, 94.83, .62, .30, ['#2a9ac0', '#fff0d4']);
 }

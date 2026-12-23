@@ -58,7 +58,7 @@ def tower():
         for i in range(1, n): t = i / n; u, y = a + (b - a) * t, ya + (yb - ya) * t; g.tube([F(u, y + .215, -1.95), F(u, y + .215, 1.95)], .022, 'paint.ff8a94', 4)
     for u, y in ((-2.35, 4.50), (2.35, 4.60)):
         for o in (-1.4, 1.4): g.tube([F(u * .92, 4.18, o), F(u * .92, y + .30, o)], .05, WOOD, 6)
-    g.tube([F(-.10, 4.3, .2), F(-.10, 5.75, .2)], .045, GOLD, 7); g.ball(F(-.10, 5.80, .2), .085, GOLD, 8)
+    # (no mast on the roof: owner, 23 Dec 2026; the yellow flag stays at the railing)
     # the life ring on the front rail
     c = Vector((1.62, 2.22))
     for i in range(12):
