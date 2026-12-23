@@ -2004,3 +2004,12 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - The line: the open sea is two sheets, 5 cm apart. The wave pattern is now read where the ray meets the upper one, so it no longer jumps at that sheet's edge.
 - `club/3d-details.js`: a sea glint in Sunset is never larger than about 26 px (one passed close to the camera as a big white cross).
 - Looked at from 14 s to the final shot, 0 page errors. Graphics time a frame at the sun, uncapped: 1.8 -> 2.0 ms. Backup `logs/bak-before-near/`.
+
+## 23 Dec 2026 - Sunset: the sea near the sun moves past the camera (Claude Opus 5.6; approved by the owner from a before/after clip)
+
+- Owner, on the glitter shipped earlier today: "the reflection near the sun looks static ... it makes it seem like the waves and imperfections on the water are static while the camera moves". Right: far
+  out, waves and light were tied to the view, so they stood still under the sun while the camera flew 15 m. Blinking did not change that.
+- `club/3d-ending.js`, `ROLLING_SEA` (replaces FAR_GLINT and NEAR_GLINT; `?sunfar` and `?sunnear` are gone): waves and light lie on the sea at every distance. Wave sizes double with the distance so that
+  they stay a few pixels high, two sizes blended; they roll toward the viewer, long ones faster. `?searoll=0` = the sea of before 23 Dec.
+- How to check such a thing: `logs/veh/slit.py` puts one upright strip of water under the sun side by side for every frame. Level streaks = stuck to the picture, slanted = moving.
+- Looked at from 1 s to the final shot, 0 page errors. No separate review. Backup `logs/bak-before-roll/`.
