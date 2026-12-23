@@ -1011,7 +1011,7 @@
   try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(SUP_STORE) || '{}'))) if (v && v.until > Date.now()) sups.set(k, v); } catch { /* none */ }
   const saveSups = () => { try { localStorage.setItem(SUP_STORE, JSON.stringify(Object.fromEntries([...sups].filter(([, v]) => v.until > Date.now())))); } catch { /* full or off */ } };
   function supOf(key) { const v = sups.get(key); return v && v.until > Date.now() ? v : null; }
-  const TIER_UNITS = [0, 1, 2, 4, 8];
+  const TIER_UNITS = [0, 1, 2, 4, 8, 16];
   function supportUnits(d, src) {
     const tier = TIER_UNITS[d.tier] || 1;
     if (d.kind === 'DONATION') return (Number(d.cents) || 0) / 500;
