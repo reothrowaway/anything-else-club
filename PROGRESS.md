@@ -1984,3 +1984,15 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 ## 23 Dec 2026 - One flag on the watch tower (Claude Opus 5.6)
 
 - Owner: "remove the one on the top". The mast and flag on the butterfly roof are gone (`blender/statics/beach.py`, `club/3d-details.js`, `club/art/statics-a/beach.glb`); the yellow flag at the railing stays. Looked at on the beach and in Sunset.
+
+## 23 Dec 2026 - Sunlight that glitters, people mirrored in the sea (Claude Opus 5.6; review by Astra, logs/veh/REVIEW-ST4.md)
+
+- Owner on Sunset (23 to 27 s of a recording): the light "closest to the sun, the camera moves but this reflection is static and looks more like part of the waves or ocean instead of a reflection".
+  It was a fixed pattern tied to the view. Far out (`FAR_GLINT` in `club/3d-ending.js`) it is now short pointed dashes, finer toward the horizon, each lit for a moment. How alike the far light is
+  0.2 s later: 0.83 before, 0.19 now. `?sunfar=0` = the old one.
+- Owner on the idea of reflections of people in the sea: "build them yeah". Whoever stands in the water is mirrored from the waterline down, in rows of the art's own pixels (`club/3d-crowd.js`,
+  `seaMaterial`). Sunset had a mirror image already, but it began below the swimmer and was short and pale: it now starts at the waterline, as long as on the beach. `?searefl=0` leaves both out.
+  Not for people in wheelchairs on the beach.
+- Review: sunlight passed; people passed with one fix (Sunset's too short), done and looked at. Graphics time a frame, uncapped: sun shot 2.3 -> 2.1 ms, opening of Sunset about 3.5 ms both. 0 page errors.
+- Open, seen in the same recording: big soft patches of light close to the camera (22 to 25 s) and a thin line across the water at 25.7 to 26.4 s (two layers of sea 5 cm apart end there).
+  Backup `logs/bak-before-refl/`. Moment-by-moment pictures of Sunset: `logs/veh/sunstep.mjs`.
