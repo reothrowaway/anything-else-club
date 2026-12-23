@@ -14,8 +14,8 @@ def material(name):
     m.diffuse_color = (*rgb, .35 if kind == 'glass' else 1); m.use_nodes = True
     b = m.node_tree.nodes.get('Principled BSDF')
     b.inputs['Base Color'].default_value = (*rgb, 1)
-    b.inputs['Metallic'].default_value = 1 if kind == 'chrome' else 0
-    b.inputs['Roughness'].default_value = {'chrome': .12, 'paint': .22, 'glass': .05}.get(kind, .7)
+    b.inputs['Metallic'].default_value = 1 if kind in ('chrome', 'gold') else 0
+    b.inputs['Roughness'].default_value = {'chrome': .12, 'gold': .2, 'paint': .22, 'glass': .05}.get(kind, .7)
     if kind in ('lamp', 'window', 'tile'): b.inputs['Emission Color'].default_value = (*rgb, 1); b.inputs['Emission Strength'].default_value = 3 if kind == 'lamp' else .8
     if kind == 'glass': b.inputs['Alpha'].default_value = .3
     return m

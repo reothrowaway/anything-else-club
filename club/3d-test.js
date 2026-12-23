@@ -18,7 +18,7 @@ import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
 import { makeMirror } from './3d-mirror.js';
 import { makePieces, bodyHidden } from './3d-pieces.js';
 import { makeOccl, OCCL_EPS } from './3d-occl.js';
-import { makeVehicles } from './3d-vehicles.js';   // the street's vehicles
+import { makeVehicles } from './3d-vehicles.js';   // the street's vehicles, and the room's own new pieces (statics)
 import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
@@ -821,6 +821,8 @@ function prepareLook() {
     [/^Canopy\.Neon/, null, 1.15, [1, 1, 1], 'canopyneon'],
     // M41: the counter's lit top strip: pale hot pink (was amber wood light)
     [/^Bar\.Shelf\.1$/, null, .35, [1.35, .74, .62], 'countertop'],   // (M42: warm peach-pink, was pale hot pink)
+    // the sofas in raspberry velvet (ST1, 23 Dec 2026)
+    ...(STATICS ? [[/(channel-back crescent|Corner settee|cocktail armchairs)/, /contact/i, 1.25, [1.25, .40, .62], 'sofa']] : []),
     // the city behind: bluer, darker blocks; their lit windows stay warm
     [/^(Ocean Drive hotel|Ocean Drive infill|Hotel • illuminated)/, /(luminous glass|Windows)/, 1.40, [.58, .50, .92], 'city'],
     // M42: the medallion's floor (not a wet surface): alpha 0.96 like the wet club floor (gentler grade, no stepped
@@ -2197,6 +2199,11 @@ function stepWind(t, dt) {
 // them from the page camera; in free fly both showed). Merged on their own, so hiding them costs no extra draws.
 // (The sidewalk "ghosts" under them were the pack loops' own baked reflection: cut off in 3d-life.js.)
 const figures = [];
+// The Art Deco redesign (owner, 22 Dec 2026: "redesign static objects ... the bar, or the walls or club lights"; drafts ST1): new
+// pieces from blender/statics stand on the old walls and furniture; the old parts they replace are left out. ?statics=0: as before.
+const STATICS = q.get('statics') !== '0' && MODEL === '/club/art/club3d-d/club.glb';
+const RETIRED = /^(Bar canopy|Canopy\.(Marquee|Neon)|Truss \d • lattice|Truss\.\d\.\d\.Head|Entrance\.\d+\.Shell|DJ • illuminated console • luminous)/;
+let statics = null;
 const FIGURE_PARTS = /^(Apron bib|Bean crease|Eye|Face|Forearm|Hand|Hat ribbon|Loafer|Nose|Panama brim|Rolled coral sleeve|Rolled sleeve guayabera|Second sleeve|Trouser leg|Wiping forearm|Woven crown|Black trouser|Bow tie|Broad snout|Cream lower jaw|Curled green tail|Dark shirt front|Dinner shoe|Eye ridge|Folded claw|Golden eye|Green crown|Green hand|Left crossed forearm|Left jacket sleeve|Pupil|Raised brow|Right crossed forearm|Right jacket sleeve|Visible nostril|White dinner jacket|White satin lapel)(\.\d+)?$/;
 function setupFigures() {
   const spots = [[-13.5, 25.7, 1.6], [-0.4, 20.9, 1.2]], b = new THREE.Box3(), c = new THREE.Vector3();
@@ -2296,7 +2303,7 @@ function frame() {
     stepWind(now, dt);
   }
   stepDecals();
-  beatU.value = ((now - T0) / 60000) * 118;
+  beatU.value = ((now - T0) / 60000) * 118; statics?.tick(now / 1000);
   signT.value = (now - T0) / 1000;
   flashU.value = crowd && now < crowd.floorFlash ? 1 : 0;
   if (now > (frame.dipNext ??= now + 25000 + Math.random() * 45000)) { signDip.value.set(1 + Math.floor(Math.random() * 13), signT.value + .15 + Math.random() * .25); frame.dipNext = now + 25000 + Math.random() * 45000; }
@@ -2444,12 +2451,14 @@ function settleRoom() {
   }
   if (useBakedLight && q.get('glow') !== '0') setupHalo();
   setupFigures();
+  if (STATICS) try { statics = await makeVehicles({ url: '/club/art/statics-a/club.glb', scene, still: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU }); statics.get('club').group.visible = true; } catch (e) { console.warn('statics', e); statics = null; }
   setupWind();
   if (q.get('merge') !== '0') {
     const groups = new Map();
     if (q.get('doors') !== '0') setupDoors();
     // (M42: the vendor's and bouncer's figure parts merge on their own, so they can be hidden together)
-    for (const m of meshes) if (!m.userData.door && !m.isSkinnedMesh && !m.morphTargetInfluences && !Array.isArray(m.material)) {
+    if (STATICS && statics) for (const m of meshes) if (nameOf(m).some((n) => RETIRED.test(n))) { m.visible = false; m.userData.retired = true; }
+    for (const m of meshes) if (!m.userData.door && !m.userData.retired && !m.isSkinnedMesh && !m.morphTargetInfluences && !Array.isArray(m.material)) {
       const k = m.userData.fig ? `fig:${m.material.uuid}` : m.userData.wind ? `wind:${m.material.uuid}` : m.material;
       (groups.get(k) || groups.set(k, []).get(k)).push(m);
     }

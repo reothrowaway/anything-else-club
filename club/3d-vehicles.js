@@ -10,7 +10,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const KIND = { matte: 0, paint: 1, chrome: 2, glass: 3, window: 4, lamp: 5, cozy: 3.2, tile: 6 }, TAG = { h: 1, t: 2, m: 3, r: 4, b: 5, u: 6, a: 7, z: 8, f: 9 };
+const KIND = { matte: 0, paint: 1, chrome: 2, gold: 2.5, glass: 3, window: 4, lamp: 5, cozy: 3.2, tile: 6, eq: 7 }, TAG = { h: 1, t: 2, m: 3, r: 4, b: 5, u: 6, a: 7, z: 8, f: 9, c: 10, l: 11, w: 12, e0: 20, e1: 21, e2: 22, e3: 23, e4: 24, e5: 25, e6: 26, e7: 27 };
 const LIGHT = `
   uniform float sun, time, beat;
   // what a shiny surface sees on Ocean Drive: violet sky, the club's pink and blue tubes, lamp globes sliding past, the dark road
@@ -27,7 +27,12 @@ const LIGHT = `
     return mix(c, day, sun);
   }
   float steps(float x) { return floor(x * 5. + .5) / 5.; }
-  float flash(float tag) {   // the police bar's two halves, amber beacons
+  float hash1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+  float flash(float tag, vec3 p) {   // the police bar's two halves, amber beacons; the statics' own lights (blender/statics)
+    if (tag > 11.5) return .72 + .28 * sin(time * 2.1 + p.x * 3. + p.z * 5.);                        // w: a slow breath
+    if (tag > 10.5) { float n = p.x * 7.3 + p.z * 3.1; return .84 + .10 * sin(time * 1.3 + n) + .06 * sin(time * 7.7 + n * 2.); }   // l: a dim table lamp
+    if (tag > 9.5) return .42 + .85 * smoothstep(.45, .62, fract((p.x * .94 - p.z * .34 + p.y * .5) * .93 - beat * .5));   // c: chasing bulbs, two steps a bar
+    if (tag > 8.5) return 1.;
     float f = fract(time * 1.25);
     if (tag > 3.5 && tag < 4.5) return f < .5 ? .35 + .65 * step(.5, fract(f * 6.)) : .10;
     if (tag > 4.5 && tag < 5.5) return f >= .5 ? .35 + .65 * step(.5, fract(f * 6.)) : .10;
@@ -52,8 +57,12 @@ const LOOK = `
   vec3 shade(vec3 n, vec3 v) {
     float kind = vK.x, nv = abs(dot(n, v)); if (dot(n, v) < 0.) n = -n;
     vec3 r = reflect(-v, n), c; r = normalize(r + vec3(0., .17 * sin(vP.x * 1.15 + vP.z * .9 + vP.y * 1.7), 0.)); vec3 e = street(r, vP);   // (a flat hood still gets a band of neon, not one flat colour)
-    if (kind > 5.5) { float b = fract(beat * .5 + (vK.y > 2.5 ? 0. : .5)); c = vC * (.55 + .75 * step(b, .5)) + e * .22; }   // the party bus's light tiles
-    else if (kind > 4.5) c = vC * (.95 + .28 * nv) * flash(vK.y);
+    if (kind > 6.5) {   // the console's equalizer: tag 20 + row, the column from its place along the panel
+      float row = vK.y - 20., col = floor(dot(vP.xz, vec2(.9397, -.3420)) * 6.515), k = floor(beat * 4.);
+      float a = mix(hash1(col * 3.1 + k), hash1(col * 3.1 + k + 1.), fract(beat * 4.)), env = 1. - abs(fract(col * .055 + .5) - .5) * .5, lvl = 8. * env * (.18 + .55 * a + .34 * exp(-fract(beat) * 3.5) * (.5 + .5 * hash1(col)));
+      c = vC * (row < lvl ? 1.05 : .07);
+    } else if (kind > 5.5) { float b = fract(beat * .5 + (vK.y > 2.5 ? 0. : .5)); c = vC * (.55 + .75 * step(b, .5)) + e * .22; }   // the party bus's light tiles
+    else if (kind > 4.5) c = vC * (.95 + .28 * nv) * flash(vK.y, vP);
     else if (kind > 3.5) { float g = fract((vP.x * .8 + vP.y * 1.1) * .55 - .1); c = vC * (.78 + .30 * steps(n.y * .5 + .5)) + e * .22 + vec3(.34, .16, .42) * step(.55, g) * step(g, .72); }
     else if (kind > 3.1) c = vC * mix(vec3(1.30, .80, .52), vec3(.75, .62, .60), sun) * (.42 + .58 * steps(max(0., dot(n, normalize(vec3(.1, .85, .5))))));   // inside a lit cabin
     else {
@@ -63,7 +72,11 @@ const LOOK = `
         + vec3(.10, .60, 1.) * .42 * steps(max(0., dot(n, normalize(vec3(-.92, .30, .24)))));
       vec3 day = mix(vec3(.34, .24, .32), vec3(.62, .50, .62), n.y * .5 + .5) + vec3(1.05, .72, .46) * .85 * steps(max(0., dot(n, normalize(vec3(.35, .55, .62)))));
       vec3 lit = mix(night, day, sun) * mix(.62, 1., smoothstep(.15, 1.05, vP.y - roadY)); float f = pow(1. - nv, 3.);   // (darker toward the road)
-      if (kind > 1.5) c = vC * (e * 1.15 + mix(vec3(.36, .31, .50), vec3(.55, .48, .74), smoothstep(-.2, .8, n.y)) * (.55 + .45 * lit));
+      if (kind > 2.2) {   // polished brass: warm and bright, dark only underneath, a hard glint on the edges
+        float d = clamp(.5 + .5 * dot(n, normalize(vec3(-.18, .62, .76))), 0., 1.), band = sin(vP.y * 2.6 + vP.x * 1.3 - vP.z * .7) * .5 + sin(vP.y * 5.9 - vP.x * 2.1) * .3;   // soft bands, as a rolled moulding shows
+        float s = steps(clamp(d * .82 + band * .17, 0., 1.));
+        c = mix(vC * vC, vC, .25 + .45 * s) * mix(vec3(.10, .05, .20), vec3(.92, .84, .86), s) + vC * vec3(.10, .055, .06) + e * vC * .50 * mix(1., .6, sun) + vec3(1., .86, .56) * .60 * step(.93, d * .82 + band * .2);
+      } else if (kind > 1.5) c = vC * (e * 1.15 + mix(vec3(.36, .31, .50), vec3(.55, .48, .74), smoothstep(-.2, .8, n.y)) * (.55 + .45 * lit));
       else {
         c = vC * lit + e * (kind > .5 ? .11 + .42 * f : .08 * f) + vec3(1., .92, .98) * .5 * step(.5, kind) * step(.965, dot(r, normalize(vec3(.22, .74, .55))));
         c += mix(vec3(.10, .75, 1.), vec3(1., .20, .85), smoothstep(-.4, .4, n.x)) * smoothstep(.66, .88, 1. - nv) * .55 * (1. - sun);
@@ -73,9 +86,9 @@ const LOOK = `
     return c;
   }`;
 
-export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', scene, layer = 0, road = -0.36, scale = .92, px = () => 1, occl = null, sun = { value: 0 }, beat = { value: 0 } }) {
+export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', scene, layer = 0, road = -0.36, scale = .92, px = () => 1, occl = null, sun = { value: 0 }, beat = { value: 0 }, still = false }) {
   const gltf = await new GLTFLoader().loadAsync(url); gltf.scene.updateMatrixWorld(true);
-  const shared = { sun, beat, time: { value: 0 }, roadPlane: { value: new T.Vector4() }, roadY: { value: road }, block: { value: 2 }, nf: { value: new T.Vector2(.1, 400) } };
+  const shared = { sun, beat, time: { value: 0 }, roadPlane: { value: new T.Vector4() }, roadY: { value: still ? -99 : road }   /* (no darkening toward the road indoors) */, block: { value: 2 }, nf: { value: new T.Vector2(.1, 400) } };
   const kinds = new Map(), col = new T.Color();
 
   const near = (a, i) => Math.imul(Math.round(a[i] * 500), 73856093) ^ Math.imul(Math.round(a[i + 1] * 500), 19349663) ^ Math.imul(Math.round(a[i + 2] * 500), 83492791);
@@ -120,7 +133,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
     const u = lamps.find((l) => l.tag === 'u'); if (u) flat.push({ ...u, p: [0, 0, 0], size: len, type: 2 });
     return { flat: make(flat), halo: make(halo) };
   }
-  for (const root of gltf.scene.children) { kinds.set(root.userData.name || root.name, read(root)); await new Promise((r) => setTimeout(r, 0)); }   // (one at a time: the room is running)
+  for (const root of [...gltf.scene.children]) { kinds.set(root.userData.name || root.name, read(root)); await new Promise((r) => setTimeout(r, 0)); }   // (one at a time: the room is running)
 
   const own = () => ({ roll: { value: 0 }, ride: { value: new T.Vector4(0, 0, 0, 5) }, dim: { value: 1 } });
   const base = {
@@ -172,7 +185,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
           if (info.y < .5) { float r = .05 + .62 * min(info.x, .34); w.xyz = vec3(w.x, roadY, w.z) + side * corner.x * r + away * (back * .50 + corner.y * (back * 1.15 + .55)); }
           else if (info.y < 1.5) { vec3 f = normalize(mat3(modelMatrix) * vec3(1., 0., 0.)), s = vec3(-f.z, 0., f.x); w.xyz = vec3(w.x, roadY, w.z) + f * (.10 + corner.y * 4.6) + s * corner.x * (.18 + 1.05 * corner.y); }
           else { vec4 o = modelMatrix * vec4((corner.y - .5) * (info.x + 1.7), 0., corner.x * 1.9, 1.); w.xyz = vec3(o.x, roadY, o.z); }
-          w.y += .13; vC = color * flash(info.z) * (1. - sun * .8) * (info.y > .5 && info.y < 1.5 ? vec3(.85, .62, .36) : vec3(1.)); gl_Position = projectionMatrix * viewMatrix * w; }`,
+          w.y += .13; vC = color * flash(info.z, w.xyz) * (1. - sun * .8) * (info.y > .5 && info.y < 1.5 ? vec3(.85, .62, .36) : vec3(1.)); gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `varying vec3 vC; varying vec2 vS; varying float vT, vA; uniform float block, dim;
         void main() { float row = floor(gl_FragCoord.y / block), g = fract(sin(row * 12.98) * 4375.5), a;
           if (vT < .5) { float x = abs(vS.x + (g - .5) * .5); a = (1. - smoothstep(.30, 1., x)) * smoothstep(0., .14, vS.y) * pow(1. - vS.y, 1.4) * (.45 + .55 * step(.30, g)) * vA; }
@@ -183,7 +196,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
         }` }),
     glow: new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
       vertexShader: `attribute vec3 color, info; attribute vec2 corner; varying vec3 vC; varying vec2 vS; uniform vec4 ride; ${LIGHT}
-        void main() { vec3 p = position; p.y += mix(ride.y, ride.x, clamp(p.x / ride.w + .5, 0., 1.)); vec4 w = viewMatrix * modelMatrix * vec4(p, 1.); vS = vec2(corner.x, corner.y * 2. - 1.); w.xyz += vec3(vS * (.09 + min(info.x, .35) * .95), .30); vC = color * flash(info.z) * (1. - sun * .6); gl_Position = projectionMatrix * w; }`,
+        void main() { vec3 p = position; p.y += mix(ride.y, ride.x, clamp(p.x / ride.w + .5, 0., 1.)); vec4 w = viewMatrix * modelMatrix * vec4(p, 1.); vS = vec2(corner.x, corner.y * 2. - 1.); w.xyz += vec3(vS * (.09 + min(info.x, .35) * .95), .30); vC = color * flash(info.z, (modelMatrix * vec4(position, 1.)).xyz) * (1. - sun * .6); gl_Position = projectionMatrix * w; }`,
       fragmentShader: `varying vec3 vC; varying vec2 vS; uniform float dim; void main() { float a = pow(max(0., 1. - length(vS)), 2.2); gl_FragColor = vec4(a * vC * .46 * dim, 0.);
           #include <colorspace_fragment>
         }` }),
@@ -200,6 +213,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
       const o = new T.Mesh(geo, m); o.frustumCulled = false; o.renderOrder = order; o.layers.set(layer); group.add(o); return o;
     };
     // the mirror twice: its nearest faces first (depth only), then their colours, so see-through parts don't add up
+    if (still) { add('body', K.body, 0); add('ink', K.body, 0); add('glass', K.glass, 1); const h = add('glow', K.halo, 2); h?.layers.set(2); scene.add(group); return { id, group, busy: true }; }
     const pre = add('mirror', K.body, -3); pre.material.colorWrite = false; pre.onBeforeRender = aim;
     const mir = add('mirror', K.body, -2); mir.material.depthWrite = false; mir.onBeforeRender = aim;
     add('streaks', K.flat, -1); add('body', K.body, 0, true); add('ink', K.body, 0, true); add('glass', K.glass, 1, true); add('glow', K.halo, 2, true);

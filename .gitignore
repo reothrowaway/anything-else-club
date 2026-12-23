@@ -18,6 +18,10 @@
 !/blender/vehicles/
 /blender/vehicles/*
 !/blender/vehicles/*.py
+!/blender/statics/
+/blender/statics/*
+!/blender/statics/*.py
+!/blender/statics/measures.json
 
 # the club: code, deploy script and the art the page loads (live + one rollback)
 !/club/
@@ -45,6 +49,7 @@
 !/club/art/ending3d-b/
 !/club/art/wheelchair-a/
 !/club/art/vehicles-a/
+!/club/art/statics-a/
 !/club/art/life-b/
 !/club/art/life-c/
 !/club/art/ending/
