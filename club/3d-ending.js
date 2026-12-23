@@ -366,6 +366,17 @@ export async function makeEnding(E) {
   // A stencil bit distinguishes visible blockers from ring-bearing surfaces
   // (water, sand and towels, including their trim up to .094 m).
   const blockers=s5 ? [] : null;
+  // ST1 (23 Dec 2026): the redesigned tower, net posts, torches, fire bowl and barrels stand in this set too (adopt(), below). Leave the old ones out;
+  // their shadows stay, they fall the same way.
+  const round=[[-12.36,86.47,.3],[-9.32,94.83,.3],[-18.58,115.14,.42],[-12.89,114.06,.42],[-2.11,111.78,.42],[8.32,110.10,.42],[16.32,109.02,.42],[2.48,102.53,1.2],
+    [4.90,102.64,.52],[4.12,104.32,.52],[2.37,104.96,.52],[.68,104.18,.52],[.05,102.43,.52],[.83,100.74,.52],[2.58,100.10,.52],[4.26,100.89,.52]];
+  const gone=E.redesign ? (x,y,z,tag)=>{
+    if(z<.07 || tag===6 || tag===14) return false;
+    const dx=x-2.53, dz=-y-90.69, u=dx*.9397-dz*.3420, o=dx*.3420+dz*.9397;
+    if(Math.abs(u)<2.8 && o>-2.1 && o<4.7) return true;
+    for(const [cx,cz,r] of round) if((x-cx)**2+(-y-cz)**2<r*r) return true;
+    return false;
+  } : null;
   let baseCount=0;
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i], y=xyz[3*j+1], z=xyz[3*j+2], tag=tags[4*j+3];
@@ -373,6 +384,7 @@ export async function makeEnding(E) {
     if(prop && Math.abs(xyz[3*j])<29 && z>.10) casters.push(j,ix[i+1],ix[i+2]);
     if(blockers){
       const b=ix[i+1], c=ix[i+2];
+      if(gone?.(xyz[3*j],y,z,tag) && gone(xyz[3*b],xyz[3*b+1],xyz[3*b+2],tag) && gone(xyz[3*c],xyz[3*c+1],xyz[3*c+2],tag)) continue;
       if(prop && Math.max(z,xyz[3*b+2],xyz[3*c+2])>.10)
         blockers.push(j,b,c);
       else { ix[baseCount++]=j; ix[baseCount++]=b; ix[baseCount++]=c; }
@@ -436,6 +448,7 @@ export async function makeEnding(E) {
   let start=0, offset=0, direction=0, origin=0;
   const ending = {
     duration, period, seconds:0, ambient:0, active:false, opacity:0, labels:actors.labels,
+    world:scene,   // (for the redesigned pieces and the small animations, z up)
     get reversing(){ return this.active && direction < 0; },
     get loopTime(){ return this.seconds<duration ? null : (this.seconds-duration)%period; },
     play(dir){

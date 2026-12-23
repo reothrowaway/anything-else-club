@@ -1968,7 +1968,7 @@ export function makeBeach(E) {
           const mod = await import('./3d-ending.js');
           const props = { get boxArt() { return boxArt; }, get lifeguard() { return lifeguard; },
             get disc() { return disc; }, get ball() { return ball; } };
-          const sunset = await mod.makeEnding({ ...E, props, ripSpec, ripU, rippleClock });
+          const sunset = await mod.makeEnding({ ...E, props, ripSpec, ripU, rippleClock, redesign: E.q.get('statics') !== '0' });
           sunset.warm();
           B.ending = sunset;
           return;

@@ -51,9 +51,9 @@ const MOVE = `
   vec3 turned(vec3 n) { if (axle.w > 0.) { float a = roll / axle.w, c = cos(a), s = sin(a); n.xy = vec2(n.x * c + n.y * s, n.y * c - n.x * s); } return n; }`;
 const LOOK = `
   varying vec3 vN, vP, vC; varying vec2 vK;
-  uniform float roadY;
+  uniform float roadY, zup; vec3 yUp(vec3 v) { return zup > .5 ? vec3(v.x, v.z, -v.y) : v; }
   ${LIGHT}
-  vec3 toEye(vec3 p) { return isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - p); }
+  vec3 toEye(vec3 p) { return isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(yUp(cameraPosition) - p); }
   vec3 shade(vec3 n, vec3 v) {
     float kind = vK.x, nv = abs(dot(n, v)); if (dot(n, v) < 0.) n = -n;
     vec3 r = reflect(-v, n), c; r = normalize(r + vec3(0., .17 * sin(vP.x * 1.15 + vP.z * .9 + vP.y * 1.7), 0.)); vec3 e = street(r, vP);   // (a flat hood still gets a band of neon, not one flat colour)
@@ -86,9 +86,9 @@ const LOOK = `
     return c;
   }`;
 
-export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', scene, layer = 0, road = -0.36, scale = .92, px = () => 1, occl = null, sun = { value: 0 }, beat = { value: 0 }, still = false }) {
+export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', scene, layer = 0, road = -0.36, scale = .92, px = () => 1, occl = null, sun = { value: 0 }, beat = { value: 0 }, still = false, zup = false }) {   // zup: in Sunset's own scene (its world has z up and takes display colours)
   const gltf = await new GLTFLoader().loadAsync(url); gltf.scene.updateMatrixWorld(true);
-  const shared = { sun, beat, time: { value: 0 }, roadPlane: { value: new T.Vector4() }, roadY: { value: still ? -99 : road }   /* (no darkening toward the road indoors) */, block: { value: 2 }, nf: { value: new T.Vector2(.1, 400) } };
+  const shared = { sun, beat, time: { value: 0 }, roadPlane: { value: new T.Vector4() }, roadY: { value: still ? -99 : road }   /* (no darkening toward the road indoors) */, block: { value: 2 }, nf: { value: new T.Vector2(.1, 400) }, zup: { value: zup ? 1 : 0 } };
   const kinds = new Map(), col = new T.Color();
 
   const near = (a, i) => Math.imul(Math.round(a[i] * 500), 73856093) ^ Math.imul(Math.round(a[i + 1] * 500), 19349663) ^ Math.imul(Math.round(a[i + 2] * 500), 83492791);
@@ -138,18 +138,21 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
   const own = () => ({ roll: { value: 0 }, ride: { value: new T.Vector4(0, 0, 0, 5) }, dim: { value: 1 } });
   const base = {
     body: new T.ShaderMaterial({ side: T.DoubleSide,
-      vertexShader: `attribute vec3 color; attribute vec2 kind; varying vec3 vN, vP, vC; varying vec2 vK; ${MOVE}
-        void main() { vec4 w = modelMatrix * vec4(moved(position), 1.); vN = normalize(mat3(modelMatrix) * turned(normal)); vP = w.xyz; vC = color * color; vK = kind * .1; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      vertexShader: `attribute vec3 color; attribute vec2 kind; varying vec3 vN, vP, vC; varying vec2 vK; uniform float zup; ${MOVE}
+        vec3 yUp(vec3 v) { return zup > .5 ? vec3(v.x, v.z, -v.y) : v; }
+        void main() { vec4 w = modelMatrix * vec4(moved(position), 1.); vN = yUp(normalize(mat3(modelMatrix) * turned(normal))); vP = yUp(w.xyz); vC = color * color; vK = kind * .1; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `${LOOK}
         void main() { gl_FragColor = vec4(shade(normalize(vN), toEye(vP)), .99);
           #include <colorspace_fragment>
+          if (zup > .5) gl_FragColor = vec4(sRGBTransferOETF(gl_FragColor).rgb, 1.);
         }` }),
     ink: new T.ShaderMaterial({ side: T.BackSide,
       vertexShader: `attribute vec3 soft; attribute vec2 kind; uniform float line; ${MOVE}
         void main() { vec4 w = modelMatrix * vec4(moved(position), 1.); vec3 n = normalize(mat3(viewMatrix) * mat3(modelMatrix) * turned(soft)); gl_Position = projectionMatrix * viewMatrix * w;
           gl_Position.xy += normalize(n.xy + vec2(1e-5)) * line * vec2(1. / 960., 1. / 540.) * gl_Position.w; if (kind.x > 45. || kind.y > 85.) gl_Position = vec4(3., 3., 3., 1.); }`,
-      fragmentShader: `uniform float sun; void main() { gl_FragColor = vec4(mix(vec3(.012, .005, .035), vec3(.06, .025, .06), sun), .99);
+      fragmentShader: `uniform float sun, zup; void main() { gl_FragColor = vec4(mix(vec3(.012, .005, .035), vec3(.06, .025, .06), sun), .99);
           #include <colorspace_fragment>
+          if (zup > .5) gl_FragColor = vec4(sRGBTransferOETF(gl_FragColor).rgb, 1.);
         }` }),
     glass: new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
       vertexShader: `attribute vec3 color; attribute vec2 kind; varying vec3 vN, vP, vC; varying vec2 vK; ${MOVE}
@@ -213,7 +216,9 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
       const o = new T.Mesh(geo, m); o.frustumCulled = false; o.renderOrder = order; o.layers.set(layer); group.add(o); return o;
     };
     // the mirror twice: its nearest faces first (depth only), then their colours, so see-through parts don't add up
-    if (still) { const cut = !!occl; add('body', K.body, 0, cut); add('ink', K.body, 0, cut); add('glass', K.glass, 1, cut); const h = add('glow', K.halo, 2); h?.layers.set(2); scene.add(group); return { id, group, busy: true }; }
+    if (still) { const cut = !!occl; add('body', K.body, 0, cut); add('ink', K.body, 0, cut); add('glass', K.glass, 1, cut); const h = add('glow', K.halo, 2); h?.layers.set(zup ? 0 : 2);
+      if (zup) { group.rotation.x = Math.PI / 2; for (const m of group.children) if (m !== h) Object.assign(m.material, { stencilWrite: true, stencilRef: 1, stencilZPass: T.ReplaceStencilOp }); }   // (the chatters' rings stop at them, as at its other props)
+      scene.add(group); return { id, group, busy: true }; }
     const pre = add('mirror', K.body, -3); pre.material.colorWrite = false; pre.onBeforeRender = aim;
     const mir = add('mirror', K.body, -2); mir.material.depthWrite = false; mir.onBeforeRender = aim;
     add('streaks', K.flat, -1); add('body', K.body, 0, true); add('ink', K.body, 0, true); add('glass', K.glass, 1, true); add('glow', K.halo, 2, true);

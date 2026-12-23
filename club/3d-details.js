@@ -7,13 +7,13 @@ import * as T from 'three';
 const K = { spark: 0, firefly: 1, moth: 2, dust: 3, bubble: 4, puff: 5, blink: 6, glint: 7, leaf: 8, note: 10, beam: 12, laser: 13, pool: 14, wire: 16, fish: 17, ring: 18, drop: 20, shadow: 21, fairy: 22, butterfly: 23, cloth: 24 };
 const VERT = `
   attribute vec4 at, par, tint, how; attribute vec2 corner;   // at: place, seed; par: by kind; tint: colour, kind; how: size, period, gate, open
-  uniform float time, beat, sun, px; varying vec2 st; varying vec4 vC; varying float vK, vE;
+  uniform float time, beat, sun, px, zup; varying vec2 st; varying vec4 vC; varying float vK, vE;
   float h(float n) { return fract(sin(n * 91.345 + 47.853) * 43758.5453); }
   float open(float t) { return how.z <= 0. ? 1. : step(mod(t + par.w, how.z), how.w); }   // things that come now and then
   void main() {
     float k = tint.w, s = at.w, per = how.y, run = time / per + s, cyc = floor(run), ph = fract(run), r1 = h(cyc + s * 57.), r2 = h(cyc * 1.7 + s * 31.), r3 = h(cyc * 2.3 + s * 83.);
     vec3 p = at.xyz, c = tint.rgb; vec2 size = vec2(how.x); float a = 1.; vec2 q = corner * 2. - 1.; st = q; vK = k; vE = 0.;
-    vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), U = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); bool flat_ = false, done = false; vec3 w = vec3(0.);
+    vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), U = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); if (zup > .5) { R = vec3(R.x, R.z, -R.y); U = vec3(U.x, U.z, -U.y); } bool flat_ = false, done = false; vec3 w = vec3(0.);
     if (k < .5) {   // spark: up, out and down again, a short streak along its flight
       float t = ph * per, an = r1 * 6.2832, v0 = par.x * (.72 + .28 * r2); vec3 v = vec3(cos(an) * par.y * r3, v0, sin(an) * par.y * r3); a = open(time - t) * (1. - ph) * (.7 + .3 * r2);
       p += v * t; p.y -= .5 * par.z * t * t; v.y -= par.z * t; vec2 d = vec2(dot(v, R), dot(v, U)); float L = length(d); d /= max(L, .001); q = vec2(d.y, -d.x) * q.x * how.x + d * q.y * (how.x + L * .035); w = p + R * q.x + U * q.y; done = true; c = mix(c, vec3(1., .97, .86), .55 * (1. - ph) * (1. - ph));
@@ -43,10 +43,11 @@ const VERT = `
       float u = (par.x + corner.x) / par.y, f = sin(u * 7. - time * 5.5 + s * 9.) * u; w = p + vec3(u * how.x, -(corner.y) * how.z * (1. - .10 * u) + f * how.z * .16 - u * u * how.z * .15, f * .22); vE = f; done = true; st = corner;
     }
     if (!done) w = flat_ ? p + vec3(q.x * size.x, 0., q.y * size.y) : p + R * q.x * size.x + U * q.y * size.y;
+    if (zup > .5) w = vec3(w.x, -w.z, w.y);   // Sunset's world
     vC = vec4(c, a); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (a <= .004) gl_Position = vec4(3., 3., 3., 1.);
   }`;
 const FRAG = (light) => `
-  uniform float sun, time; varying vec2 st; varying vec4 vC; varying float vK, vE;
+  uniform float sun, time, zup; varying vec2 st; varying vec4 vC; varying float vK, vE;
   float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return step(max(d.x, d.y), 0.); }
   void main() {
     float k = vK, r = length(st), a = vC.a; vec3 c = vC.rgb;
@@ -75,12 +76,13 @@ const FRAG = (light) => `
     else if (k < 23.5) { float x = abs(st.x); a *= step(length(vec2(x - .5, st.y - .28) * vec2(1., 1.1)), .46) + step(length(vec2(x - .42, st.y + .38)), .30); a = min(1., a); c = mix(c, vec3(.08, .05, .12), step(x, .07) + .55 * step(.80, length(vec2(x, st.y)))); }
     else { c *= .82 + .5 * vE; }
     if (a < .02) discard;
-    gl_FragColor = vec4(c * mix(1., 1., sun), a);`}
+    gl_FragColor = vec4(c, a);`}
     #include <colorspace_fragment>
+    if (zup > .5) gl_FragColor.rgb = sRGBTransferOETF(gl_FragColor).rgb;
   }`;
 
-export function makeDetails({ scene, sun, beat, px = () => 1, layer = 2, occl = null }) {
-  const uni = { time: { value: 0 }, beat, sun, px: { value: 1 } }, areas = {};
+export function makeDetails({ scene, sun, beat, px = () => 1, layer = 2, occl = null, zup = false }) {
+  const uni = { time: { value: 0 }, beat, sun, px: { value: 1 }, zup: { value: zup ? 1 : 0 } }, areas = {};
   const corner = new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2), index = new T.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1), LIGHT = new Set(['spark', 'firefly', 'dust', 'bubble', 'blink', 'glint', 'beam', 'laser', 'pool', 'ring', 'drop', 'fairy']);
   const mats = [false, true].map((over) => [true, false].map((light) => { const m = new T.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: FRAG(light), transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false, blending: T.CustomBlending,
     blendSrc: light ? T.OneFactor : T.SrcAlphaFactor, blendDst: light ? T.OneFactor : T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor }); if (over && occl) occl.patch(m); return m; }));   // over: the beach's, in front of its tower and torches (their depth is the people layer's)
@@ -103,7 +105,8 @@ export function makeDetails({ scene, sun, beat, px = () => 1, layer = 2, occl = 
 }
 
 // ---------- what stands where ----------
-export function furnish(D, M) {
+export function furnish(D, M, only) {
+  if (only) { const add = D.add; D = { ...D, add: (area, ...a) => (area === only ? add(area, ...a) : 0) }; }
   const R = (a, b) => a + (b - a) * Math.random(), many = (n, f) => { for (let i = 0; i < n; i++) f(i, i / n); }, rot = (x, z, d) => { const a = d * Math.PI / 180; return [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)]; };
   // ---- the club ----
   const C = 'club', floor = [-7.9, 6.9];
@@ -132,6 +135,15 @@ export function furnish(D, M) {
   // moths round the bar's globes, drips from the canopy edge ringing on the wet floor
   for (const [x, z, y] of M.globes.slice(0, 7)) many(2, () => D.add(C, 'moth', [x, y + .3, z], { c: '#fff0d0', p: [.38, .22, 0, 0], size: .045 }));
   many(14, () => D.add(C, 'ring', [R(-1, 11), .03, R(1, 12)], { c: '#8fb8ff', p: [2, 2, .35, 0], size: .42, per: R(3, 6), k: .5 }));
+  // second pass: a light strip under the counter, a flamed cocktail, confetti and camera flashes with the sparks, soap bubbles over the floor,
+  // red pilot lights on the walls, a row of tea lights on the terrace wall
+  many(44, (i, f) => { const u = -3.0 + 6.0 * f, o = .74 - .062 * u * u - .004 * u * u * u * u; D.add(C, 'blink', [5.87 + u, .98, -4.86 + o], { c: i % 2 ? '#ff50c8' : '#40d8ff', seed: 1 - f, p: [.45, .25, .30, 0], size: .07, k: .9 }); });
+  many(34, () => D.add(C, 'spark', [7.35, 2.05, -4.25], { c: '#ff8a30', p: [2.3, .45, .6, 17], size: .030, per: R(.35, .75), gate: 38, open: 1.3, k: 1.3 }));
+  many(120, (i) => D.add(C, 'leaf', [floor[0] + R(-7, 7), 7.0 + R(0, 1.5), floor[1] + R(-5, 5)], { c: ['#ff5ac8', '#40d8ff', '#ffd040', '#8affa0', '#ffffff'][i % 5], p: [R(-1, 1), 8.0, R(-.5, .5), 88.5], size: .085, per: R(4.5, 8), gate: 90, open: 5 }));
+  many(16, () => { const [dx, dz] = rot(R(-6, 6), R(-5, 5), -20); D.add(C, 'glint', [floor[0] + dx, R(.7, 1.3), floor[1] + dz], { c: '#ffffff', p: [.8, .2, .8, 0], size: R(.45, .7), per: R(9, 24), k: 1.2 }); });
+  many(26, () => D.add(C, 'bubble', [R(-16.6, -13), R(.6, 1.2), R(8.4, 10.4)], { c: ['#ffc8f4', '#c8f0ff', '#e0ffd8'][Math.floor(R(0, 3))], p: [R(.5, 1.4), R(2.4, 4.2), 0, 9], size: R(.05, .10), per: R(5, 9), gate: 62, open: 34 }));
+  for (const [x, y, z] of [[-21.5, 5.2, 3.9], [-1.2, 5.6, -5.2], [12.9, 6.6, -6.4], [22.6, 4.4, 1.6]]) D.add(C, 'blink', [x, y, z + .4], { c: '#ff3040', p: [.12, 0, 0, 0], size: .07, per: 2.4 });
+  for (const [x, z, d, l, y] of [[2.45, -2.72, 50, 4.2, 1.02], [10.83, -3.22, -39, 5.2, 1.02]]) many(7, (i, f) => { const [dx, dz] = rot((f + .07 - .5) * l, 0, d); D.add(C, 'fairy', [x + dx, y + .12, z + dz + .25], { c: '#ffa850', size: .10 }); });
   // ---- Ocean Drive ----
   const S = 'street';
   for (const [x, z, y] of M.street_lamps) many(4, () => D.add(S, 'moth', [x, y + .35, z], { c: '#fff4dc', p: [R(.35, .6), .3, 0, 0], size: .055 }));
@@ -145,6 +157,9 @@ export function furnish(D, M) {
   many(10, () => D.add(S, 'puff', [-13.25, 1.75, 25.2], { c: '#e8dcff', p: [.35, 1.1, 0, 0], size: .16, per: R(1.8, 3) }));
   many(9, (i) => D.add(S, 'leaf', [R(-14, 0), .25, R(26, 21)], { c: ['#58b060', '#d89040', '#e8e0d0'][i % 3], p: [R(9, 16), R(-.05, .1), R(-5, -3.4), i * 9], size: R(.10, .17), per: R(7, 11), gate: 50, open: 14 }));
   many(30, () => { const f = R(-34, 26); D.add(S, 'ring', [f, -.33, 31 - f * .43 + R(-3.5, 3.5)], { c: '#9ab0ff', p: [2.5, 1.2, .5, 0], size: .34, per: R(2.5, 5), k: .55 }); });
+  // second pass: steam from a manhole, lamps' halos of dust, a loose page, a phone booth's worth of neon buzz on the hotels
+  many(9, () => D.add(S, 'puff', [-20.5, -.3, 36.5], { c: '#b8a8d8', p: [.7, 1.9, 0, 0], size: .42, per: R(2.4, 4.2) }));
+  for (const [x, z, y] of M.street_lamps) many(7, () => D.add(S, 'dust', [x, y - .3, z], { c: '#ffe0b0', p: [.75, .9, 0, 0], size: R(.022, .035) }));
   // ---- Dear Leader Park (seen on the way to the beach) ----
   for (const [x, z] of [[-20.37, 63.94], [-11.42, 59.79], [5.63, 55.15], [17.95, 47.95]]) many(4, () => D.add(S, 'moth', [x, 3.0, z], { c: '#fff4dc', p: [R(.4, .7), .35, 0, 0], size: .06 }));
   many(60, () => D.add(S, 'firefly', [R(-24, 26), .4, R(50, 70)], { c: '#e8ff70', p: [1.4, .7, 1.0, 0], size: .13 }));
@@ -152,6 +167,8 @@ export function furnish(D, M) {
   many(9, (i) => D.add(S, 'butterfly', [R(-16, 14), .7, R(54, 66)], { c: ['#ff9a40', '#ffe070', '#8ad0ff', '#ff8ac8'][i % 4], p: [1.8, .8, 1.2, 0], size: .13 }));
   many(10, (i) => D.add(S, 'leaf', [R(-20, 22), 4.2, R(50, 60)], { c: ['#78a058', '#c89048', '#ff9ac0'][i % 3], p: [R(.8, 2.2), 4.1, R(.3, 1), 0], size: .13, per: R(8, 14) }));
   many(12, () => D.add(S, 'glint', [-1.39, 2.6, 53.9], { c: '#fff0c0', p: [2.2, 1.6, .1, 0], size: R(.2, .34), per: R(5, 10) }));
+  many(9, (i) => D.add(S, 'fairy', [-1.39 - 2.0 + i * .5, .30 + (i % 2) * .05, 54.42 + (i % 3) * .08], { c: '#ffb050', size: .13, k: 1.2 }));   // tea lights at the monument
+  many(5, (i) => D.add(S, 'leaf', [R(-10, 6), .3, R(60, 63)], { c: '#f4ecd8', p: [R(5, 9), .05, R(-2, -1), i * 13], size: .20, per: 9, gate: 70, open: 10 }));
   // ---- the beach ----
   const B = 'beach', torches = [[-18.58, 115.14, 1.55], [-12.89, 114.06, 1.6], [-2.11, 111.78, 1.75], [8.32, 110.1, 1.68], [16.32, 109.02, 1.5]];
   for (const [x, z, y] of torches) many(9, () => D.add(B, 'spark', [x, y + .2, z], { c: '#ffb050', p: [1.0, .35, -.4, 0], size: .020, per: R(1.0, 2.0) }));
@@ -163,6 +180,10 @@ export function furnish(D, M) {
   many(7, (i) => D.add(B, 'shadow', [0, .12, 92 + (i % 3) * .8 + Math.abs(i - 3) * .7], { c: '#2a1030', seed: .5 - Math.abs(i - 3) * .012, p: [64, 0, 16, 0], size: .62, per: 26, gate: 0 }));   // a flight of pelicans overhead
   many(6, (i) => D.add(B, 'butterfly', [R(-20, 20), .8, R(80, 88)], { c: ['#ff9a40', '#ffe070', '#ff8ac8'][i % 3], p: [2, .8, 1.4, 0], size: .13 }));
   many(5, (i) => D.add(B, 'note', [9.95 + i * .1, 1.3, 98.6], { c: ['#ffffff', '#ffd070', '#ff9ac8'][i % 3], p: [R(-.4, .6), 1.6, 0, 0], size: .17, per: R(3, 4.5) }));   // the boombox
+  // second pass: a pair of dolphins far out, a kite on its string, drinks in the sand catching the light, warm air over the bowl
+  for (const dx of [0, 1.1]) { D.add(B, 'fish', [7 + dx, .1, 129.5 + dx * .5], { c: '#54708c', seed: .2, p: [14, 1.7, 2, 0], size: .85, per: 13 }); D.add(B, 'ring', [7 + dx, .05, 129.5], { c: '#e8f4ff', p: [10, 2, .5, 0], size: 1.3, per: 6.5, k: .5 }); }
+  const kite = [16.4, 5.2, 91.8], hand = [13.4, .9, 96.2]; { let prev = hand; for (let i = 1; i <= 10; i++) { const f = i / 10, q = [hand[0] + (kite[0] - hand[0]) * f, hand[1] + (kite[1] - hand[1]) * f - .9 * Math.sin(Math.PI * f) * .6, hand[2] + (kite[2] - hand[2]) * f]; D.add(B, 'wire', prev, { c: '#fff4e0', p: [...q, 0], size: .012 }); prev = q; } }
+  many(12, (i) => D.add(B, 'cloth', kite, { c: ['#ff4a7a', '#ffd040', '#30c8d8'][Math.floor(i / 4)], seed: .7, p: [i, 12, 0, 0], size: 1.5, gate: .85 })); many(12, (i) => D.add(B, 'cloth', [kite[0] + .1, kite[1] - .85, kite[2]], { c: i % 4 < 2 ? '#ffd040' : '#ff4a7a', seed: .2, p: [i, 12, 0, 0], size: 2.3, gate: .14 }));
   // flags: the tower's, two pennants on the net posts
   const flag = (area, x, y, z, len, h, c) => many(12, (i) => D.add(area, 'cloth', [x, y, z], { c: c[Math.floor(i / 12 * c.length)], seed: .3, p: [i, 12, 0, 0], size: len, gate: h }));
   flag(B, 2.50, 5.72, 90.91, 1.15, .62, ['#ffc020']); flag(B, -12.36, 2.98, 86.47, .62, .30, ['#ff5a7a', '#fff0d4']); flag(B, -9.32, 2.98, 94.83, .62, .30, ['#2a9ac0', '#fff0d4']);

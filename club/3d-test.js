@@ -2204,7 +2204,7 @@ const figures = [];
 // pieces from blender/statics stand on the old walls and furniture; the old parts they replace are left out. ?statics=0: as before.
 const STATICS = q.get('statics') !== '0' && MODEL === '/club/art/club3d-d/club.glb';
 const RETIRED = /^(Bar canopy|Canopy\.(Marquee|Neon)|Truss \d • lattice|Truss\.\d\.\d\.Head|Entrance\.\d+\.Shell|DJ • illuminated console • luminous|Deck\.Speaker)/;
-let statics = null; const outside = []; let details = null;   // the beach's and the park's pieces, shown with them
+let statics = null; const outside = []; let details = null, places = null;   // the beach's and the park's pieces, shown with them
 const FIGURE_PARTS = /^(Apron bib|Bean crease|Eye|Face|Forearm|Hand|Hat ribbon|Loafer|Nose|Panama brim|Rolled coral sleeve|Rolled sleeve guayabera|Second sleeve|Trouser leg|Wiping forearm|Woven crown|Black trouser|Bow tie|Broad snout|Cream lower jaw|Curled green tail|Dark shirt front|Dinner shoe|Eye ridge|Folded claw|Golden eye|Green crown|Green hand|Left crossed forearm|Left jacket sleeve|Pupil|Raised brow|Right crossed forearm|Right jacket sleeve|Visible nostril|White dinner jacket|White satin lapel)(\.\d+)?$/;
 function setupFigures() {
   const spots = [[-13.5, 25.7, 1.6], [-0.4, 20.9, 1.2]], b = new THREE.Box3(), c = new THREE.Vector3();
@@ -2307,6 +2307,10 @@ function frame() {
   beatU.value = ((now - T0) / 60000) * 118; statics?.tick(now / 1000);
   if (statics) { const b = window.Beach, away = !!b?.clubHidden && mode === 'page'; statics.g.visible = !away; const near = away || mode !== 'page' || (crowd?.cam?.y ?? 0) > 560; for (const o of outside) { o.tick(now / 1000); o.g.visible = near; } }
   if (details) { const y = mode === 'page' ? crowd?.cam?.y ?? 0 : -1; details.tick(now / 1000); details.show('club', y < 0 || !window.Beach?.clubHidden); details.show('street', y < 1750); details.show('beach', y < 0 || y > 1050); }
+  const set = window.Beach?.ending;   // Sunset has a beach of its own: the same new pieces and small animations stand there
+  if (statics && places && set?.world && !set.dressed) { set.dressed = []; for (const name of ['beach', 'fire']) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene: set.world, still: true, zup: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU }).then((o) => { o.get(name).group.visible = true; set.dressed.push(o); }).catch((e) => console.warn('sunset statics', e));
+    if (q.get('details') !== '0') { const d = makeDetails({ scene: set.world, sun: BW.sunK, beat: beatU, layer: 0, zup: true }); furnish(d, places, 'beach'); d.build(); set.dressed.push(d); } }
+  if (set?.active && set.dressed) for (const o of set.dressed) o.tick(now / 1000);
   signT.value = (now - T0) / 1000;
   flashU.value = crowd && now < crowd.floorFlash ? 1 : 0;
   if (now > (frame.dipNext ??= now + 25000 + Math.random() * 45000)) { signDip.value.set(1 + Math.floor(Math.random() * 13), signT.value + .15 + Math.random() * .25); frame.dipNext = now + 25000 + Math.random() * 45000; }
@@ -2574,7 +2578,7 @@ function settleRoom() {
     stageRight: SR.right, viewDir: SR.d, // R3: keep the binoculars on the lookout's plane, just in front
     crowd: { cam: crowd.cam, zoom: zoomOf }, pageMode: () => mode === 'page',
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
-  if (STATICS && q.get('details') !== '0') getJson('/club/art/statics-a/places.json').then((places) => { if (!places) return; details = makeDetails({ scene, sun: BW.sunK, beat: beatU, px: () => PX, occl }); furnish(details, places); details.build(); }).catch((e) => console.warn('details', e));
+  if (STATICS) getJson('/club/art/statics-a/places.json').then((p) => { places = p; if (!places || q.get('details') === '0') return; details = makeDetails({ scene, sun: BW.sunK, beat: beatU, px: () => PX, occl }); furnish(details, places); details.build(); }).catch((e) => console.warn('details', e));
   if (statics) for (const [name, patched] of [['beach', true], ['fire', false]]) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene, still: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU, occl: patched ? occl : null })
     .then((o) => { o.g = o.get(name).group; o.g.visible = false; outside.push(o); }).catch((e) => console.warn('statics', e));
   setupDecals().catch((e) => console.warn('decals', e));
