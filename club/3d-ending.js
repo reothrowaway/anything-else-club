@@ -151,7 +151,7 @@ export async function makeEnding(E) {
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
   const coastMaterial={
-    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', FAR_GLINT:E.q.get('sunfar')!=='0', NEAR_GLINT:E.q.get('sunnear')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
+    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', ROLLING_SEA:E.q.get('searoll')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -182,7 +182,7 @@ export async function makeEnding(E) {
         // (23 Dec 2026: the open sea is two sheets, at -.13 and -.18 m. The pattern is read where the ray meets the upper one, or it jumps along the
         // edge of that sheet: a straight line slid through the sun's light at 21 to 22 s)
         vec2 flat1=p.xy;
-        if(tag==1.) flat1+=r.xy*(-.13-p.z)/min(r.z,-.02);
+        if(tag==1.) flat1=cameraPosition.xy+r.xy*(-.13-cameraPosition.z)/min(r.z,-.0015);
         vec2 st=flat1*mat2(.97,.253,-.253,.97);
         // facetUV.y's screen-space step (flow is uniform), taken here: derivatives are undefined inside the tag branches
         float facetStep=26.*fwidth(st.y);
@@ -248,57 +248,42 @@ export async function makeEnding(E) {
             vec4 fleck=texture2D(noise,(q*vec2(164.,620.)-vec2(0.,3.)*flow)/256.);
             float a=smoothstep(.04,.31,incidence);
             vec4 h=mix(fleck,chop,a);
+            float band=abs(q.x+.026*(swell.b-.5))/(.017+.31*incidence), gleam=0.;
+            #ifdef ROLLING_SEA
+              // 23 Dec 2026 (owner: near the sun "the waves and imperfections on the water are static while the camera moves"). They were painted onto
+              // the view out there. Now the waves and the light on them lie on the sea itself at every distance, roll toward the viewer (long ones
+              // faster, as real ones do) and pass by as the camera flies. n: a wave size, 2^n m deep, doubling with the distance so that it stays a
+              // few pixels high; two sizes are blended.
+              float eyeH=max(.3,cameraPosition.z+.13), low=max(incidence,.0035);
+              float want=log2((.0008+.0117*low)*eyeH/(low*low)), n0=floor(want), mixed=smoothstep(.15,.85,want-n0);
+              vec4 roll=vec4(0.);
+              for(int i=0;i<4;i++){
+                float k=float(i/2), n=n0+float(i)-2.*k, deep=exp2(n), share=float(i)-2.*k<.5 ? 1.-mixed : mixed;
+                float seen=(.0117+sqrt(.000137+.0016*deep))/deep, wide=min(.034,.0042+.115*seen)*2./seen;
+                vec2 g=vec2(st.y/wide,(st.x-3.6*sqrt(deep)*time)/deep)+vec2(n*37.+k*19.4,k*7.5);
+                if(i<2) roll+=share*textureLod(noise,g*vec2(1.3,1.)/256.,0.);
+                if(band>=3.) continue;
+                float crest=textureLod(noise,(g*vec2(.31,.19)+n*11.)/256.,0.).b;
+                g.x+=textureLod(noise,vec2(floor(g.y)+n*13.,77.5)/256.,0.).r*7.;
+                vec4 seed=textureLod(noise,(floor(g)+.5)/256.,0.);
+                float beat=sin(6.2831853*(time*mix(.25,.8,seed.b)+seed.r));
+                vec2 at=(fract(g)-.5)*2.; at.x/=.45+.53*seed.g; at.y+=.30*sin(at.x*(2.+3.*seed.a)+seed.r*6.28);
+                float lit=smoothstep(.0,.6,.62*beat+1.05*exp(-band*band)-.74+2.1*(crest-.5));
+                float body=(1.-at.x*at.x)*(.46+.36*seed.b);
+                gleam=max(gleam,share*lit*smoothstep(.0,.20,body-abs(at.y)));
+              }
+              h=mix(roll,chop,a);
+            #endif
             float slope=h.r*.53+h.g*.47-.5;
-            float band=abs(q.x+.026*(swell.b-.5))/(.017+.31*incidence);
             float glaze=exp(-band*band)*step(.3,-r.x);
             vec4 cap=texture2D(noise,(st*vec2(6.,18.)-vec2(1.,7.)*flow+swell.ba*.75)/256.);
             float sparkle=mix(h.b*.52+h.a*.48,cap.r*.65+chop.a*.35,a);
             float sun=smoothstep(.47,.81,sparkle)*glaze;
-            #ifdef NEAR_GLINT
-              // Closer by, the same dashes lie on the water and pass under the camera with it (they were single texels of the noise, stretched into
-              // big soft patches that kept their shape). Cells double in size with the distance, two sizes blended, so a dash stays about as large
-              // on screen; the chop gathers them on its crests.
-              if(incidence>.04 && band<3.){
-                float size=log2(.034*max(.2,cameraPosition.z+.13)/incidence), n0=floor(size), mixed=smoothstep(.2,.8,size-n0), gleam=0.;
-                vec2 sea=st+(swell.rg-.5)*vec2(.10,.16);
-                for(int i=0;i<4;i++){
-                  float k=float(i/2), n=n0+float(i)-2.*k, wide=exp2(n);
-                  vec2 g=vec2(sea.y,sea.x*2.4)/wide+vec2(n*37.+k*19.4,k*7.5);
-                  g.x+=textureLod(noise,vec2(floor(g.y)+n*13.,77.5)/256.,0.).r*7.;
-                  vec4 seed=textureLod(noise,(floor(g)+.5)/256.,0.);
-                  float beat=sin(6.2831853*(flow*floor(mix(120.,360.,seed.b))/256.+seed.r));
-                  vec2 at=(fract(g)-.5)*2.; at.x/=.45+.53*seed.g; at.y+=.30*sin(at.x*(2.+3.*seed.a)+seed.r*6.28)+.30*(cap.g-.5);   // (never two alike)
-                  float lit=smoothstep(.0,.6,beat+1.05*exp(-band*band)-1.22+1.7*(chop.a*.5+chop.r*.5-.5));
-                  float body=(1.-at.x*at.x)*(.42+.34*seed.b);   // (pointed at both ends)
-                  gleam=max(gleam,(float(i)-2.*k<.5 ? 1.-mixed : mixed)*lit*smoothstep(.0,.16,body-abs(at.y)));
-                }
-                sun=gleam*(.30+.75*glaze)*smoothstep(3.,2.2,band)*step(.3,-r.x);
-              }
-            #endif
-            float far=0.;
-            #ifdef FAR_GLINT
-              // 23 Dec 2026 (owner: the light nearest the sun "is static and looks more like part of the waves ... instead of a reflection"): far out
-              // the sun comes back in short level dashes, each lit for a moment while its wave leans the right way. Rows and dashes get finer
-              // toward the horizon; a dash belongs to a direction, not to a place in the water.
-              far=1.-smoothstep(.045,.14,incidence);
-              if(far>0. && band<3.){
-                float flash=0.;
-                for(int i=0;i<2;i++){
-                  float o=float(i), y=84.*log(incidence+.030)+o*.5, row=floor(y);
-                  float wide=.0036+.11*max(0.,exp((row+.5-o*.5)/84.)-.030);
-                  vec4 line=textureLod(noise,vec2(row+17.+90.*o,31.5)/256.,0.);
-                  float x=q.x/wide+line.r*9.+o*3.3;
-                  vec4 seed=textureLod(noise,(vec2(floor(x)+61.*o,row)+.5)/256.,0.);
-                  float beat=sin(6.2831853*(flow*floor(mix(170.,470.,seed.b))/256.+seed.r));
-                  float len=.18+.32*seed.g, at=abs(fract(x)-.5)/len, up2=(fract(y)-.5)*2.;   // (pointed ends)
-                  float lit=smoothstep(.0,.55,beat+1.15*exp(-band*band)-.92);
-                  flash=max(flash,lit*(1.-smoothstep(.70,1.05,at*at+up2*up2*.62)));
-                }
-                sun=mix(sun,flash*(.34+.62*glaze)*smoothstep(3.,2.2,band)*step(.3,-r.x),far);
-              }
+            #ifdef ROLLING_SEA
+              sun=gleam*(.34+.68*glaze)*smoothstep(3.,2.2,band)*step(.3,-r.x);
             #endif
             c+=vec3(.067,.064,.071)*(slope+.48*(swell.g-.5));
-            c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope*(1.-far));
+            c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope);
             c+=vec3(.14,.08,.08)*exp(-band*.52)*step(.3,-r.x);
             #ifdef SEA_CRESTS
               // B5: only the short tops of the chop riding a longer swell.
