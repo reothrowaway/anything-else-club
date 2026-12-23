@@ -1956,3 +1956,11 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   older things: Sunset's double shadows (same before) and the second flag on the tower.
 - Cost at 60 fps (old / new): club 15.5 / 15.7 ms, beach 15.0 / 15.4 ms of graphics time a frame, no frame over 33 ms, card about 20 / 25 % (club) and 13 / 17 % (beach) busy, memory about the same.
 - Open: not tried in OBS. Backup `logs/bak-before-life/`.
+
+## 23 Dec 2026 - Uncapped timing after the redesign (Claude Opus 5.6; measurements only, no change)
+
+- 1080p, real chat, RTX 3050 at about 1,600 MHz, 4 x 22 s each. Club: 3.7 ms graphics time a frame (11 % at 30 fps, 22 % at 60), 268 fps. Beach: 2.45 ms (7 % / 15 %), 403 fps, slowest 1 % 4.8 ms.
+- The club's uncapped run shows 17-25 ms frames about 14 times a second or more. Same with `?details=0` and with `?statics=0&details=0`, so not from the redesign. They are the page waiting in ordinary
+  WebGL calls (`uniformMatrix4fv`) because uncapped it sends frames faster than the browser's graphics process takes them. The graphics time itself stays at 8.9 ms or less for 99 % of frames.
+- Open: a freeze of about 0.1 s now and then (3 in 88 s; also in the old look, none in the runs capped at 60). Cause not found: none happened while recording. Scripts: `logs/perf4/free.mjs`, `gaps.mjs`, `blame.mjs`.
+- Owner, 23 Dec: performance is measured by profiling after changes, not in OBS; OBS tests are for compatibility only.
