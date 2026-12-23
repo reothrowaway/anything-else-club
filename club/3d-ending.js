@@ -151,7 +151,7 @@ export async function makeEnding(E) {
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
   const coastMaterial={
-    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', FAR_GLINT:E.q.get('sunfar')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
+    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', FAR_GLINT:E.q.get('sunfar')!=='0', NEAR_GLINT:E.q.get('sunnear')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -179,7 +179,11 @@ export async function makeEnding(E) {
         vec2 uv=gl_FragCoord.xy/size;
         // Integer texels/s on a 256-texel repeat. Positive y is shoreward.
         float flow=mod(time,256.);
-        vec2 st=p.xy*mat2(.97,.253,-.253,.97);
+        // (23 Dec 2026: the open sea is two sheets, at -.13 and -.18 m. The pattern is read where the ray meets the upper one, or it jumps along the
+        // edge of that sheet: a straight line slid through the sun's light at 21 to 22 s)
+        vec2 flat1=p.xy;
+        if(tag==1.) flat1+=r.xy*(-.13-p.z)/min(r.z,-.02);
+        vec2 st=flat1*mat2(.97,.253,-.253,.97);
         // facetUV.y's screen-space step (flow is uniform), taken here: derivatives are undefined inside the tag branches
         float facetStep=26.*fwidth(st.y);
         vec4 swell=texture2D(noise,(st*vec2(.82,3.8)-vec2(0.,2.)*flow)/256.);
@@ -250,6 +254,27 @@ export async function makeEnding(E) {
             vec4 cap=texture2D(noise,(st*vec2(6.,18.)-vec2(1.,7.)*flow+swell.ba*.75)/256.);
             float sparkle=mix(h.b*.52+h.a*.48,cap.r*.65+chop.a*.35,a);
             float sun=smoothstep(.47,.81,sparkle)*glaze;
+            #ifdef NEAR_GLINT
+              // Closer by, the same dashes lie on the water and pass under the camera with it (they were single texels of the noise, stretched into
+              // big soft patches that kept their shape). Cells double in size with the distance, two sizes blended, so a dash stays about as large
+              // on screen; the chop gathers them on its crests.
+              if(incidence>.04 && band<3.){
+                float size=log2(.034*max(.2,cameraPosition.z+.13)/incidence), n0=floor(size), mixed=smoothstep(.2,.8,size-n0), gleam=0.;
+                vec2 sea=st+(swell.rg-.5)*vec2(.10,.16);
+                for(int i=0;i<4;i++){
+                  float k=float(i/2), n=n0+float(i)-2.*k, wide=exp2(n);
+                  vec2 g=vec2(sea.y,sea.x*2.4)/wide+vec2(n*37.+k*19.4,k*7.5);
+                  g.x+=textureLod(noise,vec2(floor(g.y)+n*13.,77.5)/256.,0.).r*7.;
+                  vec4 seed=textureLod(noise,(floor(g)+.5)/256.,0.);
+                  float beat=sin(6.2831853*(flow*floor(mix(120.,360.,seed.b))/256.+seed.r));
+                  vec2 at=(fract(g)-.5)*2.; at.x/=.45+.53*seed.g; at.y+=.30*sin(at.x*(2.+3.*seed.a)+seed.r*6.28)+.30*(cap.g-.5);   // (never two alike)
+                  float lit=smoothstep(.0,.6,beat+1.05*exp(-band*band)-1.22+1.7*(chop.a*.5+chop.r*.5-.5));
+                  float body=(1.-at.x*at.x)*(.42+.34*seed.b);   // (pointed at both ends)
+                  gleam=max(gleam,(float(i)-2.*k<.5 ? 1.-mixed : mixed)*lit*smoothstep(.0,.16,body-abs(at.y)));
+                }
+                sun=gleam*(.30+.75*glaze)*smoothstep(3.,2.2,band)*step(.3,-r.x);
+              }
+            #endif
             float far=0.;
             #ifdef FAR_GLINT
               // 23 Dec 2026 (owner: the light nearest the sun "is static and looks more like part of the waves ... instead of a reflection"): far out

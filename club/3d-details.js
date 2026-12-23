@@ -42,6 +42,8 @@ const VERT = `
     } else {   // cloth: a strip of a flag, corner.x along it
       float u = (par.x + corner.x) / par.y, f = sin(u * 7. - time * 5.5 + s * 9.) * u; w = p + vec3(u * how.x, -(corner.y) * how.z * (1. - .10 * u) + f * how.z * .16 - u * u * how.z * .15, f * .22); vE = f; done = true; st = corner;
     }
+    // (23 Dec 2026: Sunset's camera passes close over the sea: a glint there never gets larger than about 26 px, it was a big white cross)
+    if (zup > .5 && k > 6.5 && k < 7.5) size *= min(1., 26. * (projectionMatrix * viewMatrix * vec4(p.x, -p.z, p.y, 1.)).w / (960. * projectionMatrix[0][0] * max(size.x, .001)));
     if (!done) w = flat_ ? p + vec3(q.x * size.x, 0., q.y * size.y) : p + R * q.x * size.x + U * q.y * size.y;
     if (zup > .5) w = vec3(w.x, -w.z, w.y);   // Sunset's world
     vC = vec4(c, a); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (a <= .004) gl_Position = vec4(3., 3., 3., 1.);
