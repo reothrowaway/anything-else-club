@@ -1942,3 +1942,17 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - Checked with real chat: club, trip to the beach, free camera, 55 s of traffic without an overlap, 0 errors. Graphics time 15.7 ms a frame against 15.5 with the sprites. Astra's review: 10 of 17
   passed as they were, the points on the other 7 are fixed (not reviewed again).
 - Open: not tried in OBS. Backup `logs/bak-before-vehicles/`. Next: the static objects (`briefs/ASTRA-ST1-static-object-drafts.md`, drafts running).
+
+## 23 Dec 2026 - Static objects redesigned, many small animations (Claude Opus 5.6; drafts and reviews by Astra, logs/veh/REVIEW-ST2.md and REVIEW-ST3.md)
+
+- Owner (22 Dec): redesign the static objects ("the watch tower, or the bar, or the walls or club lights"), then many small animations that add up, "just go ahead and ship it", then a performance
+  check. Drafts and sources: `NOTES-ST1.md`; built from 1a, 2b, 3a, 3c, 4a, 5-9, 11-14. Umbrellas and towels stay as they were.
+- `blender/statics/*.py` (kit of the vehicles) builds `club/art/statics-a/` (3.4 MB): gold sign wall and door shells, fan windows, shell bar, lights, stage, jukebox, floor frame, lounge, street
+  rail; butterfly tower, net posts, torches, fire bowl and barrels, park lanterns, benches and monument trim. `club/3d-test.js` hides what they replace. `?statics=0` = the old look.
+- `club/3d-details.js`: about 2,450 small moving things, all moved by the graphics card (two draws an area): spark fountains, confetti, spotlights and pools of light, laser, fizz, haze, table lamps,
+  string lights, moths, steam, leaves, butterflies, fireflies, sprinklers, embers, flags, kite, dolphins, jumping fish. `?details=0` turns them off.
+- Sunset has a beach of its own (`3d-ending.js`): the same new pieces and animations stand there too, the old ones are left out of its model at load.
+- Checked with real chat, 0 page errors: club, park, beach, Sunset, a Quickdraw duel, two filters, 540p and 4K; all three hosted clubs (9 of 9 files equal). Astra's points are fixed except two
+  older things: Sunset's double shadows (same before) and the second flag on the tower.
+- Cost at 60 fps (old / new): club 15.5 / 15.7 ms, beach 15.0 / 15.4 ms of graphics time a frame, no frame over 33 ms, card about 20 / 25 % (club) and 13 / 17 % (beach) busy, memory about the same.
+- Open: not tried in OBS. Backup `logs/bak-before-life/`.
