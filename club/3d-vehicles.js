@@ -213,7 +213,7 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
       const o = new T.Mesh(geo, m); o.frustumCulled = false; o.renderOrder = order; o.layers.set(layer); group.add(o); return o;
     };
     // the mirror twice: its nearest faces first (depth only), then their colours, so see-through parts don't add up
-    if (still) { add('body', K.body, 0); add('ink', K.body, 0); add('glass', K.glass, 1); const h = add('glow', K.halo, 2); h?.layers.set(2); scene.add(group); return { id, group, busy: true }; }
+    if (still) { const cut = !!occl; add('body', K.body, 0, cut); add('ink', K.body, 0, cut); add('glass', K.glass, 1, cut); const h = add('glow', K.halo, 2); h?.layers.set(2); scene.add(group); return { id, group, busy: true }; }
     const pre = add('mirror', K.body, -3); pre.material.colorWrite = false; pre.onBeforeRender = aim;
     const mir = add('mirror', K.body, -2); mir.material.depthWrite = false; mir.onBeforeRender = aim;
     add('streaks', K.flat, -1); add('body', K.body, 0, true); add('ink', K.body, 0, true); add('glass', K.glass, 1, true); add('glow', K.halo, 2, true);
