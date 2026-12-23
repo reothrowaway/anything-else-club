@@ -2013,3 +2013,12 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   they stay a few pixels high, two sizes blended; they roll toward the viewer, long ones faster. `?searoll=0` = the sea of before 23 Dec.
 - How to check such a thing: `logs/veh/slit.py` puts one upright strip of water under the sun side by side for every frame. Level streaks = stuck to the picture, slanted = moving.
 - Looked at from 1 s to the final shot, 0 page errors. No separate review. Backup `logs/bak-before-roll/`.
+
+## 24 Dec 2026 - A hook for the owner's private add-ons (Claude Opus 5.6)
+
+- `club/3d-addon.js`: Alt + a letter (not C, never in OBS) asks the server for a private add-on. While one runs, the crowd rests (nobody is lost, chat goes on filling the club), the add-on moves the page's camera and draws into the people's
+  scene; afterwards everything is as before. Other viewers see the normal club all the time. `3d-test.js` hands it what it needs, `3d-crowd.js` got `rest()` (no wheelchairs left standing while the crowd rests).
+- `club/server.mjs`: `/x/...` serves such add-ons from a folder outside this repo and outside the web bundle (`CLUB_X_DIR`, locally `local/`). On a hosted club nothing is handed out without the panel password: the page asks for it once, the
+  server answers with an HttpOnly cookie for `/x` only. No password set on a hosted club = closed. Sound, fonts and models are revalidated by ETag like pictures.
+- `club/deploy/deploy.sh`: the services know the folder; the script itself uploads nothing private.
+- Checked: every private file answers 401 without the cookie, with a wrong password and with a forged cookie; path tricks answer 404; the club without an add-on draws and behaves as before.
