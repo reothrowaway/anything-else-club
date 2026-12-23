@@ -1964,3 +1964,14 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   WebGL calls (`uniformMatrix4fv`) because uncapped it sends frames faster than the browser's graphics process takes them. The graphics time itself stays at 8.9 ms or less for 99 % of frames.
 - Open: a freeze of about 0.1 s now and then (3 in 88 s; also in the old look, none in the runs capped at 60). Cause not found: none happened while recording. Scripts: `logs/perf4/free.mjs`, `gaps.mjs`, `blame.mjs`.
 - Owner, 23 Dec: performance is measured by profiling after changes, not in OBS; OBS tests are for compatibility only.
+
+## 23 Dec 2026 - The club's rare 0.1 s freeze fixed (Claude Opus 5.6)
+
+- Cause: a browser builds a drawing program (shader) the first time something is drawn with it, and the page stands still meanwhile. Dear Leader's entrance 61 ms, the haze at the light truss 74-99 ms,
+  and the small animations of this morning twice about 185 ms on a page's first trip to the beach.
+- `club/3d-ready.js`: everything new in the two layers, shown or hidden, gets its program made in the background when it is added, and its first look-up done a few ms a frame; what is already on show
+  waits those frames unseen (2.5 s at most). The duel's lights and Sunset hand theirs in themselves. The life sprites' cut height is a uniform now (one program instead of one for every height).
+  `?ready=0` turns it off; `club3d.ready.log` lists what waited.
+- Checked on fresh pages with real chat, times spent waiting on first uses after start: eight events 307 -> 60 ms, beach trip with Sunset 701 -> 76 ms. After the first 6 s no event frame over 30 ms, longest
+  frame on the beach trip 41 ms (Sunset's start). Scanning costs 0.001 ms a frame. Club, park, beach, duel and Sunset looked at, 0 page errors.
+- Left: the first seconds of loading still have frames of 45-120 ms. Backup `logs/bak-before-ready/`.
