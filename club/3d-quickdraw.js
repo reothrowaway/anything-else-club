@@ -1326,6 +1326,7 @@ export function makeQuickdraw(X) {
       props.children.forEach((o, i) => { o.visible = vis[i]; });
       for (const o of [pool, ...beams, flash]) o.visible = false;
       X.renderer.compile(lightQuad, quadCam);
+      X.ready?.add(lightQuad, ov);
     } catch (e) { console.warn('quickdraw warm', e); }
   }
   // F1: keep rings, held props and other people in the same light as the cast.

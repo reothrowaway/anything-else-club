@@ -161,12 +161,13 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
     // like the chatters: alpha 0.99 in the picture, so the outline and stepped shading leave the finished art alone
     mat.onBeforeCompile = (s) => {
       if (!soft) s.fragmentShader = s.fragmentShader.replace(/}\s*$/, ' gl_FragColor.a = .99;\n}');
-      if (cut > 0) {
+      if (cut > 0) {   // (the height as a uniform: one program for every cut)
+        s.uniforms.cardCut = { value: cut };
         s.vertexShader = 'varying float clubV;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n clubV = uv.y;');
-        s.fragmentShader = 'varying float clubV;\n' + s.fragmentShader.replace('void main() {', `void main() { if (clubV < ${cut.toFixed(4)}) discard;`);
+        s.fragmentShader = 'varying float clubV; uniform float cardCut;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (clubV < cardCut) discard;');
       }
     };
-    mat.customProgramCacheKey = () => `club-card-${cut}-${soft ? 's' : ''}`;
+    mat.customProgramCacheKey = () => `club-card-${cut > 0 ? 'cut' : 0}-${soft ? 's' : ''}`;
     const wzU = people && occl ? occl.patch(mat) : null;
     const sp = new THREE.Sprite(mat);
     sp.layers.set(layer);

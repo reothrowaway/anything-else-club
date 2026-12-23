@@ -21,6 +21,7 @@ import { makeOccl, OCCL_EPS } from './3d-occl.js';
 import { makeVehicles } from './3d-vehicles.js';   // the street's vehicles, and the room's own new pieces (statics)
 import { makeDetails, furnish } from './3d-details.js';   // the many small things that move
 import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
+import { makeReady } from './3d-ready.js';   // 23 Dec 2026: programs made before something new is drawn
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
 const q = new URLSearchParams(location.search);
@@ -1104,6 +1105,7 @@ let haloTarget, haloQuad;
 // into the same depth buffer as the finished room, before lights and DOM overlays.
 let fireworks;
 const peopleScene = new THREE.Scene();
+const ready = makeReady({ renderer, on: q.get('ready') !== '0' });
 const haloCamera = new THREE.Camera();
 // M39: plus a soft bloom (`bloom=0` turns it off): the bright neon, sign, roof band and lamp globes, box-filtered
 // down to a 240x135 target (8 stage pixels a texel at any px), blurred across and down with nine taps each, and
@@ -2307,7 +2309,7 @@ function frame() {
   beatU.value = ((now - T0) / 60000) * 118; statics?.tick(now / 1000);
   if (statics) { const b = window.Beach, away = !!b?.clubHidden && mode === 'page'; statics.g.visible = !away; const near = away || mode !== 'page' || (crowd?.cam?.y ?? 0) > 560; for (const o of outside) { o.tick(now / 1000); o.g.visible = near; } }
   if (details) { const y = mode === 'page' ? crowd?.cam?.y ?? 0 : -1; details.tick(now / 1000); details.show('club', y < 0 || !window.Beach?.clubHidden); details.show('street', y < 1750); details.show('beach', y < 0 || y > 1050); }
-  const set = window.Beach?.ending;   // Sunset has a beach of its own: the same new pieces and small animations stand there
+  const set = window.Beach?.ending; if (set?.world && !set.lookedUp) { set.lookedUp = true; ready.add(set.world); }   // Sunset has a beach of its own: the same new pieces and small animations stand there
   if (statics && places && set?.world && !set.dressed) { set.dressed = []; for (const name of ['beach', 'fire']) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene: set.world, still: true, zup: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU }).then((o) => { o.get(name).group.visible = true; set.dressed.push(o); }).catch((e) => console.warn('sunset statics', e));
     if (q.get('details') !== '0') { const d = makeDetails({ scene: set.world, sun: BW.sunK, beat: beatU, layer: 0, zup: true }); furnish(d, places, 'beach'); d.build(); set.dressed.push(d); } }
   if (set?.active && set.dressed) for (const o of set.dressed) o.tick(now / 1000);
@@ -2356,6 +2358,7 @@ function frame() {
   }
   OCU.on.value = occlNow ? 1 : 0; OCU.dec.value = occlNow ? OCCL_EPS : 0;
   if (haloTarget) renderer.setRenderTarget(haloTarget);
+  if (window.READY) ready.step(scene, cam);
   renderer.render(scene, cam);
   if (haloTarget) {
     renderBloom();
@@ -2370,6 +2373,7 @@ function frame() {
     renderer.autoClear = false;
     quickdraw?.lightRoom(cam);   // F1: dim the room before blending the lit cutouts
     looks.beforePeople();
+    if (window.READY) ready.step(peopleScene, cam);
     // Beach guest light normally rests at zero. Borrow the existing tint
     // for this draw only so it never feeds back into the guest light easing.
     const guests = peopleScene.children, pulse = flare.value;
@@ -2545,7 +2549,7 @@ function settleRoom() {
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
   // OPUS-Q1: the Quickdraw chat vote (before the crowd, which hands it its tools)
   const people = haloTarget ? peopleScene : scene;   // direct render with glow=0
-  try { quickdraw = makeQuickdraw({ THREE, q, people, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
+  try { quickdraw = makeQuickdraw({ ready, THREE, q, people, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
     mode: () => mode, halo: () => haloTarget, OCU, zoomOf }); } catch (e) { console.warn('quickdraw', e); quickdraw = null; }
   // M43: the club page's crowd (club/3d-crowd.js)
   crowd = makeCrowd({ q, fireworks, SB, sceneJson, art, room: scene, scene3: people, labels, bubbleLayer: bubbles, evLayer, quickdraw,
@@ -2607,7 +2611,7 @@ function settleRoom() {
   }).catch((e) => console.warn('life', e));
   window.club3d = { THREE, scene, renderer, get pageCam() { return pageCam; }, get stageCam() { return stageCam; }, flyCam, get walkers() { return crowd.walkers; }, floorAt, hAt, posAt, HM,
     captureReflections, get mirrorEntries() { return mirror?.entries; }, get cam() { return cam; }, get life() { return life; }, get screen() { return screen; }, emoteStats, doors, crowd, mirrors, BW, get beach() { return beach; }, get pieces() { return pieces; }, WR, wallPull, get occl() { return occl; }, get occlNow() { return occlNow; }, OCU, OCCL_EPS, peopleScene, hdScene, HDU,   // (M47d: hdScene, HDU)
-    get details() { return details; }, setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
+    ready, get details() { return details; }, setPx, get px() { return PX; }, get hd() { return HD; }, get haloTarget() { return haloTarget; }, get haloQuad() { return haloQuad; },   // (M48a)
     fireworks, get quickdraw() { return quickdraw; } };   // (OPUS-Q1)
   // the page's test hooks (club/index.html clubDebug): the director and the shows, for tests
   window.clubDebug = { peek: crowd.peek, followSomeone: crowd.followSomeone, wide: crowd.wide, director: crowd.director, events: crowd.events, cam: crowd.cam,
