@@ -151,7 +151,7 @@ export async function makeEnding(E) {
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
   const coastMaterial={
-    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
+    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', FAR_GLINT:E.q.get('sunfar')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -250,8 +250,30 @@ export async function makeEnding(E) {
             vec4 cap=texture2D(noise,(st*vec2(6.,18.)-vec2(1.,7.)*flow+swell.ba*.75)/256.);
             float sparkle=mix(h.b*.52+h.a*.48,cap.r*.65+chop.a*.35,a);
             float sun=smoothstep(.47,.81,sparkle)*glaze;
+            float far=0.;
+            #ifdef FAR_GLINT
+              // 23 Dec 2026 (owner: the light nearest the sun "is static and looks more like part of the waves ... instead of a reflection"): far out
+              // the sun comes back in short level dashes, each lit for a moment while its wave leans the right way. Rows and dashes get finer
+              // toward the horizon; a dash belongs to a direction, not to a place in the water.
+              far=1.-smoothstep(.045,.14,incidence);
+              if(far>0. && band<3.){
+                float flash=0.;
+                for(int i=0;i<2;i++){
+                  float o=float(i), y=84.*log(incidence+.030)+o*.5, row=floor(y);
+                  float wide=.0036+.11*max(0.,exp((row+.5-o*.5)/84.)-.030);
+                  vec4 line=textureLod(noise,vec2(row+17.+90.*o,31.5)/256.,0.);
+                  float x=q.x/wide+line.r*9.+o*3.3;
+                  vec4 seed=textureLod(noise,(vec2(floor(x)+61.*o,row)+.5)/256.,0.);
+                  float beat=sin(6.2831853*(flow*floor(mix(170.,470.,seed.b))/256.+seed.r));
+                  float len=.18+.32*seed.g, at=abs(fract(x)-.5)/len, up2=(fract(y)-.5)*2.;   // (pointed ends)
+                  float lit=smoothstep(.0,.55,beat+1.15*exp(-band*band)-.92);
+                  flash=max(flash,lit*(1.-smoothstep(.70,1.05,at*at+up2*up2*.62)));
+                }
+                sun=mix(sun,flash*(.34+.62*glaze)*smoothstep(3.,2.2,band)*step(.3,-r.x),far);
+              }
+            #endif
             c+=vec3(.067,.064,.071)*(slope+.48*(swell.g-.5));
-            c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope);
+            c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope*(1.-far));
             c+=vec3(.14,.08,.08)*exp(-band*.52)*step(.3,-r.x);
             #ifdef SEA_CRESTS
               // B5: only the short tops of the chop riding a longer swell.
@@ -1091,6 +1113,8 @@ function makeActors(E,scene,reflections,spec,shadeGeo,s5){
       body.rotateZ(angle); body.scale.set(width,h,1);
       mirror.visible=reflect && bottom<.4 && (!extra || sp===w.hat || sp===w.drink);
       mirror.position.copy(body.position); mirror.position.z-=2*(riding ? seatHeight*unit : lift);
+      // (23 Dec 2026: a wader's cutout is lowered into the water by its cut part, so its mirror image comes up by as much: they meet at the waterline)
+      if(w && !role && w.feet && w.wade>0 && !riding && E.q.get('searefl')!=='0') mirror.position.z+=2*up.z*w.wade*Math.abs(w.sprite.scale.y)*scale;
       mirror.scale.copy(body.scale); mirror.quaternion.copy(body.quaternion);
       shadow.visible=!extra && bottom<.4 && (!w || !!role || wet>.12);
       shadow.position.copy(p); shadow.position.z+=w?.couple ? .013 : .017;

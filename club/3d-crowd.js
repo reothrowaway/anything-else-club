@@ -813,7 +813,7 @@ export function makeCrowd(E) {
     if (w.hat) { w.hat.removeFromParent(); w.hat.material.dispose(); }
     if (w.duelRing) { w.duelRing.removeFromParent(); w.duelRing = null; }
     w.duelMat?.dispose(); w.duelMat = null;   // (M47d)
-    for (const o of [w.drink, w.seatDrink, w.glow, w.reflMesh, w.aura]) if (o) { o.removeFromParent(); o.material.dispose(); }   // (M47c: drink materials are per sprite now)
+    for (const o of [w.drink, w.seatDrink, w.glow, w.reflMesh, w.seaMesh, w.aura]) if (o) { o.removeFromParent(); o.material.dispose(); }   // (M47c: drink materials are per sprite now)
     w.tag.remove(); w.duelEl?.remove(); w.duelEl = null;
     for (const f of w.floats || []) f.el.remove();
     if (walkers.get(w.key) === w) walkers.delete(w.key);
@@ -2415,6 +2415,28 @@ export function makeCrowd(E) {
     E.occl?.patch(m); if (m.userData.occlWz) m.userData.occlWz.value = 0;
     return m;
   }
+  // 23 Dec 2026 (owner: "build them"): whoever stands in the sea is mirrored in it, upside down from the waterline, torn into rows of the art's own
+  // pixels (2 stage px) that sway and break up more the farther down they are, sinking into the water's colour. ?searefl=0 leaves it out
+  const SEA_REFL = q.get('searefl') !== '0', SEA_LEN = 1.45;
+  function seaMaterial() {
+    return new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      uniforms: { map: { value: null }, mt: { value: new THREE.Matrix3() }, cut: { value: 0 }, t: { value: 0 }, a: { value: 0 }, ph: { value: 0 }, box: { value: new THREE.Vector2(1, 1) } },
+      vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D map; uniform mat3 mt; uniform float cut, t, a, ph; uniform vec2 box; varying vec2 u;
+        float h(float n) { return fract(sin(n * 91.7) * 4375.5); }
+        void main() {
+          vec2 px = floor(vec2(u.x, 1. - u.y) * box / 2.) + .5;   // the art's pixel: across, and down from the waterline
+          float row = px.y, d = min(1., row * 2. / box.y), n = h(row + ph);
+          if (n + .10 * sin(t * 1.7 + row * 2.1) < d * .38) discard;
+          float sway = (1. + 7. * d) * (n - .5) * 2. + (.6 + 2.2 * d) * sin(row * .9 - t * 2.3 + ph);
+          float x = (px.x * 2. + floor(sway / 2. + .5) * 2.) / box.x; if (x < 0. || x > 1.) discard;
+          vec4 c = texture2D(map, (mt * vec3(x, cut + d * (1. - cut), 1.)).xy); if (c.a < .4) discard;
+          gl_FragColor = vec4(mix(c.rgb, vec3(.003, .06, .10), .14 + .34 * d), a * (.94 - .44 * d));
+          #include <colorspace_fragment>
+        }` });
+  }
   function glowMaterial(w) {   // supporters / the golden WEOW: a halo in their colour behind the emote (the page's drop-shadow glow)
     const m = new THREE.SpriteMaterial({ map: w.tex.tex, transparent: true, depthWrite: false, toneMapped: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
@@ -2740,6 +2762,19 @@ export function makeCrowd(E) {
         p.y = (w.fy ?? 0.008) + 0.012;
         m.setPosition(p);
         w.reflMesh.matrixWorldNeedsUpdate = true;
+      }
+    }
+    const wantSea = SEA_REFL && (w.wade || 0) > .02 && show && !over && !riding && reflOn() && !E.quickdraw?.moving;
+    if (wantSea && !w.seaMesh) { w.seaMesh = new THREE.Mesh(reflGeo, seaMaterial()); w.seaMesh.layers.set(2); w.seaMesh.renderOrder = -6; w.seaMesh.material.uniforms.ph.value = Math.floor(Math.random() * 90); E.scene3.add(w.seaMesh); }
+    if (w.seaMesh) {
+      w.seaMesh.visible = wantSea;
+      if (wantSea) {
+        const U = w.seaMesh.material.uniforms, map = sp.material.map, cut = w.wade, H = Math.abs(sp.scale.y), L = H * (1 - cut) * SEA_LEN;
+        if (map.matrixAutoUpdate) map.updateMatrix();
+        U.map.value = map; U.mt.value.copy(map.matrix); U.cut.value = cut; U.t.value = t / 1000 % 3600; U.a.value = Math.min(1, cut / .22);
+        U.box.value.set(Math.max(2, Math.abs(sp.scale.x) / k), Math.max(2, L / k));
+        w.seaMesh.quaternion.copy(viewCam.quaternion); w.seaMesh.scale.set(sp.scale.x, L, 1);
+        w.seaMesh.position.copy(sp.position).addScaledVector(camUp, H * (cut - sp.center.y) - L / 2);
       }
     }
     // M46: a beach duel's ring (the page's .w[data-duel]::before): in the room's depth, flat on the sand at the feet, so the
