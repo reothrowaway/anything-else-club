@@ -154,7 +154,7 @@ export function furnish(D, M, only) {
   D.add(S, 'wire', [posts.at(-1)[0], posts.at(-1)[1] - .6, posts.at(-1)[2]], { c: '#2a1c48', p: [...posts.at(-1), 0], size: .02 });
   for (const [x, y0, y1, z, r] of M.palms.street) many(22, (i, f) => { const a = f * 6.283 * 5; D.add(S, 'fairy', [x + r * Math.cos(a), y0 + (y1 - y0) * f, z + r * Math.sin(a)], { c: i % 2 ? '#ffd48a' : '#ffb0e0', size: .055, k: .85 }); });
   // coffee steam from the cart, leaves and a page of newspaper skipping along the sidewalk, rain drops left in the gutter
-  many(10, () => D.add(S, 'puff', [-13.25, 1.75, 25.2], { c: '#e8dcff', p: [.35, 1.1, 0, 0], size: .16, per: R(1.8, 3) }));
+  for (let i = 0; i < 14; i++) D.add(S, 'puff', [-12.72, 1.0, 25.2], { c: '#fff2ff', p: [.12, 1.15, 0, 0], size: .13, per: 2.6, seed: i / 14 });   // (one wisp from the cup)
   many(9, (i) => D.add(S, 'leaf', [R(-14, 0), .25, R(26, 21)], { c: ['#58b060', '#d89040', '#e8e0d0'][i % 3], p: [R(9, 16), R(-.05, .1), R(-5, -3.4), i * 9], size: R(.10, .17), per: R(7, 11), gate: 50, open: 14 }));
   many(30, () => { const f = R(-34, 26); D.add(S, 'ring', [f, -.33, 31 - f * .43 + R(-3.5, 3.5)], { c: '#9ab0ff', p: [2.5, 1.2, .5, 0], size: .34, per: R(2.5, 5), k: .55 }); });
   // second pass: steam from a manhole, lamps' halos of dust, a loose page, a phone booth's worth of neon buzz on the hotels
@@ -164,8 +164,9 @@ export function furnish(D, M, only) {
   for (const [x, z] of [[-20.37, 63.94], [-11.42, 59.79], [5.63, 55.15], [17.95, 47.95]]) many(4, () => D.add(S, 'moth', [x, 3.0, z], { c: '#fff4dc', p: [R(.4, .7), .35, 0, 0], size: .06 }));
   many(60, () => D.add(S, 'firefly', [R(-24, 26), .4, R(50, 70)], { c: '#e8ff70', p: [1.4, .7, 1.0, 0], size: .13 }));
   for (const [x, z, w] of [[-8.2, 63.2, 0], [10.6, 58.0, 9], [-18.6, 58.6, 18]]) { many(90, () => D.add(S, 'drop', [x, .12, z], { c: '#d8f0ff', p: [1.6, 2.7, 3.6, w], size: .032, per: R(.62, .78), gate: 40, open: 24, k: .8 })); many(5, () => D.add(S, 'ring', [x, .06, z], { c: '#c8e8ff', p: [4, 4, .3, 0], size: .3, per: R(1, 2), k: .4 })); }
-  many(9, (i) => D.add(S, 'butterfly', [R(-16, 14), .7, R(54, 66)], { c: ['#ff9a40', '#ffe070', '#8ad0ff', '#ff8ac8'][i % 4], p: [1.8, .8, 1.2, 0], size: .13 }));
-  many(10, (i) => D.add(S, 'leaf', [R(-20, 22), 4.2, R(50, 60)], { c: ['#78a058', '#c89048', '#ff9ac0'][i % 3], p: [R(.8, 2.2), 4.1, R(.3, 1), 0], size: .13, per: R(8, 14) }));
+  // (none in front of the monument's lettering)
+  many(9, (i) => D.add(S, 'butterfly', [i % 2 ? R(-16, -8.6) : R(5.8, 15), .7, R(54, 66)], { c: ['#ff9a40', '#ffe070', '#8ad0ff', '#ff8ac8'][i % 4], p: [1.8, .8, 1.2, 0], size: .13 }));
+  many(10, (i) => D.add(S, 'leaf', [i % 2 ? R(-20, -9.4) : R(5, 22), 4.2, R(50, 60)], { c: ['#78a058', '#c89048', '#ff9ac0'][i % 3], p: [R(.8, 2.2), 4.1, R(.3, 1), 0], size: .13, per: R(8, 14) }));
   many(12, () => D.add(S, 'glint', [-1.39, 2.6, 53.9], { c: '#fff0c0', p: [2.2, 1.6, .1, 0], size: R(.2, .34), per: R(5, 10) }));
   many(9, (i) => D.add(S, 'fairy', [-1.39 - 2.0 + i * .5, .30 + (i % 2) * .05, 54.42 + (i % 3) * .08], { c: '#ffb050', size: .13, k: 1.2 }));   // tea lights at the monument
   many(5, (i) => D.add(S, 'leaf', [R(-10, 6), .3, R(60, 63)], { c: '#f4ecd8', p: [R(5, 9), .05, R(-2, -1), i * 13], size: .20, per: 9, gate: 70, open: 10 }));
@@ -179,7 +180,7 @@ export function furnish(D, M, only) {
   many(5, (i) => D.add(B, 'fish', [-16 + i * 8, .05, 124 - i], { c: '#7a9ac8', p: [6, .85, 3, 0], size: .30, per: 7 + i * 1.7 })); many(5, (i) => D.add(B, 'ring', [-16 + i * 8, .04, 124 - i], { c: '#e8f4ff', p: [6, 3, .4, 0], size: .7, per: 3.5 + i * .6, k: .5 }));
   many(7, (i) => D.add(B, 'shadow', [0, .12, 92 + (i % 3) * .8 + Math.abs(i - 3) * .7], { c: '#2a1030', seed: .5 - Math.abs(i - 3) * .012, p: [64, 0, 16, 0], size: .62, per: 26, gate: 0 }));   // a flight of pelicans overhead
   many(6, (i) => D.add(B, 'butterfly', [R(-20, 20), .8, R(80, 88)], { c: ['#ff9a40', '#ffe070', '#ff8ac8'][i % 3], p: [2, .8, 1.4, 0], size: .13 }));
-  many(5, (i) => D.add(B, 'note', [9.95 + i * .1, 1.3, 98.6], { c: ['#ffffff', '#ffd070', '#ff9ac8'][i % 3], p: [R(-.4, .6), 1.6, 0, 0], size: .17, per: R(3, 4.5) }));   // the boombox
+  many(5, (i) => D.add(B, 'note', [7.55 + i * .16, 1.75, 101.4], { c: ['#ffffff', '#ffd070', '#ff9ac8'][i % 3], p: [R(-.2, .3), 1.5, 0, 0], size: .17, per: R(3, 4.5) }));   // the boombox
   // second pass: a pair of dolphins far out, a kite on its string, drinks in the sand catching the light, warm air over the bowl
   for (const dx of [0, 1.1]) { D.add(B, 'fish', [7 + dx, .1, 129.5 + dx * .5], { c: '#54708c', seed: .2, p: [14, 1.7, 2, 0], size: .85, per: 13 }); D.add(B, 'ring', [7 + dx, .05, 129.5], { c: '#e8f4ff', p: [10, 2, .5, 0], size: 1.3, per: 6.5, k: .5 }); }
   const kite = [16.4, 5.2, 91.8], hand = [13.4, .9, 96.2]; { let prev = hand; for (let i = 1; i <= 10; i++) { const f = i / 10, q = [hand[0] + (kite[0] - hand[0]) * f, hand[1] + (kite[1] - hand[1]) * f - .9 * Math.sin(Math.PI * f) * .6, hand[2] + (kite[2] - hand[2]) * f]; D.add(B, 'wire', prev, { c: '#fff4e0', p: [...q, 0], size: .012 }); prev = q; } }
