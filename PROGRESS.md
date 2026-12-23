@@ -1980,3 +1980,7 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 
 - DGG has five sub tiers; the club knew four, so a Tier V sub counted as Tier IV. Now it is 16 subs' worth: 2.5x size for 160 minutes (owner: "Fix Tier V"). `shared/core.js`, `club/3d-crowd.js`, `club/index.html`.
 - Checked by handing one sub event of each tier to a local page: 1 / 2 / 4 / 8 / 16 subs' worth, sizes 1.1 / 1.2 / 1.4 / 1.8 / 2.5, 0 page errors.
+
+## 23 Dec 2026 - One flag on the watch tower (Claude Opus 5.6)
+
+- Owner: "remove the one on the top". The mast and flag on the butterfly roof are gone (`blender/statics/beach.py`, `club/3d-details.js`, `club/art/statics-a/beach.glb`); the yellow flag at the railing stays. Looked at on the beach and in Sunset.
