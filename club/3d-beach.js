@@ -1798,6 +1798,12 @@ export function makeBeach(E) {
     [s.x, s.y] = bounded(s.x, s.y, s.z);
   }
   B.onCmd = (m) => {
+    // while a private add-on holds the room (B.still) a trip waits until the room is back (B.step)
+    if (B.held && (['beach', 'club', 'ending'].includes(m.cmd) || (m.cmd === 'sunsetBack' && B.later?.cmd === 'ending'))) {
+      B.later = m.cmd === 'club' ? null : { cmd: m.cmd === 'sunsetBack' ? 'beach' : m.cmd, at: performance.now() };
+      note(m.cmd + (B.later ? ': waits until the add-on is done' : ': already in the club'));
+      return true;
+    }
     // U2: a second click during the return must not reset the clock.
     if (m.cmd === 'sunsetBack') {
       if (B.mode !== 'ending' && B.mode !== 'ended' && pending !== 'ending') {
@@ -1830,7 +1836,7 @@ export function makeBeach(E) {
   // (placed there, not a long walk up). Nobody is removed; the club's camera and director take over.
   B.restart = () => {
     const was = B.mode;
-    gen++; pending = null; turn = null;
+    gen++; pending = null; turn = null; B.later = null;
     if (!C) { remember('club'); return was; }   // (the club isn't up yet: drop a waiting trip and remember the club, so recall() at build() doesn't go back to the beach; review of M48b)
     B.sup?.clear(); // R2
     stopEnding(); endLimbo(); partyMarks = null; clearBeachShot();
@@ -1897,6 +1903,11 @@ export function makeBeach(E) {
   };
   B.step = (t, dt) => {
     if (!C) return;
+    if (B.later && !B.held) {   // the trip the panel asked for while an add-on held the room, from the club's wide view (a Sunset older than 2 min is the beach, as in reconcileScene)
+      const l = B.later; B.later = null;
+      Object.assign(C.cam, clubCam(), { vx: 0, vy: 0, vz: 0 });
+      B.onCmd({ cmd: l.cmd === 'ending' && t - l.at > 120_000 ? 'beach' : l.cmd });
+    }
     if (B.mode === 'club') { settleReturns(t); if (P) stepCrossing(); return; }
     const rest = B.mode === 'toBeach' && !turn ? CAM_HOLD_MS : 0;
     const f = clamp((t - t0 - rest) / (turn?.duration ?? (B.mode === 'toClub' ? returnMs : SCROLL_MS)), 0, 1);

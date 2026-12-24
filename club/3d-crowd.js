@@ -2186,7 +2186,7 @@ export function makeCrowd(E) {
     const want = age > 3 * 3600_000 || !['club', 'beach', 'ending'].includes(s.want) ? 'club' : s.want;
     // (M48b) the panel's "Restart the scene": a page that missed it (or reloaded at the beach) jumps back at once too
     if (want === 'club' && s.how === 'restart' && B.mode !== 'club') { const said = restartScene(); ack(`caught up with the panel: ${said} (the panel sent "restart" ${Math.round(age / 1000)} s ago, before this page was connected)`); return; }
-    const have = ['ending', 'ended'].includes(B.mode) ? 'ending' : ['beach', 'toBeach'].includes(B.mode) ? 'beach' : 'club';
+    const have = B.later ? B.later.cmd : ['ending', 'ended'].includes(B.mode) ? 'ending' : ['beach', 'toBeach'].includes(B.mode) ? 'beach' : 'club';
     const cmd = want === 'ending' && age > 120_000 ? (have === 'ending' ? 'ending' : 'beach') : want;
     if (cmd === have) return;
     B.onCmd({ type: 'cmd', cmd, at: s.at, seq: 'scene' });
@@ -2224,7 +2224,7 @@ export function makeCrowd(E) {
     const W = life()?.weather;
     if (m.cmd === 'shower' && W) { W.until = t + rnd(60, 90) * 1000; W.next = W.until + rnd(8, 20) * 60_000; }
     else if (m.cmd === 'dry' && W) { W.until = 0; W.next = t + rnd(8, 20) * 60_000; }
-    else if (m.cmd === 'reload') setTimeout(() => location.reload(), rnd(0, 3000));
+    else if (m.cmd === 'reload') { const go = () => { if (window.club3d?.addons?.busy) setTimeout(go, 5000); else location.reload(); }; setTimeout(go, rnd(0, 3000)); }   // (after a private add-on, not in the middle of it)
     else if (['next', 'random', 'wide', 'follow', 'peek'].includes(m.cmd)) {
       events.interrupt('panel ' + m.cmd);
       if (m.cmd === 'next') { releaseHeld(); director.wantNext = true; }
@@ -2251,7 +2251,7 @@ export function makeCrowd(E) {
     if (m.cmd === 'runEvent' && picks.busy()) return showName(m.event) + ': waiting (' + picks.busy() + ')'; // Q5A
     if (m.cmd === 'runEvent') return SHOWS[m.event] ? `got "${showName(m.event)}", starting it (it waits up to 90 s for chatters it can cast)` : `unknown show ${m.event}`;
     if (m.cmd === 'follow') return m.found ? `following ${m.nick}` : `${m.nick} is not in the club${director.follow ? ` (still following ${director.follow.w.nick})` : ''}`;
-    if (m.cmd === 'reload') return 'reloading';
+    if (m.cmd === 'reload') return window.club3d?.addons?.busy ? 'reload: waits until the add-on is done' : 'reloading';
     if (m.cmd === 'peek' && m.peekSaid) return `peek ${m.spot}: ${m.peekSaid}`;
     return `${m.cmd}: done`;
   }
@@ -3075,8 +3075,14 @@ export function makeCrowd(E) {
   }
   // M44: what club/3d-beach.js drives (the club page's window.__club for club/beach.js)
   const beatAt = (t) => (t / 60000) * BPM;
-  // rest(): the wheelchairs are drawn in one batch per frame; while the crowd rests (3d-addon.js) none is left standing
-  const clubApi = { rest: () => { chairs?.begin(); chairs?.end(); }, rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
+  // rest(): the wheelchairs are drawn in one batch per frame; while the crowd rests (3d-addon.js) none is left standing.
+  // Confetti and waiting chat lines go too: nothing steps them until the crowd is back
+  const rest = () => {
+    chairs?.begin(); chairs?.end();
+    confetti.length = 0; if (confG) { confG.clearRect(0, 0, 960, 540); confCv.dirty = false; }
+    for (const w of walkers.values()) if (w.lines) w.lines.length = 0;
+  };
+  const clubApi = { rest, rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };

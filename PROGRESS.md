@@ -2027,3 +2027,10 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
 - `club/3d-beach.js`: `Beach.still(now, sun)` draws the picture below the club while an add-on holds the room and owns the camera (`3d-addon.js`); nobody walks, `sun` runs from night to sunset, `still(null)` puts everything back.
   Nothing else calls it: the club, the beach trip and Sunset are unchanged.
 - Checked: the whole tall scene from the club to the sea at night and at sunset, back to the normal club afterwards, 0 page errors.
+
+## 24 Dec 2026 - Private add-ons: the club waits its turn (Claude Opus 5.6)
+- While a private add-on holds the room, nothing from outside breaks into it: a beach trip or Sunset asked for on the panel starts when the add-on is done (`3d-beach.js`, `B.later`), a panel reload and the reload after a deploy wait
+  (`3d-crowd.js`, `3d-test.js`), a show asked for waits its usual 90 s and then plays, a running show ends first (`3d-addon.js`). The filter menu, free fly, zoom and the browser's own menu stay out of the way meanwhile.
+- Afterwards the room always comes back, also when an add-on fails: the beach is put back, and confetti and chat lines that piled up are cleared. "Restart the scene" no longer shows the club's bubbles over an add-on.
+- Without an add-on nothing changes.
+- Checked in the browser: beach trip, reload, restart, a chatter show and fireworks asked for from the panel during an add-on and what happens after it; the normal club before and after; 0 page errors.

@@ -2030,7 +2030,9 @@ addEventListener('keydown', (ev) => {
 });
 addEventListener('keyup', (ev) => keys.delete(ev.key.toLowerCase()));
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
-addEventListener('mousedown', (ev) => { if (ev.button === 2 && flyOK()) { if (mode !== 'fly') toFly(); look = true; } });
+// while a private add-on is open, the bars beside the picture do nothing either (no browser menu, no free fly, no zoom)
+addEventListener('contextmenu', (ev) => { if (addons?.busy && (ev.target === document.body || ev.target === document.documentElement)) ev.preventDefault(); });
+addEventListener('mousedown', (ev) => { if (ev.button === 2 && flyOK() && !addons?.busy) { if (mode !== 'fly') toFly(); look = true; } });
 addEventListener('mouseup', (ev) => { if (ev.button === 2) look = false; });
 addEventListener('mousemove', (ev) => {
   if (!look || mode !== 'fly') return;
@@ -2038,7 +2040,7 @@ addEventListener('mousemove', (ev) => {
   flyCam.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
 });
 addEventListener('wheel', (ev) => {
-  if (!flyOK() || mode === 'qd' || !ev.deltaY) return;
+  if (!flyOK() || addons?.busy || mode === 'qd' || !ev.deltaY) return;
   const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
   if (mode === 'page') {
     if (!['ending', 'ended'].includes(window.Beach?.mode)) wheelZoom = Math.max(1, Math.min(6, wheelZoom * factor));
@@ -2629,10 +2631,11 @@ function settleRoom() {
     look: window.ClubLook?.current?.() ?? '', mirrored: mirror?.count() ?? null, heightMap: HM.data ? `${HM.filled} px` : 'ray casts', mode,
     res: resText() });   // (owner, 13 Dec 2026: the panel shows each open page's render resolution)
   crowd.startState(window.stats);
-  // a new deploy reloads open pages by itself (checked every 30 s), as the club page
+  // a new deploy reloads open pages by itself (checked every 30 s), as the club page; with a private add-on
+  // open it waits until that is over (ver stays the old one, so the next check asks again)
   let ver = null;
   setInterval(async () => {
-    try { const v = (await (await fetch('/version', { cache: 'no-store' })).json()).version; if (ver && v !== ver) location.reload(); ver = v; } catch { /* server restarting */ }
+    try { const v = (await (await fetch('/version', { cache: 'no-store' })).json()).version; if (ver && v !== ver) { if (addons?.busy) return; location.reload(); } ver = v; } catch { /* server restarting */ }
   }, 30_000);
 })();
 // the club label (the page's #label): the club's name, live chat, which model

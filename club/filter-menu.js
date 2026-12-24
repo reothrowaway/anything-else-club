@@ -78,6 +78,7 @@
     timer = setInterval(refresh, 2000);
   }
   window.addEventListener('keydown', e => {
+    if (!dialog?.open && window.club3d?.addons?.busy) return;   // a private add-on has the keyboard (its text fields too)
     if (e.shiftKey && e.code === 'KeyF' && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) toggle();
     } else if (dialog?.open) {

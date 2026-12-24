@@ -2,7 +2,7 @@
 // folder and, on the hosted clubs, hands them out only after the panel password. While one holds the room, the crowd rests (nobody is lost: chat goes
 // on filling the club) and the add-on moves the camera and draws its own things. Other viewers keep the normal club.
 export function makeAddons(club) {
-  const KEY = 'clubPanelKey', A = { club, active: null, get holds() { return !!A.active; }, get fps() { return A.active ? A.active.fps ?? 60 : null; } };   // (fps: the frame rate cap while one runs; 0 = none)
+  const KEY = 'clubPanelKey', A = { club, active: null, get holds() { return !!A.active; }, get busy() { return busy || !!A.active; }, get fps() { return A.active ? A.active.fps ?? 60 : null; } };   // (fps: the frame rate cap while one runs; 0 = none; busy: from the key press until it is over)
   const saved = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
   async function open(code) {
     let r = await fetch(`/x/${code}`, { cache: 'no-store' }).catch(() => null);
@@ -32,14 +32,20 @@ export function makeAddons(club) {
     try {
       const x = await open(e.code);
       if (x?.entry) { const m = await import(x.entry); await m.start(club, { hold, release }); }   // (busy until it is over)
-    } catch (err) { console.warn('add-on', err); } finally { busy = false; }
+    } catch (err) { console.warn('add-on', err); } finally { busy = false; release(); }   // (release: one that failed must not keep the room)
   });
   const hidden = () => { for (const w of club.crowd().walkers.values()) { w.shown = false; for (const o of [w.sprite, w.glow, w.hat, w.drink, w.seatDrink, w.reflMesh, w.seaMesh, w.aura, w.duelRing]) if (o) o.visible = false; if (w.tagOn) { w.tagOn = false; w.tag.style.display = 'none'; } } };
   const layers = (v) => { for (const l of [club.bubbles, club.evLayer]) l.style.visibility = v; };
-  function hold(run) { A.active = run; layers('hidden'); hidden(); club.api().rest?.(); }
-  function release() { if (!A.active) return; A.active = null; layers(''); club.reset(); }
+  // a running or waiting show ends first: nothing steps it while the crowd rests (its lights and props would stand still)
+  function hold(run) { const ev = club.api().events; if (ev) { ev.queue = null; ev.interrupt('add-on'); } A.active = run; layers('hidden'); hidden(); club.api().rest?.(); }
+  // a show asked for while the crowd rests: the usual 90 s wait counts from when it was first seen here (its own time starts again whenever the tab is shown)
+  const waiting = () => { const q = club.api().events?.queue; if (q) q.seen ??= performance.now(); };
+  function dropOld() { const ev = club.api().events, q = ev?.queue; if (q && performance.now() - (q.seen ?? q.at) > 90_000) { ev.queue = null; ev.status = 'idle'; } }
+  // the beach is put back here too, in case the add-on stopped before it could; rest() drops the confetti and chat lines that piled up meanwhile
+  function release() { if (!A.active) return; A.active = null; layers(''); dropOld(); const b = window.Beach; if (b?.held) { b.crossing = null; b.still?.(null); } club.api().rest?.(); club.reset(); }
+  // (step hides the two layers again: 'restart the scene' on the panel shows them)
   // from the page's frame: instead of the crowd's step, for the walk-behind pieces, and after the picture
-  A.step = (now, dt) => { hidden(); try { A.active.step?.(now, dt); } catch (e) { console.warn('add-on step', e); } };
+  A.step = (now, dt) => { hidden(); if (club.bubbles.style.visibility !== 'hidden' || club.evLayer.style.visibility !== 'hidden') layers('hidden'); waiting(); try { A.active.step?.(now, dt); } catch (e) { console.warn('add-on step', e); } };
   A.boxes = () => A.active?.boxes?.() || [];
   A.after = (now, dt) => { try { A.active.after?.(now, dt); } catch (e) { console.warn('add-on draw', e); } };
   A.open = (code) => open(code);
