@@ -2022,3 +2022,8 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   server answers with an HttpOnly cookie for `/x` only. No password set on a hosted club = closed. Sound, fonts and models are revalidated by ETag like pictures.
 - `club/deploy/deploy.sh`: the services know the folder; the script itself uploads nothing private.
 - Checked: every private file answers 401 without the cookie, with a wrong password and with a forged cookie; path tricks answer 404; the club without an add-on draws and behaves as before.
+
+## 24 Dec 2026 - Private add-ons can show the club and the beach together (Claude Opus 5.6)
+- `club/3d-beach.js`: `Beach.still(now, sun)` draws the picture below the club while an add-on holds the room and owns the camera (`3d-addon.js`); nobody walks, `sun` runs from night to sunset, `still(null)` puts everything back.
+  Nothing else calls it: the club, the beach trip and Sunset are unchanged.
+- Checked: the whole tall scene from the club to the sea at night and at sunset, back to the normal club afterwards, 0 page errors.

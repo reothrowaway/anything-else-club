@@ -1935,6 +1935,15 @@ export function makeBeach(E) {
     if (boxArt) liftNames();
   };
 
+  // 24 Dec 2026: for a private add-on that holds the room (3d-addon.js): the club and the beach shown together. Nobody walks,
+  // the add-on owns the camera and says how far the sun is down (0 night, 1 sunset); still(null) puts everything back.
+  B.still = (t, sun = 0) => {
+    if (!C || !cv || B.mode !== 'club') return false;
+    if (t == null) { if (B.held) { B.held = false; B.active = false; B.sun = 0; B.clubHidden = false; show(false); } return true; }
+    B.held = true; B.active = true; B.sun = clamp(sun, 0, 1); B.clubHidden = C.cam.y - 540 / C.cam.z > CLUB_H + 4;
+    draw(t); return true;
+  };
+
   // ---------- the stream-ending video ----------
   // the ending: the live beach fades into the video's first frame, paused, with the chatters drawn over it at the same
   // places; then it plays (no sheep in either since beach-b).
