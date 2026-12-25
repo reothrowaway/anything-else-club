@@ -3,6 +3,8 @@
 // At mix=0 even points behind the sensor are visible from the shifted ray origins.
 import { fireworksUniforms, skyShader, washShader } from './3d-fireworks.js';
 import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
+import { LIT, shoreLight, shoreUniforms } from './3d-light.js';
+import { bankShadows, sunSky, sunCoast } from './3d-sunburst.js';
 
 export function makeCamera(T, spec, samples) {
   const camera = new T.Camera(), next = new T.Quaternion();
@@ -105,7 +107,8 @@ export async function makeEnding(E) {
     damp.minFilter=damp.magFilter=T.NearestFilter;
     damp.needsUpdate=true;
   }
-  const uniforms = {...fireworksUniforms,o0,ux,uy,dd,plate,seen,time,opening,size,skim,noise:{value:noise},mirrorMap:{value:mirror.texture},
+  const sunburst={value:0};
+  const uniforms = {...fireworksUniforms,...shoreUniforms,sunburst,o0,ux,uy,dd,plate,seen,time,opening,size,skim,noise:{value:noise},mirrorMap:{value:mirror.texture},
     damp:{value:damp},shore:{value:shore},cove:{value:cove},portrait:{value:portrait},
     lights:{value:spec.torch.slice(6).map(v=>new T.Vector4(...v))}};
   const rays = `
@@ -115,11 +118,12 @@ export async function makeEnding(E) {
     }`;
   const screen = new T.PlaneGeometry(2,2);
   const skyMesh = new T.Mesh(screen,new T.ShaderMaterial({
-    uniforms:{...fireworksUniforms,panorama:{value:panorama}}, depthWrite:false, depthTest:false,
+    uniforms:{...fireworksUniforms,sunburst,panorama:{value:panorama}}, depthWrite:false, depthTest:false,
     vertexShader:rays+`
       void main(){ ray=direction(position.xy); gl_Position=vec4(position.xy,1.,1.); }`,
     fragmentShader:`
       ${skyShader}
+      ${LIT ? sunSky : ''}
       uniform sampler2D panorama;
       varying vec3 ray;
       void main(){
@@ -130,6 +134,8 @@ export async function makeEnding(E) {
         float angle=atan(d.y,d.x);
         float shaft=pow(.5+.5*cos(angle*31.+.65*sin(13.*angle)),4.)*exp(-4.*length(d))*smoothstep(0.,.04,d.y);
         vec3 c=texture2D(panorama,vec2(u,v)).rgb;
+        ${LIT ? `c=mix(c+vec3(.135,.076,.045)*shaft,honeySky(c,d,angle,v),sunburst);
+        shaft=0.;` : ''}
         c+=burst(vec2((.425-u)*6.7+.60, (v-.132)*3.9));
         gl_FragColor=vec4(c+vec3(.135,.076,.045)*shaft,1.);
       }`
@@ -151,7 +157,7 @@ export async function makeEnding(E) {
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
     }`;
   const coastMaterial={
-    defines:{ DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', ROLLING_SEA:E.q.get('searoll')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
+    defines:{ SUNBURST:LIT, DAMP_EDGE:!!damp, SEA_CRESTS:E.q.get('b5')!=='0', ROLLING_SEA:E.q.get('searoll')!=='0', CLUB_LIGHTS:club, HOT_CORE:s5 },
     uniforms,side:T.DoubleSide, vertexShader:coastVert,
     fragmentShader:`
       varying vec3 ray,p;
@@ -164,6 +170,7 @@ export async function makeEnding(E) {
       uniform sampler2D damp,shore,portrait;
       uniform vec2 cove;
       uniform vec4 lights[6];
+      ${LIT ? shoreLight+sunCoast : ''}
       // The camera crosses the shoreline looking out to sea. Let scattered
       // light reach crests beyond a foreground lamp as well as those between
       // it and the eye. Fade the column as the viewer passes the lamp.
@@ -232,6 +239,13 @@ export async function makeEnding(E) {
         // Static white surf cards float beyond the shallows at grazing angles.
         // The beach plate carries the opening surf, the cove has its own swash.
         if(tag==8.) discard;
+        #ifdef SUNBURST
+          if(tag==0. || tag==7.){
+            float coast=1.-smoothstep(-36.,-26.,p.x);
+            vec3 warm=c*vec3(1.05,.69,.49)+vec3(.105,.029,.006)*max(0.,shade);
+            c=mix(c,mix(warm,honeyProps(c,n,r),coast),sunburst);
+          }
+        #endif
         if(tag>=1. && tag<=5.){
           float incidence=clamp(-r.z,0.,1.);
           float horizon=1.-smoothstep(0.,.32,incidence);
@@ -249,6 +263,11 @@ export async function makeEnding(E) {
             float a=smoothstep(.04,.31,incidence);
             vec4 h=mix(fleck,chop,a);
             float band=abs(q.x+.026*(swell.b-.5))/(.017+.31*incidence), gleam=0.;
+            #ifdef SUNBURST
+              // Widen the light cone only. Keep the approved wave cells,
+              // drift, beat and footprint on the two sheets below.
+              band*=mix(1.,(.017+.31*incidence)/(.058+.292*incidence),sunburst);
+            #endif
             #ifdef ROLLING_SEA
               // 23 Dec 2026 (owner: near the sun "the waves and imperfections on the water are static while the camera moves"). They were painted onto
               // the view out there. Now the waves and the light on them lie on the sea itself at every distance, roll toward the viewer (long ones
@@ -285,6 +304,9 @@ export async function makeEnding(E) {
             c+=vec3(.067,.064,.071)*(slope+.48*(swell.g-.5));
             c+=vec3(1.38,.94,.46)*sun+vec3(.43,.21,.08)*glaze*(.45+slope);
             c+=vec3(.14,.08,.08)*exp(-band*.52)*step(.3,-r.x);
+            #ifdef SUNBURST
+              c=mix(c,honeySea(incidence,slope,band,glaze,sun,h,swell),sunburst);
+            #endif
             #ifdef SEA_CRESTS
               // B5: only the short tops of the chop riding a longer swell.
               float dash=smoothstep(.62,.84,swell.r)*smoothstep(.66,.88,chop.g);
@@ -299,6 +321,7 @@ export async function makeEnding(E) {
           }
           if(tag>=4.){
             float reflection=.42;
+            float dampness=0.;
             #ifdef DAMP_EDGE
               vec2 local=(p.xy-cove)/vec2(24.,12.);
               float edge=max(abs(local.x),abs(local.y));
@@ -310,19 +333,26 @@ export async function makeEnding(E) {
                 // at native art resolution. Only the edge gets stippled.
                 vec2 coord=vec2(p.x*16.,(p.y+.34*p.x)*38.);
                 vec2 grain=textureLod(noise,(floor(coord)+.5)/256.,0.).rg-.5;
-                vec2 cell=mod(floor(uv*vec2(960.,540.)),2.);
+                vec2 cell=mod(floor(${LIT ? 'coord' : 'uv*vec2(960.,540.)'}),2.);
                 float rank=2.*abs(cell.x-cell.y)+cell.y-1.5;
                 float level=p.z+.025*grain.x+.012*grain.y+.005*rank-.068*wet+.028*smoothstep(.15,.43,edge);
                 float dry=.5*(step(.337,level)+step(.365,level));
                 vec3 sand=mix(vec3(.736,.466,.458),vec3(.985,.714,.54),dry);
                 mask*=smoothstep(.13,.22,p.z)*(1.-smoothstep(.49,.60,p.z));
                 c=mix(c,sand+.019*grain.y,mask);
+                dampness=mask*(1.-dry);
                 reflection+=.30*mask*(1.-dry);
               }
+            #endif
+            #ifdef SUNBURST
+              c=mix(c,honeySand(c,r,n,swell,chop,dampness),sunburst);
             #endif
             vec4 image=texture2D(mirrorMap,uv+ripple*.17);
             c=mix(c,image.rgb,image.a*reflection);
           }
+          #ifdef SUNBURST
+            if(tag==2. || tag==3.) c=mix(c,c*vec3(1.13,.69,.47),sunburst);
+          #endif
           if(tag<=3. && skim>0.){
             vec4 image=texture2D(mirrorMap,uv+(tag==2.?vec2(0.):ripple));
             c=mix(c,image.rgb,image.a*(tag==2.?.15:.76));
@@ -380,6 +410,9 @@ export async function makeEnding(E) {
           vec2 dep=texture2D(seen,vec2(t.x,1.-b.y/2688.)).rg;
           if(all(greaterThanEqual(t,vec2(0.))) && all(lessThanEqual(t,vec2(1.))) && (opening>.98 || dep.y<.5 || dot(d,dd)<=dep.x+.35)){
             vec3 painted=texture2D(plate,t).rgb;
+            #ifdef SUNBURST
+              painted=litShore(painted,b);
+            #endif
             float margin=min(min(t.x,t.y),min(1.-t.x,1.-t.y));
             vec4 image=texture2D(mirrorMap,uv+(swell.rg-.5)*vec2(.009,.003));
             painted=mix(painted,image.rgb,image.a*(tag==1.||tag==3.?.65:.08));
@@ -388,6 +421,11 @@ export async function makeEnding(E) {
         }
         if(tag==1. && fwLight.w>0.) c+=.34*sweep(uv.x,smoothstep(.35,.8,swell.r));
         gl_FragColor=vec4(c,1.);
+        #ifdef SUNBURST
+          // Carry the backlit silhouette in the spare alpha channel to
+          // the existing bloom taps. It follows the moving leaves too.
+          if(tag==0. || tag==7.) gl_FragColor.a=1.-sunburst*(1.-smoothstep(-36.,-32.,p.x));
+        #endif
       }`
   };
   // Cast from the actual umbrella canopies, tower and fire pit onto the
@@ -398,6 +436,7 @@ export async function makeEnding(E) {
   // A stencil bit distinguishes visible blockers from ring-bearing surfaces
   // (water, sand and towels, including their trim up to .094 m).
   const blockers=s5 ? [] : null;
+  const palms=LIT ? [] : null;
   // ST1 (23 Dec 2026): the redesigned tower, net posts, torches, fire bowl and barrels stand in this set too (adopt(), below). Leave the old ones out;
   // their shadows stay, they fall the same way.
   const round=[[-12.36,86.47,.3],[-9.32,94.83,.3],[-18.58,115.14,.42],[-12.89,114.06,.42],[-2.11,111.78,.42],[8.32,110.10,.42],[16.32,109.02,.42],[2.48,102.53,1.2],
@@ -412,6 +451,8 @@ export async function makeEnding(E) {
   let baseCount=0;
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i], y=xyz[3*j+1], z=xyz[3*j+2], tag=tags[4*j+3];
+    if(palms && (tag===0 || tag===7) && xyz[3*j]<-32 && xyz[3*j]>-82 && y<-94)
+      palms.push(j,ix[i+1],ix[i+2]);
     const prop=y < -77 && y > -116 && (tag===0||tag>=6&&tag!==8);
     if(prop && Math.abs(xyz[3*j])<29 && z>.10) casters.push(j,ix[i+1],ix[i+2]);
     if(blockers){
@@ -422,6 +463,8 @@ export async function makeEnding(E) {
       else { ix[baseCount++]=j; ix[baseCount++]=b; ix[baseCount++]=c; }
     }
   }
+  const shadows=LIT && bankShadows(T,renderer,pose(0),geometry,palms);
+  if(shadows) uniforms.silhouettes={value:shadows.texture};
   scene.add(new T.Mesh(geometry,new T.ShaderMaterial(coastMaterial)));
   if(blockers){
     ix.set(blockers,baseCount);
@@ -470,8 +513,18 @@ export async function makeEnding(E) {
       uniform vec2 size;
       vec3 bright(vec2 d){return max(vec3(0.),texture2D(picture,v+d/size).rgb-.69);}
       void main(){
+        ${LIT ? `
+        vec4 center=texture2D(picture,v);
+        vec4 left=texture2D(picture,v+vec2(-4.,-2.)/size);
+        vec4 top=texture2D(picture,v+vec2(-2.,4.)/size);
+        vec3 glow=bright(vec2(4.,2.))+bright(vec2(2.,-4.))
+          +max(vec3(0.),left.rgb-.69)+max(vec3(0.),top.rgb-.69);
+        float edge=max(0.,.39*left.a+.44*top.a-center.a);
+        vec3 c=center.rgb+vec3(1.17,.73,.147)*edge;
+        ` : `
         vec3 c=texture2D(picture,v).rgb;
         vec3 glow=bright(vec2(4.,2.))+bright(vec2(-4.,-2.))+bright(vec2(-2.,4.))+bright(vec2(2.,-4.));
+        `}
         gl_FragColor=vec4(c+.111*glow,fade);
       }`
   }));
@@ -519,6 +572,7 @@ export async function makeEnding(E) {
       // E1 rate (2*pi rad per second, was (t%period)*2*pi) through 2*pi*k*fract(time): integer k, so no jump at the wrap.
       time.value=this.ambient;
       opening.value=1-T.MathUtils.smoothstep(t,2.4,6.6);
+      sunburst.value=T.MathUtils.smoothstep(t,2.4,14.4);
       skim.value=T.MathUtils.smoothstep(t,3.5,6)*(1-T.MathUtils.smoothstep(t,17.2,19.5));
       shade.visible=reflected.visible=t<17;
       if(glow) glow.visible=skim.value>0;
@@ -576,7 +630,7 @@ export async function makeEnding(E) {
         this.seconds=0;
         if(failed) throw Error('Sunset shader failed during warm-up');
       } catch(error) {
-        const resources=new Set([target,mirror,panorama,portrait,noise,damp,shore]);
+        const resources=new Set([target,mirror,panorama,portrait,noise,damp,shore,shadows || null]);
         for(const root of [scene,reflections,quad]) root.traverse(obj=>{
           if(obj.geometry) resources.add(obj.geometry);
           if(obj.material) resources.add(obj.material);
@@ -663,6 +717,7 @@ function makeSurf(T,scene,bytes,packed,foam,time,noise,damp){
         float bubbles=smoothstep(.46,.79,n.g*.57+lace.r*.43);
         float pearl=clamp(rim+sheet*(.16+.76*bubbles),0.,1.);
         vec3 tint=mix(vec3(.58,.51,.69),vec3(1.,.923,.85),pearl);
+        ${LIT ? 'tint=mix(vec3(1.,.48,.10),vec3(1.,.94,.69),pearl)*1.4;' : ''}
         float holes=mix(smoothstep(.26,.65,n.b),1.,breaking);
         float alpha=(.24*sheet+.82*pearl)*holes*(.38+.62*breaking);
         gl_FragColor=vec4(tint,amount*alpha);
@@ -750,6 +805,7 @@ function swash(T,scene,vertices,amount,time,noise,damp){
         vec3 n=texture2D(noise,(shore.xy*vec2(4.,15.)-vec2(0.,5.)*mod(time,256.))/256.).rgb;
         float flecks=smoothstep(.57,.85,n.g*.64+n.r*.36);
         vec3 wet=mix(vec3(.10,.31,.40),vec3(.87,.64,.68),u);
+        ${LIT ? 'wet=mix(vec3(.32,.20,.12),vec3(1.,.53,.125),u)+vec3(.88,.48,.06)*flecks;' : ''}
         float veil=smoothstep(.03,.46,u)*(1.-smoothstep(.80,1.,u+.06*(n.b-.5)));
         gl_FragColor=vec4(wet+vec3(.27,.20,.14)*flecks,amount*veil*(.68+.21*n.b));
       }`
