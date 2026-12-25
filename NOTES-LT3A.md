@@ -1,0 +1,33 @@
+# LT3A · Crossfade and the three dance floor looks
+
+25 Dec 2026 · Codex 01a2aae0-421b-77e0-8832-2f16059cd16b · `wt/lt-club` · `astra-lt-club` · base `fbd789d6f6fd11bbe0d96381f4d4b340b7d6e6e7`
+
+Local work only. Claude owns integration, independent review, performance checks and shipping. No commit, merge, push, deploy or progress log edit.
+
+## What changed
+
+- `club/3d-crossfade.js` owns the cue and the material and reflection shading. Six beams start at the actual lenses. Crossfade keeps them quiet over the checkerboard. Activating the floor lowers the house over one second. Reversing the switch keeps the current fade position. Quickdraw brings the house back in 0.3 s and clears the ordinary beams for the duel.
+- The clock uses Unix time modulo 135 seconds. Each look holds for 40 seconds and eases into the next for five. A local page clock would have started at a different phase on every load. The three checks are `?downlook=1`, `?downlook=2` and `?downlook=3` with the dance floor active. `?lighting=old` retains the earlier picture and button.
+- `club/3d-party.js` uses the existing 48 tile samples, six shafts and mirror ball for diagonal blue bands, nested amber rectangles and split pink and lime stripes. The real tile colors still light dancers. `club/3d-crowd.js` uses the same sampling footprint for a soft falloff to dimmer guests outside the grid. The beach keeps its fire ring and boombox.
+- `club/3d-test.js` wires the baked room, mirror returns and wet surfaces. A per-vertex group identifies a lamp even when it shares its material with furniture. The cached mirror sees a constant house level. Its contribution falls away in the receiving shader, while the truss, tile and exterior streaks keep their own colors. This works even when the camera never moves. Existing bloom and local halos read the dimmed source colors. The trip uses the existing sunset blend. The road seam eases in as the view passes the bottom of the club.
+- `club/3d-details.js` and `club/3d-life.js` fade practical lights, glints, haze and small props and retire the overlapping sweep cards and lasers on the new path. Club-only shader changes to the batched props cover the shell lights, canopy, truss lenses and additive lamp halos. The street lamps stay on. `club/3d-screen.js` takes the message board to 35% in both the room and HD overlay. The sign stays at 16%. The other LT2 levels apply to the emitted light, with separate reflected fill to keep the fixtures legible.
+
+## Cost
+
+No new render targets, textures, texture taps, full-screen passes or per-guest draws. One existing rig draw now also runs with lights up. The old six head and six beam sprite draws are skipped on the new path. The detail batches lose 22 beam, pool and laser instances. The same fixture field draw includes 35 more lobes (210 vertices), still cached with lights up and using the existing 24 Hz ceiling while active. Static mirror cadence is unchanged. The new baked group attribute takes one byte per vertex before batching. The room shader adds color arithmetic, falloff and a procedural fleck pattern. The CPU reuses the color arrays, uniforms, tiles, shafts and facets. No timing runs.
+
+## Checks and pictures
+
+All files below are local in `qa/lt-club/`. The comparison is [draft | live](qa/lt-club/draft-live.jpg) and the [six-frame strip](qa/lt-club/fade-strip.png) runs left to right. The first frame is the wide still immediately before the switch. Five samples of the same live fade follow. Each of the four wide views and three close views is 1920 × 1080 with names and bubbles hidden.
+
+- `up.png`, `down-1.png`, `down-2.png`, `down-3.png` use the draft framing (`widezoom=1`). The 4× shots are `zoom-floor.png`, `zoom-bar-down.png` and `zoom-booths-down.png`. The shots use real chat with `everyone=1`. The local server on 18780 connected to DGG itself and subscribed to Kick. No Kick chatter appeared during the final stills. The owner's separate 18765 relay was offline and was left alone.
+- 01 caught washed-out beams and used the page's tighter default crop. 02 and 03 compare the full room, first with too much baked pink spill and then with stronger individual returns. A height cutoff crossed the shells in 03. The final shader eases the shading across the upper props. A real combo triggered a conga during 04, so the final captures hold the camera and disable automatic congas.
+- Muted headless Edge through `tools/edgeguard.mjs`, one browser at a time. Three fresh pinned loads completed with zero page or shader errors. The switch reversed at 0.404 and returned to 1 without resetting. Turning off the ball zeroed both the sweep and the projected flecks. Quickdraw reached zero party level while active and returned to 1 after interruption. Checked 540p and the return to 1080p. The earlier pass covered both old states, rain and fireworks in both states, a conga, a beach trip and the return with the floor active. The fire ring followed the switch on the beach.
+- `clock.mjs` checked the actual cue over 4,051 samples spanning one cycle. The holds matched pinned pages, independently started clocks agreed and the six boundaries were continuous, including the wrap. Maximum adjacent tile channel change was 0.0484 in linear light. Reversal and duel assertions passed. `node --check` passed on all changed JavaScript and local QA scripts. `git diff --check` passed.
+- The last run selected each of the 12 filters in turn while the party was active. Rendering continued with no console or page errors. Free fly, the director, 53 walkers with lights down and 54 with lights up are recorded in `06-*.png`. The QA server was stopped by its verified PID. No matching Edge processes remained.
+
+## Differences and open checks
+
+The live wet floor has more broken, moving streaks than the draft, with stronger reflections directly below the grid. The medallion remains darker than the illustrated gold rim. At full crowd density people can cover the lenses and the beams, especially on the left. The live furniture, traffic, lettering and guest art are unchanged. Existing baked colors remain visible under reflected light. The figures in the draft table are lighting gains, not target pixel brightness after grading.
+
+The pinned wide shots have 17–29 walkers. The additional crowd shots cover the requested fuller room. Kick participation, independent visual approval, final combined shore and sunset transitions, the private add-on and performance remain unverified. The illustrated drafts use exact 2×2 blocks. Live shots preserve the page's actual 1080p renderer and existing 540p pixel mode. Filter coverage was a functional smoke test. Rollback was checked visually in both states without a frame-identical comparison of a moving crowd.

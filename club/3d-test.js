@@ -12,6 +12,8 @@ import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeFireworks, fireworksUniforms, flare, clubSky, shoreSky, washShader } from './3d-fireworks.js';
 import { makeCrowd } from './3d-crowd.js';
 import { power as partyPower, tiles as partyTiles, stepParty, makeRig, mirrorSweep, sandCue, sandShader } from './3d-party.js'; // U1
+import { LIT } from './3d-light.js';
+import { house, declarations, lightRoom, lightStatics, addSpill, spillVertex, wetLight } from './3d-crossfade.js';
 import { makeScreen } from './3d-screen.js';
 import { makeLife, limboImage } from './3d-life.js';
 import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
@@ -221,24 +223,24 @@ function makeFixtureField(emitters) {
   const ray = new THREE.Raycaster(), foot = new THREE.Vector3();
   const axis = pageCam.getWorldDirection(new THREE.Vector3());
   const perPixel = (pageCam.right - pageCam.left) / W;
-  function aperture(x,y,w,h,hex,power,height,pool=.12) {
+  function aperture(x,y,w,h,hex,power,height,pool=.12,id=height < 0 ? -2 : -1) {
     ray.setFromCamera(new THREE.Vector2(2*x/W-1,1-2*y/H),pageCam);
     ray.ray.at((height-ray.ray.origin.y)/ray.ray.direction.y,foot);
     lobe({position:foot.toArray()},new THREE.Color(hex).toArray(),w*perPixel,
-      h*perPixel/Math.abs(axis.y),power,pool);
+      h*perPixel/Math.abs(axis.y),power,pool,id);
   }
   const roadLamps = [[73,705],[269,955],[549,1008],[1282,868],[1815,759],[741,895],
     [893,869],[1041,838],[1218,810],[1437,768],[1573,742],[1707,714]];
   roadLamps.forEach(([x,y],i) => {
     const warm = i < 5 || (i >= 6 && i <= 8);
-    aperture(x,y,i<5?36:29,i<5?294:275,warm?0xffcc9a:0xff72ce,warm?2.45:1.75,-.36,.23);
-    if (i<5 || i===6 || i===7) aperture(x-13,y+10,21,220,0xf45bbb,.68,-.36);
+    aperture(x,y,i<5?36:29,i<5?294:275,warm?0xffcc9a:0xff72ce,warm?2.45:1.75,-.36,.23,i<5 ? -2 : -7);
+    if (i<5 || i===6 || i===7) aperture(x-13,y+10,21,220,0xf45bbb,.68,-.36,.12,i<5 ? -2 : -7);
   });
   for (const [x,y] of [[824,899],[1660,763]]) aperture(x,y,39,203,0x68d4ff,1.9,-.36);
   // M41: the left street (0-280, 650-1000) has several orange and pink returns from the west wall's lit windows and
   // its lamps in the target; pass 3 had one
   for (const [x,y,w,h,col,k] of [[132,792,22,170,0xffa25a,1.55],[164,852,20,150,0xfc5ccf,1.25],[104,748,18,120,0xff7ad0,.95],
-    [226,905,20,120,0xffb070,1.1],[268,968,26,110,0xffc890,1.6]]) aperture(x,y,w,h,col,k,-.36);
+    [226,905,20,120,0xffb070,1.1],[268,968,26,110,0xffc890,1.6]]) aperture(x,y,w,h,col,k,-.36,.12,-7);
   for (const [x,y] of [[577,941],[1385,792]]) aperture(x,y,21,153,0xfc60d9,1.15,-.36);
   for (const [x,y] of [[287,566],[813,466]]) {
     aperture(x-4,y,22,105,0xffac6e,1.7,.008);
@@ -263,10 +265,10 @@ function makeFixtureField(emitters) {
       // M40: the balustrade globes return amber (the target's), weaker than M39's pale lavender columns
       if (id > 12) lobe(globe, [1.0, .52, .16], .47, 4.7, .32, .10);
     } else if (/^Truss\.\d\.\d\.Head$/.test(node)) {
-      lobe(parts[0], parts[0].color_linear, .58, 4.7, .90, .43);
+      lobe(parts[0], parts[0].color_linear, .58, 4.7, .90, .43, node.startsWith('Truss.1') ? -3 : -4);
     } else if (/^Bay\.Shimmer\./.test(node)) {
       const part = parts.reduce((a,b) => a.strength > b.strength ? a : b);
-      lobe(part, part.color_linear, .60, 9.5, 1.15, .16);
+      lobe(part, part.color_linear, .60, 9.5, 1.15, .16, -2);
     } else if (/^Dance tile .*row 6 col [1-8]$/.test(node)) {
       // M40: vivid pink and cyan returns under the dance floor's front edge (weaker than pass 1's mirror image)
       const c = parts[0].color_linear, m = Math.max(...c, 1e-4);
@@ -275,14 +277,15 @@ function makeFixtureField(emitters) {
       lobe(parts[0], c.map((v) => (v / m) ** 1.6 * m), .48, 3.9, 2.7, .07, tileId);
     }
   }
+  if (LIT) addSpill(aperture);
   const geo = new THREE.BufferGeometry();
   for (const [name,data,size] of [['position',pos,3],['tint',color,3],['shape',shape,3],['uv',coords,2]])
     geo.setAttribute(name,new THREE.Float32BufferAttribute(data,size));
   geo.setAttribute('tileId', new THREE.Float32BufferAttribute(tileIds, 1));
   spillShader = new THREE.ShaderMaterial({
-    uniforms: { partyPower, partyTiles, eye: {value:new THREE.Vector3()}, direction: {value:new THREE.Vector3()}, perspective: {value:false} },
+    uniforms: { ...house, partyPower, partyTiles, eye: {value:new THREE.Vector3()}, direction: {value:new THREE.Vector3()}, perspective: {value:false} },
     side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 tint, shape;
+    vertexShader: `${LIT ? declarations : ''}\nattribute vec3 tint, shape;
       attribute float tileId; uniform float partyPower; uniform vec3 partyTiles[48];
       uniform vec3 eye, direction; uniform bool perspective;
       varying vec3 vTint, vShape; varying vec2 offset; varying float road;
@@ -294,6 +297,7 @@ function makeFixtureField(emitters) {
           vTint = mix(tint, 3.2 * partyTiles[int(tileId)], partyPower);
           vShape.xy *= 1. + partyPower * vec2(.65, .65);
         }
+        ${LIT ? spillVertex : ''}
         offset = vec2((uv.x-.5)*8.*vShape.x, mix(-2.,vShape.y,uv.y));
         vec2 world = position.xz + offset.x*vec2(axis.y,-axis.x) + offset.y*axis;
         gl_Position = vec4(world.x/32., (world.y-2.)/40., 0., 1.);
@@ -391,7 +395,12 @@ function updateMirror(plane, camera) {
   const mirrorCamera = r.getReflectionCamera(camera);
   mirrorCamera.layers.disable(2); // walkers stay live above the static reflection
   captureHeight.value = r.position.y;
-  r.onBeforeRender(renderer, scene, camera);
+  // A constant house exposure in the cache. Dim the return at lookup so
+  // a zoom mid-fade never leaves a half-lit copy in a stationary mirror.
+  const level = house.ltDown.value;
+  house.ltDown.value = 0;
+  try { r.onBeforeRender(renderer, scene, camera); }
+  finally { house.ltDown.value = level; }
   captureHeight.value = -100;
   plane.project.copy(r.material.uniforms.textureMatrix.value).multiply(r.matrixWorld.clone().invert());
   plane.view.copy(camera.matrixWorld);
@@ -491,6 +500,7 @@ function prepareWetSurfaces() {
     mat.customProgramCacheKey = () => 'wet3-' + f.gain + (f.floor ? '-floor' : '') + (f.water ? '-water' : '') + (f.sidewalk ? '-walk' : '') + (f.street ? '-street' : '') + (f.shimmer ? '-shim' : '');
     mat.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, fireworksUniforms);
+      if (LIT) Object.assign(shader.uniforms, house);
       shader.uniforms.clubMirror = map;
       shader.uniforms.clubSpill = { value: spillTarget.texture };
       shader.uniforms.clubProject = { value: plane.project };
@@ -502,6 +512,7 @@ function prepareWetSurfaces() {
       shader.vertexShader = 'varying vec3 clubWorld;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', '#include <project_vertex>\n clubWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
       shader.fragmentShader = `varying vec3 clubWorld;
+        ${LIT ? declarations : ''}
         ${f.floor ? floorWash : washShader}
         uniform vec4 fwDisplay;
         uniform sampler2D clubMirror, clubSpill;
@@ -623,6 +634,7 @@ function prepareWetSurfaces() {
           // stepped like the club's pixel art: hard-edged rings, twenty levels
           pools = floor(pools * 20. + .5) / 20.;
           outgoingLight += max(vec3(0.), pools);` : ''}
+          ${LIT ? wetLight(f) : ''}
           ${f.water ? `
           // (M42: the shimmer strips' broad lobes washed the lower bay lavender: much less of them there)
           outgoingLight += spill * broken * wet * ${TUNE('wsp', .08)} * (1. - .75 * nearBay);
@@ -630,9 +642,10 @@ function prepareWetSurfaces() {
           // yellow glints: lit windows caught on single ripple crests, twinkling
           float glint = step(.988, clubHash(floor(clubWorld.x * 5.) * 3.17 + floor(clubWorld.z / .11) * 11.3 + floor(clubTime * .7 + clubHash(cell.x + cell.y * 7.) * 5.)));
           outgoingLight += vec3(.95, .52, .10) * glint * .75 * wet;` : `
-          outgoingLight += spill * colGain * wet * ${f.sidewalk ? '.22' : '1.'};
-          ${mirrorRoom && f.floor ? 'outgoingLight = roomReturn(outgoingLight, furniture, colGain, .61 * inside);' : ''}
+          outgoingLight += spill * colGain * wet * ${f.sidewalk ? (LIT ? '.54' : '.22') : '1.'};
+          ${mirrorRoom && f.floor ? 'outgoingLight = roomReturn(outgoingLight, furniture, colGain, .61 * inside' + (LIT ? ' * .36 * (1.-ltDown)' : '') + ');' : ''}
           outgoingLight += echo * (${f.gain.toFixed(2)} * inside * ink * wet * (.35 + .65 * colGain));`}
+          ${LIT && !f.floor ? 'outgoingLight *= 1.-.35*ltDown;' : ''}
           if (fwLight.w > 0. && clubCaptureHeight < -10.) {
             ${f.floor ? 'outgoingLight += burstLight(clubWorld.xz);' :
               f.water ? `outgoingLight += (sweep((clubWorld.x-12.)/13.+.035*wave,broken)*.41
@@ -772,12 +785,13 @@ function tileGlint(shader) {
   // Each of the 158 squares has one flat normal. Two opposing highlights
   // follow the wall dots across the rows on either side of the equator.
   shader.uniforms.mirrorSweep = mirrorSweep;
-  shader.vertexShader = 'uniform vec3 mirrorSweep; varying vec3 glint;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+  if (LIT) Object.assign(shader.uniforms, house);
+  shader.vertexShader = (LIT ? declarations : '') + 'uniform vec3 mirrorSweep; varying vec3 glint;\n' + shader.vertexShader.replace('#include <project_vertex>', `
     #include <project_vertex>
     vec3 facet = normalize(mat3(modelMatrix) * normal);
     float aim = dot(normalize(facet.xz), mirrorSweep.xy);
     float hot = smoothstep(.82, 1., abs(aim)) * (1. - smoothstep(.04, .20, abs(abs(facet.y) - .16)));
-    glint = mix(vec3(1.70,.28,.84), vec3(.16,1.38,1.75), step(0.,aim)) * hot * mirrorSweep.z;`);
+    glint = mix(${LIT ? 'ltLeft, ltRight' : 'vec3(1.70,.28,.84), vec3(.16,1.38,1.75)'}, step(0.,aim)) * hot * mirrorSweep.z;`);
   shader.fragmentShader = 'varying vec3 glint;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
     outgoingLight += glint;
     #include <opaque_fragment>`);
@@ -998,14 +1012,15 @@ function prepareLook() {
           // M43: the floor flashes on big moments (combos, subs, the party, the welcome: the page's floorFlash), checkered on
           // the half beat
           float fl = clubFlash * .5 * exp(-fract(b * 2.) * 4.) * (mod(r + c + floor(b * 2.), 2.) > .5 ? 1. : .3);
-          tileC *= min(1.70, .78 + .55 * on + .60 * clubBoost[int(r * 8. + c + .5)] + 1.1 * fl);` : ''}
+          tileC *= min(1.70, ${LIT ? '.80 + .16' : '.78 + .55'} * on + .60 * clubBoost[int(r * 8. + c + .5)] + 1.1 * fl);` : ''}
           if (partyPower > 0.) {
             int id = int(tileRC.x * 8. + tileRC.y + .5);
             float dist = dot(tileLocal, tileLocal);
             float edge = 1. - .94 * smoothstep(.89, 1., max(abs(tileLocal.x), abs(tileLocal.y)));
-            vec3 led = partyTiles[id] * (.24 + .74 * exp(-1.4 * dist) + min(.55, clubBoost[id]));
-            tileC = mix(tileC, led * edge + vec3(.48 * exp(-46. * dist)), partyPower);
+            vec3 led = partyTiles[id] * (${LIT ? '.18 + .44 * exp(-1.4 * dist) + min(.18, clubBoost[id])' : '.24 + .74 * exp(-1.4 * dist) + min(.55, clubBoost[id])'});
+            tileC = mix(tileC, led * edge + vec3(${LIT ? '.06' : '.48'} * exp(-46. * dist)), partyPower);
           }
+          ${LIT ? 'tileC *= mix(.74, 1., partyPower);' : ''}
           outgoingLight = tileC;
           ${mirrorRoom ? `vec4 coord = roomProject * vec4(tileWorld, 1.);
           float row = floor(dot(tileWorld.xz, clubAxis) * ${fineStreak ? '13.' : '8.'});
@@ -1013,7 +1028,7 @@ function prepareLook() {
           float offset = (clubHash(row * 3.31 + floor(across * 1.1) * 7.7) - .5) * .003;
           float dash = clubHash(floor(across * ${fineStreak ? '7.5' : '4.75'}) * 7.13 + row * 1.91);
           vec4 image = texture2D(roomMap, coord.xy / coord.w + vec2(offset,0.));
-          outgoingLight = roomReturn(tileC, image, step(.34,dash), .43 * (1. - .72 * partyPower));` : ''}
+          outgoingLight = roomReturn(tileC, image, step(.34,dash), .43 * (1. - ${LIT ? '1.' : '.72'} * partyPower));` : ''}
           #include <opaque_fragment>`);
       };
     }
@@ -1298,6 +1313,7 @@ function setupHalo() {
         if (seamK > .5 && viewRect.z > 0.) {
           vec2 sq = vec2(viewRect.x + vst.x * viewRect.z, viewRect.y + (1. - vst.y) * viewRect.w);
           float cutout = step(.985, base.a) * step(base.a, .995), band = smoothstep(1032., 1080., sq.y);
+          ${LIT ? 'band *= smoothstep(1080.,1128.,viewRect.y+viewRect.w);' : ''}
           // F1: lit.png ends with a dark border texel. Extend the adjacent asphalt row over it.
           if (sq.y < 1080. && band > 0. && plate < .5 && cutout < .5)
             gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(nightTex, vec2(sq.x / 1920., max(1.5 / 540., 1. - sq.y / 1080.))).rgb, band);
@@ -2450,10 +2466,9 @@ function settleRoom() {
   });
   if (useBakedLight) prepareLook();
   if (useBakedLight) prepareWindowGlass();
-  if (useBakedLight && q.get('refl') !== '0') {
-    prepareWetSurfaces();
-    prepareRoomMaterials();
-  }
+  if (useBakedLight && q.get('refl') !== '0') prepareWetSurfaces();
+  if (useBakedLight && LIT) lightRoom(meshes);
+  if (useBakedLight && q.get('refl') !== '0') prepareRoomMaterials();
   // F1: skip the two-stage-pixel depth ink on the thin fan shells. Give only
   // those meshes a marker before batching, preserving the baked shading and grade.
   if (useBakedLight && OUTLINE) for (const mesh of meshes) {
@@ -2468,6 +2483,7 @@ function settleRoom() {
   if (useBakedLight && q.get('glow') !== '0') setupHalo();
   setupFigures();
   if (STATICS) try { statics = await makeVehicles({ url: '/club/art/statics-a/club.glb', scene, still: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU }); statics.g = statics.get('club').group; } catch (e) { console.warn('statics', e); statics = null; }
+  if (LIT && statics) lightStatics(statics.g);
   setupWind();
   if (q.get('merge') !== '0') {
     const groups = new Map();

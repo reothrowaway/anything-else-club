@@ -4,9 +4,13 @@
 // What stands where: the lists at the bottom, in the room's coordinates (x right, y up, z toward the camera). ?details=0 leaves them out.
 import * as T from 'three';
 
+import { LIT } from './3d-light.js';
+import { house } from './3d-crossfade.js';
+
 const K = { spark: 0, firefly: 1, moth: 2, dust: 3, bubble: 4, puff: 5, blink: 6, glint: 7, leaf: 8, note: 10, beam: 12, laser: 13, pool: 14, wire: 16, fish: 17, ring: 18, drop: 20, shadow: 21, fairy: 22, butterfly: 23, cloth: 24 };
 const VERT = `
   attribute vec4 at, par, tint, how; attribute vec2 corner;   // at: place, seed; par: by kind; tint: colour, kind; how: size, period, gate, open
+  uniform float ltDown; uniform vec4 ltLevels;
   uniform float time, beat, sun, px, zup; varying vec2 st; varying vec4 vC; varying float vK, vE;
   float h(float n) { return fract(sin(n * 91.345 + 47.853) * 43758.5453); }
   float open(float t) { return how.z <= 0. ? 1. : step(mod(t + par.w, how.z), how.w); }   // things that come now and then
@@ -46,6 +50,11 @@ const VERT = `
     if (zup > .5 && k > 6.5 && k < 7.5) size *= min(1., 26. * (projectionMatrix * viewMatrix * vec4(p.x, -p.z, p.y, 1.)).w / (960. * projectionMatrix[0][0] * max(size.x, .001)));
     if (!done) w = flat_ ? p + vec3(q.x * size.x, 0., q.y * size.y) : p + R * q.x * size.x + U * q.y * size.y;
     if (zup > .5) w = vec3(w.x, -w.z, w.y);   // Sunset's world
+    ${LIT ? `if (at.z < 32. && zup < .5) {
+      if (k == 22. || k == 6.) a *= mix(1.,ltLevels.y,ltDown);
+      if (k == 7. || k == 3.) a *= 1.-.85*ltDown;
+      if (k == 2. && at.z < 7.) c *= 1.-.88*ltDown;
+    }` : ''}
     vC = vec4(c, a); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (a <= .004) gl_Position = vec4(3., 3., 3., 1.);
   }`;
 const FRAG = (light) => `
@@ -84,7 +93,7 @@ const FRAG = (light) => `
   }`;
 
 export function makeDetails({ scene, sun, beat, px = () => 1, layer = 2, occl = null, zup = false }) {
-  const uni = { time: { value: 0 }, beat, sun, px: { value: 1 }, zup: { value: zup ? 1 : 0 } }, areas = {};
+  const uni = { ...house, time: { value: 0 }, beat, sun, px: { value: 1 }, zup: { value: zup ? 1 : 0 } }, areas = {};
   const corner = new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2), index = new T.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1), LIGHT = new Set(['spark', 'firefly', 'dust', 'bubble', 'blink', 'glint', 'beam', 'laser', 'pool', 'ring', 'drop', 'fairy']);
   const mats = [false, true].map((over) => [true, false].map((light) => { const m = new T.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: FRAG(light), transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false, blending: T.CustomBlending,
     blendSrc: light ? T.OneFactor : T.SrcAlphaFactor, blendDst: light ? T.OneFactor : T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor }); if (over && occl) occl.patch(m); return m; }));   // over: the beach's, in front of its tower and torches (their depth is the people layer's)
@@ -113,10 +122,10 @@ export function furnish(D, M, only) {
   // ---- the club ----
   const C = 'club', floor = [-7.9, 6.9];
   // moving heads: from both trusses and the crown over the sign down to the dance floor, with their spots on the tiles
-  for (const [x, y, z, c, s] of [[-17.24, 2.84, 10.2, '#30e4ff', .0], [-16.03, 2.84, 9.9, '#ff5ad8', .3], [-2.02, 2.7, 2.7, '#30e4ff', .55], [-.82, 2.7, 2.7, '#ff5ad8', .8], [-12.6, 9.2, 1.6, '#ffc060', .15], [-7.6, 9.4, -.4, '#c060ff', .65]])
+  if (!LIT) for (const [x, y, z, c, s] of [[-17.24, 2.84, 10.2, '#30e4ff', .0], [-16.03, 2.84, 9.9, '#ff5ad8', .3], [-2.02, 2.7, 2.7, '#30e4ff', .55], [-.82, 2.7, 2.7, '#ff5ad8', .8], [-12.6, 9.2, 1.6, '#ffc060', .15], [-7.6, 9.4, -.4, '#c060ff', .65]])
     for (const k of ['beam', 'pool']) D.add(C, k, [x, y, z], { c, seed: s, p: [floor[0], floor[1], k === 'beam' ? .62 : .8, .75], size: k === 'beam' ? .95 : 1.05, per: 22 + s * 9, gate: 5.2, open: 3.4 });
   // lasers: a fan of ten from over the screen, eight bars in every thirty-two
-  many(10, (i, f) => D.add(C, 'laser', [-10.4, 6.0, .3], { c: i % 2 ? '#40ffb0' : '#ff40e0', seed: f, p: [-7, 8, 128, .5], size: .022, k: 1.5 }));
+  if (!LIT) many(10, (i, f) => D.add(C, 'laser', [-10.4, 6.0, .3], { c: i % 2 ? '#40ffb0' : '#ff40e0', seed: f, p: [-7, 8, 128, .5], size: .022, k: 1.5 }));
   // cold sparks: two fountains at the stage every ninety seconds, little ones on the lounge tables now and then
   for (const [x, z] of [[-14.7, 3.0], [-5.6, -.35]]) many(170, () => D.add(C, 'spark', [x, .25, z], { c: '#ffc060', p: [6.9, 1.35, 6.8, 0], size: .026, per: R(1.0, 1.75), gate: 90, open: 6.5, k: 1.7 }));
   for (const [x, y, z, w] of [[13.9, 1.0, .1, 11], [21.5, 1.3, 4.3, 47], [14.5, 1.0, 8.4, 71], [11.3, 1.55, -5.3, 29]]) many(26, () => D.add(C, 'spark', [x, y + .3, z], { c: '#ffe0a0', p: [1.9, .7, 5.2, w], size: .014, per: R(.45, .85), gate: 84, open: 9, k: 1.4 }));

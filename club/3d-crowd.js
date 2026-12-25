@@ -10,6 +10,7 @@ import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchai
 import { isYee as isYeeName } from './3d-beach.js';
 import { PEPE_OF, REEDU, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
 import { makeClubShows } from './3d-shows2.js'; // Q5A
+import { LIT } from './3d-light.js';
 import { wash, floorSampler, partyBounce, power as partyPower } from './3d-party.js'; // U1/U4
 import { makeCrowdLife } from './3d-crowd-life.js'; // L1
 import * as THREE from 'three';
@@ -2612,6 +2613,7 @@ export function makeCrowd(E) {
     if (over) window.Beach.screenPoint(over[0], over[1], -0.9 - over[1] / 1080 * 0.05, feet);
     w.feet = (w.feet || new THREE.Vector3()).copy(feet);
     stepGuestLight(w, t, dt);
+    if (LIT) w.sprite.material.color.setScalar(1 - .30*w.sprite.material.userData.partyDim);
     // M47c: the chatter's depth line as the page's z-index (index.html: 1/8 px plus the emote's priority, 0-23); over the
     // ending's video the page's copies are in their own layer: never covered there
     const occ = !!E.occlOn?.();

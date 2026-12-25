@@ -2,6 +2,9 @@
 // camera move or a show. Only the local lights pulse, never the exposure.
 import * as THREE from 'three';
 
+import { LIT } from './3d-light.js';
+import { crossfade, cue, house } from './3d-crossfade.js';
+
 const cyan = [.01, 1.18, 1.42], blue = [.025, .09, 1.18], pink = [1.32, .012, .54];
 const gold = [1.48, .47, .085], violet = [.5, .012, 1.21];
 const palette = [cyan, blue, violet, pink, gold, pink, violet, blue];
@@ -18,6 +21,21 @@ const shafts = [];
 const facets = Array.from({ length: 168 }, () => ({}));
 const shaftWidth = 2.32;
 function sweep() {
+  if (LIT) {
+    // Smooth drifting arcs. The facets sample the same two hues as the ball.
+    const angle = cue.time*tau/72;
+    for (let i=0; i<168; i++) {
+      const f = facets[i], row = i%6, a = angle + (i-row)*tau/144 + row*.067;
+      const r = 95+row*68, wall = i>=144;
+      const k = .5+.5*Math.sin(angle*5+i*7.7);
+      f.x = wall ? 950+520*Math.cos(angle+i*2.4) : 850+Math.cos(a)*r*1.52;
+      f.y = wall ? 352+105*Math.sin(angle+i*2.4) : 615+Math.sin(a)*r*.52;
+      f.color = i%2 ? cue.a : cue.b;
+      f.k = (.31+.97*k*k)*cue.dots;
+      f.size = .12+.13*k;
+    }
+    return;
+  }
   for (let i = 0; i < shafts.length; i++) {
     const s = shafts[i];
     s.x = s.mx + (i < 3 ? 1 : -1)*53*Math.sin(beat*tau/8 + i*.28);
@@ -46,9 +64,11 @@ function sweep() {
 export function stepParty(t, dt, enabled, quickdraw) {
   // Fade the floor grade, returns, beams and crowd together before the duel.
   const rate = quickdraw ? -1 / .3 : enabled ? 1.6 : -1.6;
-  power.value = Math.max(0, Math.min(1, power.value + dt * rate));
+  if (LIT && (enabled || power.value)) tiles.value.fill(0);
+  power.value = LIT ? crossfade(dt, enabled, quickdraw, tiles.value, shafts) : Math.max(0, Math.min(1, power.value + dt * rate));
   beat = window.__club?.beatAt(t) ?? t * 118 / 60000;
   sandCue.value.set(window.Beach?.ending?.active ? 0 : power.value, beat);
+  if (LIT) { if (power.value) sweep(); return; }
   if (!power.value || window.Beach?.clubHidden) return;
   sweep();
   // Diagonal ribbons bend into concentric waves over an eight-bar phrase.
@@ -138,6 +158,14 @@ export function wash(data, sample, x, y, height, dt, dots, skip) {
   const sand = y > 1080;
   const reach = power.value && !skip && !sand && !window.Beach?.clubHidden
     ? sample(out, x, y) : 0;
+  if (LIT) data.partyDim = sand || skip ? 0 : (1-reach)*power.value*(1-(window.Beach?.sun || 0));
+  if (LIT && data.partyDim > 0) {
+    const t = THREE.MathUtils.smoothstep(x, 615, 1074);
+    const k = (1-reach)*.32*(1-(window.Beach?.sun || 0));
+    out.x += k*(cue.a[0]*(1-t)+cue.b[0]*t);
+    out.y += k*(cue.a[1]*(1-t)+cue.b[1]*t);
+    out.z += k*(cue.a[2]*(1-t)+cue.b[2]*t);
+  }
   if (!power.value || skip || (!sand && !reach)) {
     hit.setScalar(0);
     data.partyPop = 0;
@@ -205,9 +233,13 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
           float v = p.y * .5 + .5;
           float x = abs(p.x) / (.095 + .905*v);
           float cone = (1.-smoothstep(.42,.88,x)) * (.67 + .33*exp(-4.*x*x));
-          light = (.51*cone + .49*exp(-12.*x*x)) * (1.-.63*v) * smoothstep(0.,.23,1.-v);
+          ${LIT ? `
+          float core = exp(-14.*x*x);
+          light = (.32*cone + .64*core) * (1.-.54*v) * smoothstep(0.,.26,1.-v);
+          ` : `light = (.51*cone + .49*exp(-12.*x*x)) * (1.-.63*v) * smoothstep(0.,.23,1.-v);`}
         } else if (colorKind.a > .5) {
-          light += exp(-62.*r2) * 2. + .56*exp(-52.*abs(p.x*p.y)-3.*r2);
+          ${LIT ? `light = exp(-8.*r2) + 1.8*exp(-70.*r2) + .61*exp(-68.*abs(p.x*p.y)-5.*r2);` :
+          `light += exp(-62.*r2) * 2. + .56*exp(-52.*abs(p.x*p.y)-3.*r2);`}
         }
         gl_FragColor = vec4(colorKind.rgb * gain * light, 0.);
       }`
@@ -225,10 +257,12 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
     [592, 625, cyan], [729, 688, pink], [871, 712, gold]];
   shafts.length = 0;
   lamps.forEach((lamp, i) => {
+    // The exported point is inside the PAR can. Start at its forward lens.
+    if (LIT) { lamp.y -= .15; lamp.z += .18; }
     const [mx, my, color] = marks[i % marks.length];
     const r = lamp.clone().sub(sr.o0);
-    shafts.push({ mx, my, color, lx: r.dot(sr.rx)/sr.rx.lengthSq(),
-      ly: r.dot(sr.ry)/sr.ry.lengthSq(), width: shaftWidth/sr.k });
+    shafts.push({ mx, my, color: LIT ? color.slice() : color, lx: r.dot(sr.rx)/sr.rx.lengthSq(),
+      ly: r.dot(sr.ry)/sr.ry.lengthSq(), width: (LIT ? 1.30 : shaftWidth)/sr.k });
   });
   let count, intensity;
   function quad(a, b, x, halfWidth, y, halfHeight, color, strength, kind) {
@@ -245,9 +279,10 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
   const emerald = [.022,1.56,.16];
   return function rig(visible, dots, win) {
     mirrorSweep.value.z = 0;
+    if (LIT && !dots) house.ltBall.value.z = 0;
     // Warm the material on the first frame even when the setting is off.
     const victory = win?.gain || 0;
-    gain.value = victory ? 1 : power.value;
+    gain.value = victory || LIT ? 1 : power.value;
     if (!gain.value || !visible) { mesh.visible = count == null; count = 0; geometry.setDrawRange(0, 0); return; }
     mesh.visible = true;
     count = 0;
@@ -268,23 +303,24 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
     }
     // When the winner owns the gain uniform, fade the ordinary party
     // lights by the same amount as usual as we write their vertices.
-    if (victory) intensity = power.value;
-    if (power.value) for (let i = 0; i < lamps.length; i++) {
+    if (victory && !LIT) intensity = power.value;
+    if (LIT || power.value) for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i], { x, y, color, k } = shafts[i];
       posAt(x, y, .085, end);
       side.crossVectors(delta.subVectors(end, lamp), sr.d).normalize();
-      quad(lamp, end, side, shaftWidth, sr.up, 0, color, k, 2);
-      quad(end, end, sr.rightFlat, 2.35, sr.toward, 2.6, color, .69*k, 0);
-      star(lamp, 33, color, 1.5*k);
+      quad(lamp, end, side, LIT ? 1.30 : shaftWidth, sr.up, 0, color, k, 2);
+      quad(end, end, sr.rightFlat, 2.35, sr.toward, 2.6, color, (LIT ? .26 : .69)*k, 0);
+      star(lamp, LIT ? 26 : 33, color, (LIT ? 2.2 : 1.5)*k);
     }
     if (power.value && dots) {
       // The tiles catch the sweep underneath the original four flares.
-      if (tileGlints) mirrorSweep.value.set(Math.sin(beat*wallSpeed), Math.cos(beat*wallSpeed), power.value);
-      star(ball, 78, violet, .31 + .08*Math.cos(beat*Math.PI));
+      const angle = LIT ? cue.time*tau/72 : beat*wallSpeed;
+      if (tileGlints) mirrorSweep.value.set(Math.sin(angle), Math.cos(angle), LIT ? cue.dots : power.value);
+      star(ball, LIT ? 49 : 78, LIT ? cue.a : violet, LIT ? .38*cue.dots : .31 + .08*Math.cos(beat*Math.PI));
       for (let i = 0; i < 3; i++) {
-        const a = beat*1.6 + tau*i/3;
+        const a = (LIT ? angle*3 : beat*1.6) + tau*i/3;
         end.copy(ball).addScaledVector(sr.right, .42*Math.cos(a)).addScaledVector(sr.up, .35*Math.sin(a));
-        star(end, 22, i === 1 ? pink : cyan, .74 + .32*Math.sin(a));
+        star(end, 22, LIT ? (i === 1 ? cue.a : cue.b) : (i === 1 ? pink : cyan), LIT ? cue.dots : .74 + .32*Math.sin(a));
       }
       // The rear wall runs from the DJ stairs toward the bar. Let the top
       // facets run up the masonry in small clusters, separate from the floor.
@@ -292,7 +328,7 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
         const { x, y, color, k } = facets[144+i];
         const base = 481 - .15*(x-840);
         posAt(x, y, (base-y)*sr.k / sr.up.y, end);
-        star(end, 16, color, k);
+        star(end, LIT ? 10 : 16, color, k);
       }
       // Arcs of glints. Keep them within the main floor, behind people.
       for (let i = 0; i < 144; i++) {

@@ -6,6 +6,9 @@
 // the page camera and in free fly.
 import * as THREE from 'three';
 
+import { house } from './3d-crossfade.js';
+import { LIT } from './3d-light.js';
+
 const q = new URLSearchParams(location.search);
 const VICE_LINES = [['DEAR VICE LEADER', 'WELCOMES YOU TO THE CLUB'], ['BY ORDER OF THE', 'DEAR VICE LEADER: DANCE'], ['DEAR LEADER APPROVED', 'ANYTHING ELSE?'],
   ['THE DEAR VICE LEADER', 'IS WATCHING THE FLOOR'], ['NO SHEEP WERE HARMED', 'IN THE MAKING OF THIS PARTY'], ['THE CAT MIXES', 'THE SHEEP SPINS']];
@@ -108,24 +111,30 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
   geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
   geo.setIndex([0, 3, 1, 1, 3, 2]);
   // M42 hd: the overlay compares its own depth with the room's depth texture (same camera), per native pixel
-  const depthU = { sceneDepth: { value: null }, native: { value: new THREE.Vector2(W / 2, H / 2) }, outScale: { value: 2 },
+  const depthU = { ltDown: house.ltDown, sceneDepth: { value: null }, native: { value: new THREE.Vector2(W / 2, H / 2) }, outScale: { value: 2 },
     camNear: { value: .1 }, camFar: { value: 400 }, camPersp: { value: 0 } };
   // M48a: both materials are kept: setMode moves the quad between the room picture and the overlay when the 3D page's
   // render size changes live (Shift+P)
   const hdMat = new THREE.ShaderMaterial({
     uniforms: { map: { value: tex }, ...depthU }, transparent: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 vUv; uniform sampler2D map, sceneDepth; uniform vec2 native; uniform float outScale, camNear, camFar, camPersp;
+    fragmentShader: `varying vec2 vUv; uniform float ltDown; uniform sampler2D map, sceneDepth; uniform vec2 native; uniform float outScale, camNear, camFar, camPersp;
       float lin(float d) { return camPersp > .5 ? camNear * camFar / (camFar - d * (camFar - camNear)) : camNear + d * (camFar - camNear); }
       void main() {
         vec4 c = texture2D(map, vUv);
         if (c.a < .004) discard;
         float room = lin(texture2D(sceneDepth, (floor(gl_FragCoord.xy / outScale) + .5) / native).x);
         if (room < lin(gl_FragCoord.z) - .10) discard;   // something stands in front of the screen there
+        ${LIT ? 'c.rgb *= 1.-.65*ltDown;' : ''}
         gl_FragColor = c;
         #include <colorspace_fragment>
       }` });
   const roomMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .004, depthWrite: true, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false });
+  if (LIT) roomMat.onBeforeCompile = shader => {
+    shader.uniforms.ltDown = house.ltDown;
+    shader.fragmentShader = 'uniform float ltDown;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight *= 1.-.65*ltDown;\n#include <opaque_fragment>');
+  };
   const quad = new THREE.Mesh(geo, hd ? hdMat : roomMat);
   quad.name = 'M41 screen'; quad.renderOrder = 1;
   const overlayScene = new THREE.Scene();

@@ -13,6 +13,8 @@
 //   on the sidewalk, the raccoon server (takes a drink to a table where a chatter has settled).
 // `?life=0` turns it all off.
 import * as THREE from 'three';
+import { LIT } from './3d-light.js';
+import { house } from './3d-crossfade.js';
 import { enabled, library, root } from './3d-life-c.js'; // L2
 
 // F1: use the same clean silhouettes for the room, sand and their depth masks.
@@ -239,6 +241,13 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
   const settled = (w) => !w.to && w.pause > 0;
   const posOf = (w) => [w.at.x, w.at.y];
   const goalOf = (w) => (w.to ? [w.to.x, w.to.y] : [w.at.x, w.at.y]);
+  // Match the staff cutouts to the tile bounce without dimming the text
+  // or changing the opacity used by the depth masks.
+  function staffLight(card, side) {
+    const d = house.ltDown.value*(1-(window.Beach?.sun || 0));
+    const c = side.value;
+    card.sp.material.color.setRGB(1+d*(.26*c.x-.72),1+d*(.26*c.y-.72),1+d*(.26*c.z-.72));
+  }
   function stepMascots(t) {
     for (const [who, m] of Object.entries(mascots)) {
       const base = m.states.has('groove') ? 'groove' : 'idle';
@@ -277,6 +286,7 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
       const cue = who === 'sheep' && hooks.sheepCue != null ? beatAt(t) - hooks.sheepCue : -1;
       if (cue >= 0 && cue < 4 && m.states.has('hype')) {
         for (const [st, c] of m.states) c.show(st === 'hype');
+        if (LIT) staffLight(m.states.get('hype'), house.ltLeft);
         m.states.get('hype').frame(Math.floor(cue * 6));
         continue;
       }
@@ -296,6 +306,7 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
       for (const [st, c] of m.states) {
         const on = st === m.cur;
         c.show(on);
+        if (LIT && on && (who === 'cat' || who === 'sheep')) staffLight(c, who === 'cat' ? house.ltRight : house.ltLeft);
         if (on) c.frame(Math.max(0, Math.floor(clockOf(c, t) - m.t0)) % (c.a.frames || 1));
       }
     }
@@ -535,6 +546,7 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
   function put(o, name, f, x, y, p, level = 1, wz = null) {
     const cl = clips.get(name);
     if (!cl) return;
+    if (LIT && (o === life.ibis || o === life.frog)) staffLight(o.c, o === life.ibis ? house.ltRight : house.ltLeft);
     o.c.wz(wz ?? zAt(y));
     const n = cl.frames || 1, i = ((f % n) + n) % n;
     o.c.frame(cl.row * cl.cols + i);
@@ -739,7 +751,7 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
   // the six truss heads sweep the floor (48-frame loops on the 12 fps clock, each head 7 frames on), the beams pulse on the
   // beat (0.6 + 0.4 kick); the head art turns over the model's head, the additive beam lies on the floor. The sweeps'
   // `undercolor` (the club page's pre-lit floor under the beam) is left out: it would paint the page's floor over the 3D one
-  for (const g of ['spot.1.1', 'spot.1.2', 'spot.1.3', 'spot.2.1', 'spot.2.2', 'spot.2.3']) {
+  if (!LIT) for (const g of ['spot.1.1', 'spot.1.2', 'spot.1.3', 'spot.2.1', 'spot.2.2', 'spot.2.3']) {
     const head = await propPiece(`sweep.${g}.head`, undefined, undefined, -0.3), beam = await flatPiece(`sweep.${g}.beam`, FLOOR, -0.4);
     // M42b: the beam's light lies on the floor under everyone standing in it, as on the club page (its sweeps are drawn
     // into the room canvas, under the frog and the chatters): drawn before the other sprites, which cover it. Pulled
@@ -868,7 +880,7 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
     for (const c of limboSet) ease(c, limboOn, 0.12);
     if (t - holdAt > 500) { holdAt = t; for (const f of holdSteps) f(); }   // M46
     if (steam) { steam.frame(Math.floor(k) % (steam.a.frames || 1)); steam.show(true, 0.85); }
-    if (haze) { haze.frame(Math.floor(k) % (haze.a.frames || 1)); haze.show(true, 0.55 + 0.25 * Math.sin(t / 7000)); }
+    if (haze) { haze.frame(Math.floor(k) % (haze.a.frames || 1)); haze.show(true, (0.55 + 0.25 * Math.sin(t / 7000)) * (LIT ? 1-house.ltDown.value : 1)); }
     if (press) {   // the lime press plays once when the cat pours
       const f = Math.floor(((t - pressAt.t) / 1000) * (press.a.fps || 12)), n = press.a.frames || 1;
       if (f >= 0 && f < n) { press.frame(f); press.show(true); } else press.show(false);
@@ -884,7 +896,9 @@ export async function makeLife({ vehicles: makeCars = null, THREE: T = THREE, sc
     for (const c of loops) {
       const a = c.a, n = a.frames || 1;
       c.frame(Math.floor(a.clock === 'music' ? musicTick(t) : tick12(t)) % n);
-      if (a.group === 'mirrorball') c.show(mirrorOn, 0.7 + 0.3 * kickEnv(beatAt(t)));
+      if (LIT && a.id.startsWith('loop.table-flame-')) c.show(true, 1-house.ltDown.value);
+      else if (LIT && a.id.startsWith('loop.jukebox-')) c.show(true, 1-.95*house.ltDown.value);
+      else if (a.group === 'mirrorball') c.show(mirrorOn && (!LIT || house.ltDown.value < 1), (LIT ? 1-house.ltDown.value : 1) * (0.7 + 0.3 * kickEnv(beatAt(t))));
       else c.show(true);
     }
     if (life.frog) stepFrog(life.frog, t);
