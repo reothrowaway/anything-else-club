@@ -67,7 +67,7 @@ quiet, so is the club.
 everyone else sits at the bar, leans on the rail or joins a group. The camera drifts in to see what's going on.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/club-party.jpg" alt="A dance party in the club: the dance floor lights up and chatters crowd onto it.">
+<img src="docs/images/club-party.jpg" alt="The club with the lights down: the dance floor glows orange and lights the room, with chatters all around it.">
 <p><b>Shows.</b> Every so often something happens: the DJ sheep drops the beat, a limbo contest starts, PEPE and
 YEE square off, or a conga line snakes round the floor.</p>
 </td>
@@ -79,7 +79,7 @@ YEE square off, or a conga line snakes round the floor.</p>
 hangs out round the bonfire, on the towels, at the volleyball net and in the water.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/sunset.jpg" alt="The Sunset ending: the camera glides out over the ocean at sunset, with palm-lined coves and the neon words Stream ending.">
+<img src="docs/images/sunset.jpg" alt="The Sunset ending: the camera glides out over the ocean at sunset, with palm-lined coves and the neon words Stream starting soon.">
 <p><b>Sunset.</b> To end the stream, the camera glides from the beach out over the ocean into the sunset, live in
 3D, with the chatters still in the shot. It can also play in reverse, back to the beach.</p>
 </td>
