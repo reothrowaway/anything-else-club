@@ -195,6 +195,12 @@ export async function makeEnding(E) {
         float facetStep=26.*fwidth(st.y);
         vec4 swell=texture2D(noise,(st*vec2(.82,3.8)-vec2(0.,2.)*flow)/256.);
         float shade=dot(n,vec3(-.72,-.38,.58));
+        #ifdef SUNBURST
+          // Match the right-hand key on the tower and torches (Y-up in
+          // 3d-vehicles, Z-up here). The cove still faces the western sun.
+          if((tag==0. || tag==7.) && p.y < -77.)
+            shade=mix(shade,dot(n,normalize(vec3(1.,-.24,.36))),smoothstep(-36.,-26.,p.x));
+        #endif
         vec3 c=pigment.rgb*(.82+.27*shade);
         if(tag==6. || tag==14.){
           float flicker=sin(232.477856*fract(time)+p.y);
@@ -403,6 +409,18 @@ export async function makeEnding(E) {
             c=mix(c,image.rgb,image.a*.67);
           }
         }
+        #ifdef SUNBURST
+          // Use the very same ground mask as litShore, on the set side
+          // of the dissolve only. The plate side already carries it.
+          if((tag==0. || tag==2. || tag==3.) && p.z<.10 && p.y < -77. && abs(p.x)<29.){
+            vec3 base=vec3(p.x,p.z,-p.y)-o0;
+            vec2 cell=floor(.5*vec2(dot(base,ux),dot(base,uy)))+vec2(.5,-539.5);
+            if(all(greaterThan(cell,vec2(0.))) && all(lessThan(cell,vec2(960.,804.)))){
+              float cover=texture2D(shoreField,cell/vec2(960.,852.)).r;
+              c=mix(c,c*vec3(.46,.34,.47)+vec3(.048,.019,.052),.72*cover*shoreSun);
+            }
+          }
+        #endif
         if(opening>0.){
           vec3 d=vec3(p.x,p.z,-p.y)-o0;
           vec2 b=vec2(dot(d,ux),dot(d,uy));
@@ -436,9 +454,8 @@ export async function makeEnding(E) {
   // A stencil bit distinguishes visible blockers from ring-bearing surfaces
   // (water, sand and towels, including their trim up to .094 m).
   const blockers=s5 ? [] : null;
-  const palms=LIT ? [] : null;
   // ST1 (23 Dec 2026): the redesigned tower, net posts, torches, fire bowl and barrels stand in this set too (adopt(), below). Leave the old ones out;
-  // their shadows stay, they fall the same way.
+  // only the old-lighting fallback still draws their projected shadows.
   const round=[[-12.36,86.47,.3],[-9.32,94.83,.3],[-18.58,115.14,.42],[-12.89,114.06,.42],[-2.11,111.78,.42],[8.32,110.10,.42],[16.32,109.02,.42],[2.48,102.53,1.2],
     [4.90,102.64,.52],[4.12,104.32,.52],[2.37,104.96,.52],[.68,104.18,.52],[.05,102.43,.52],[.83,100.74,.52],[2.58,100.10,.52],[4.26,100.89,.52]];
   const gone=E.redesign ? (x,y,z,tag)=>{
@@ -451,8 +468,6 @@ export async function makeEnding(E) {
   let baseCount=0;
   for(let i=0;i<ix.length;i+=3){
     const j=ix[i], y=xyz[3*j+1], z=xyz[3*j+2], tag=tags[4*j+3];
-    if(palms && (tag===0 || tag===7) && xyz[3*j]<-32 && xyz[3*j]>-82 && y<-94)
-      palms.push(j,ix[i+1],ix[i+2]);
     const prop=y < -77 && y > -116 && (tag===0||tag>=6&&tag!==8);
     if(prop && Math.abs(xyz[3*j])<29 && z>.10) casters.push(j,ix[i+1],ix[i+2]);
     if(blockers){
@@ -463,8 +478,8 @@ export async function makeEnding(E) {
       else { ix[baseCount++]=j; ix[baseCount++]=b; ix[baseCount++]=c; }
     }
   }
-  const shadows=LIT && bankShadows(T,renderer,pose(0),geometry,palms);
-  if(shadows) uniforms.silhouettes={value:shadows.texture};
+  const shadows=LIT && bankShadows(T);
+  if(shadows) uniforms.silhouettes={value:shadows};
   scene.add(new T.Mesh(geometry,new T.ShaderMaterial(coastMaterial)));
   if(blockers){
     ix.set(blockers,baseCount);
@@ -574,7 +589,8 @@ export async function makeEnding(E) {
       opening.value=1-T.MathUtils.smoothstep(t,2.4,6.6);
       sunburst.value=T.MathUtils.smoothstep(t,2.4,14.4);
       skim.value=T.MathUtils.smoothstep(t,3.5,6)*(1-T.MathUtils.smoothstep(t,17.2,19.5));
-      shade.visible=reflected.visible=t<17;
+      shade.visible=!LIT && t<17;
+      reflected.visible=t<17;
       if(glow) glow.visible=skim.value>0;
       surf(this.ambient,t);
       actors.update(camera,t,this.active,this.ambient,this.roles);
