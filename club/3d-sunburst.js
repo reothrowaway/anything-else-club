@@ -15,8 +15,11 @@ export function bankShadows(T){
   canvas.width=1024; canvas.height=512;
   const g=canvas.getContext('2d');
   g.translate(-160,48);
-  function palm(x,y,z,u,v,radius,tilt){
-    const scale=1536/(-27-x), a=(y+120)*scale, b=(1.7-z)*scale;
+  function palm(x,y,z,u,v,radius,tilt,foot=0){
+    const scale=1536/(-27-x);
+    let a=(y+120)*scale, b=(1.7-z)*scale;
+    // foot: how far the shadow starts behind the root, so no sliver of lit sand parts it from the trunk
+    { const l=foot*radius/Math.hypot(u-a,v-b), p=(u-a)*l, q=(v-b)*l; a-=p; b-=q; }
     const dx=u-a, dy=v-b, inv=1/Math.hypot(dx,dy);
     // Round the foot into the sand where it meets the trunk.
     g.beginPath(); g.arc(a,b,radius*.09,0,Math.PI*2); g.fill();
@@ -61,8 +64,8 @@ export function bankShadows(T){
   palm(-107,-107,2.65,465,61,44,-.67);
   palm(-89,-104,2.16,642,121,65,-.50);
   palm(-77,-105,2.34,814,272,112,-.37);
-  palm(-59.72,-105.32,1.69,856,161,80,-.48);
-  palm(-53.02,-106.51,1.41,880,81,53,-.42);
+  palm(-59.72,-105.32,1.69,856,161,80,-.48,.3);
+  palm(-53.02,-106.51,1.41,880,81,53,-.42,.3);
   const rgba=g.getImageData(0,0,1024,512).data, mask=new Uint8Array(1024*512);
   for(let i=0;i<mask.length;i++) mask[i]=rgba[4*i+3];
   const texture=new T.DataTexture(mask,1024,512,T.RedFormat);
