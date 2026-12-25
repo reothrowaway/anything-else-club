@@ -2,7 +2,7 @@
 
 25 Dec 2026 · Claude (Opus 5.6) · branch `claude-lighting`
 
-**Short version.** The new lighting costs about 3 % more graphics work and 0.3 ms of page work per frame in the club. The pass mostly removed moments where the picture stood still.
+**Short version.** The new lighting costs nothing that can be measured. The pass mostly removed moments where the picture stood still.
 
 | Stop | Before | Now | How |
 |---|---:|---:|---|
@@ -16,10 +16,19 @@ Every frame: no layout read when no page picture is shown (`3d-mirror.js`), the 
 hasn't moved isn't worked out again (`3d-emotes.js`), the lights-down light is skipped while the lights are up (`roomLight`), and only the drawn part of the beams is sent to the graphics card (`3d-party.js`).
 
 ## Measured
-Real chat, headless Edge, 1080p, all under `standby/cache/gpu.lock`; another session worked on the same card in between.
-- New against old lighting (`?lighting=old`), both pages open in turns at 60 fps, medians of three, club: 1.115 against 1.085 GHz busy, 4.78 against 4.45 ms page work (34 and 36 guests). The page opened first always holds a few more guests, so the order
-  was swapped; with the new light opened first the noise was larger than the difference.
-- Uncapped with 28 to 38 guests: club 2.7 ms a frame, lights down 2.8, beach 2.2, Sunset 1.6 to 2.3.
+Real chat, headless Edge, 1080p, under `standby/cache/gpu.lock`, repeated on 25 Dec from 10:28 with no other session at work (the first numbers, taken beside another session, said 3 % and 0.3 ms).
+- New against old lighting (`?lighting=old`), both pages open, in turns at 60 fps, medians of three. Graphics card busy x clock in GHz, page work per frame:
+
+| | Old | New | Guests (old, new) |
+|---|---:|---:|---:|
+| Club | 0.70, 5.32 ms | 0.65, 5.37 ms | 29, 33 |
+| Club, opened in the other order | 0.61, 6.11 ms | 0.57, 5.57 ms | 42, 43 |
+| Lights down | 0.64, 6.96 ms | 0.58, 6.79 ms | 68, 68 |
+| Beach | 0.43, 6.72 ms | 0.43, 6.37 ms | 83, 83 |
+| Sunset | 0.30, 5.38 ms | 0.25, 5.28 ms | 88, 88 |
+
+- Without a frame limit, 28 to 59 guests: club 3.1 ms a frame, lights down 3.3, beach 4.3, Sunset 2.5 to 3.9.
+- That run still showed one stop of 0.06 s about 7 s into Sunset: the ripple under the first guest standing in the sea was built then. One is now drawn in the first frames and kept (`stepRipples`, `3d-beach.js`); a new trace without a frame limit shows no late program and one gap of 42 ms.
 
 ## Looked at and left alone
 - `lookUp` in `3d-ready.js` waits about 0.4 s once, right after the club appears, while the browser is still building programs.

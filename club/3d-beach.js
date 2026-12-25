@@ -2614,6 +2614,12 @@ export function makeBeach(E) {
       }` });
   const ripU = () => ({ t: { value: 0 }, rw: { value: 56 }, box: { value: new THREE.Vector2(114, 24) } });
   const ripMat = new THREE.ShaderMaterial(ripSpec(ripU()));
+  // (25 Dec 2026: one drawn far below the picture in the first frames and kept: the first wader's ripple stopped the picture for 0.06 s)
+  {
+    const keep = new THREE.Mesh(ripGeo, HDR ? HDR.material(ripSpec({ ...ripU(), ...HDR.uniforms, hdWz: { value: 1e9 } })) : ripMat.clone());
+    keep.layers.set(2); keep.frustumCulled = false; keep.position.set(0, -9000, 0); (HDR ? HDR.scene : E.scene).add(keep);
+    setTimeout(() => { keep.visible = false; }, 10_000);
+  }
   const rR = new THREE.Vector3(), rU = new THREE.Vector3(), rF = new THREE.Vector3();
   function stepRipples(t) {
     rippleClock.value = t / 1000;
