@@ -121,7 +121,7 @@ function clubHit(x, y, height, dots) {
     const dx = s.x-s.lx, dy = s.y-s.ly, u = x-s.lx, v = y-height*.4-s.ly;
     const t = (u*dx+v*dy)/(dx*dx+dy*dy);
     if (t < 0 || t > 1.08) continue;
-    const d = Math.hypot(u-t*dx, v-t*dy) / (13 + s.width*(.095+.905*t));
+    const d = Math.hypot(u-t*dx, v-t*dy) / (13 + s.width*cue.spread*(.095+.905*t));
     const k = s.k * Math.max(0, 1-d*d*1.75) * Math.min(1, (1.08-t)*5);
     if (k > best) { best = k; crossing.fromArray(s.color).multiplyScalar(k); }
   }
@@ -218,14 +218,14 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
   geometry.setAttribute('tint', tint);
   const gain = { value: 0 };
   const material = new THREE.ShaderMaterial({
-    uniforms: { gain }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { gain, ltDown: house.ltDown }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     forceSinglePass: true, blending: THREE.AdditiveBlending, premultipliedAlpha: true,
     vertexShader: `attribute vec4 tint; varying vec4 colorKind; varying vec2 p;
       void main() {
         p = uv; colorKind = tint;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
-    fragmentShader: `uniform float gain; varying vec4 colorKind; varying vec2 p;
+    fragmentShader: `uniform float gain, ltDown; varying vec4 colorKind; varying vec2 p;
       void main() {
         float r2 = dot(p,p);
         float light = exp(-4.5*r2) * (1.-smoothstep(.72,1.,r2));
@@ -234,8 +234,10 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
           float x = abs(p.x) / (.095 + .905*v);
           float cone = (1.-smoothstep(.42,.88,x)) * (.67 + .33*exp(-4.*x*x));
           ${LIT ? `
-          float core = exp(-14.*x*x);
-          light = (.32*cone + .64*core) * (1.-.54*v) * smoothstep(0.,.26,1.-v);
+          // Only the house fans sharpen as the lights rise. Victory keeps its own profile.
+          float focus = colorKind.a > 2.5 ? 1.-ltDown : 0.;
+          float core = (.64 + 2.1*focus) * exp(-(14.+54.*focus)*x*x);
+          light = (.32*cone + core) * (1.-.54*v) * smoothstep(0.,.26,1.-v);
           ` : `light = (.51*cone + .49*exp(-12.*x*x)) * (1.-.63*v) * smoothstep(0.,.23,1.-v);`}
         } else if (colorKind.a > .5) {
           ${LIT ? `light = exp(-8.*r2) + 1.8*exp(-70.*r2) + .61*exp(-68.*abs(p.x*p.y)-5.*r2);` :
@@ -308,7 +310,7 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
       const lamp = lamps[i], { x, y, color, k } = shafts[i];
       posAt(x, y, .085, end);
       side.crossVectors(delta.subVectors(end, lamp), sr.d).normalize();
-      quad(lamp, end, side, LIT ? 1.30 : shaftWidth, sr.up, 0, color, k, 2);
+      quad(lamp, end, side, LIT ? 1.30*cue.spread : shaftWidth, sr.up, 0, color, k, LIT ? 3 : 2);
       quad(end, end, sr.rightFlat, 2.35, sr.toward, 2.6, color, (LIT ? .26 : .69)*k, 0);
       star(lamp, LIT ? 26 : 33, color, (LIT ? 2.2 : 1.5)*k);
     }

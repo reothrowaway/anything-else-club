@@ -30,7 +30,7 @@ const looks = [
 ];
 const calm = [pink, white, [.53,.28,.84], ice, white, pink];
 const weights = new Float32Array(3);
-export const cue = { dots: 0, time: 0, a: [0,0,0], b: [0,0,0] };
+export const cue = { dots: 0, time: 0, spread: 1, a: [0,0,0], b: [0,0,0] };
 const ease = t => t*t*(3-2*t);
 const mix = (a,b,t) => a+(b-a)*t;
 let fade = 0, rig = 1;
@@ -52,6 +52,7 @@ export function crossfade(dt, enabled, duel, tiles, shafts) {
   levels.value.set(.02*(1-blue), .02*amber+.01*split, .03+.01*blue, .07+.01*(blue-amber));
   cue.time = sec % 3600;
   cue.dots = d*mix(a.dots,b.dots,f);
+  cue.spread = 1-.46*d*blue;
   const angle = cue.time*Math.PI/90;
   ball.value.set(Math.sin(angle),Math.cos(angle),cue.dots);
   for (let j=0; j<3; j++) {
@@ -100,6 +101,9 @@ function group(name) {
   if (/^(Bar\.|Canopy|Bar canopy|Bar stool|Entrance\.\d+\.Shell)/.test(name)) return 5;
   if (/^(Parapet|Entrance\.|Door|Facade|West |Ocean Drive shell|Steel arch|Screen|Window |Jukebox|Deck\.)/.test(name)) return 6;
   if (/^(Bandstand|DJ |Island|Corner settee|East lounge|Bar entrance|Lounge|HighTable)/.test(name)) return 7;
+  if (name === 'Brass outer divider') return 8;
+  if (/^(Radial brass divider|Deco ray|Cut brass whisker|Inset cat gold eye)/.test(name)) return 9;
+  if (/^(Black cat profile|Cat eyelid|Cat pupil|Inside cat ear|Inside pointed ear|Fleece silhouette|Fold under fleece|Folded ear|Sheep )/.test(name)) return 10;
   return 0;
 }
 export const surface = declarations + `
@@ -128,6 +132,16 @@ export const surface = declarations + `
     dark += hue * (.001+.018*reach) * (.18+1.4*l);
     if (part == 5.) dark *= .62;
     if (part == 6.) dark *= vec3(.90,.86,.78);
+    // The inlay shares the room atlas. Catch the house lights on the lip,
+    // leaving the rays subdued and the cat darker than the fleece.
+    if (part == 8. || part == 9.) {
+      float brass = part == 8. ? 1. : .14;
+      up += brass * vec3(1.42,.61,.15);
+      dark += brass * (.035 + .19*hue);
+    } else if (part == 10.) {
+      up += c * vec3(1.45,.94,.75) + vec3(.015,.004,.012);
+      dark += c * (.22+.38*hue) + .008*hue;
+    }
     // Small flecks across the arches, palms and booths. Rotate the pattern
     // around the ball in meters so the islands stay put through a camera move.
     if (ltBall.z > 0. && ltDown > 0.) {
