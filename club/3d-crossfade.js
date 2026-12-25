@@ -42,11 +42,13 @@ export function crossfade(dt, enabled, duel, tiles, shafts) {
   // UTC epoch for both the 135 s cycle and the slow movement within it.
   const sec = Date.now() / 1000;
   const phase = sec % 135 / 45, index = hold < 0 ? Math.floor(phase) : hold;
-  const f = hold < 0 ? ease(Math.max(0, (phase-index)*9-8)) : 0;
+  const go = hold < 0 ? Math.max(0, (phase-index)*9-8) : 0, f = ease(go);
+  // The lamps dip softly and come back up in the next colors: blue, amber, pink and lime mixed at full light turn gray.
+  const c = ease(Math.max(0, Math.min(1, go*5-2))), dip = 1-.72*ease(1-Math.abs(2*go-1));
   const a = looks[index], b = looks[(index+1)%3];
   weights.fill(0);
-  weights[index] = 1-f;
-  weights[(index+1)%3] = f;
+  weights[index] = 1-c;
+  weights[(index+1)%3] = c;
   const blue = weights[0], amber = weights[1], split = weights[2];
   splitWeight.value = d*split;
   levels.value.set(.02*(1-blue), .02*amber+.01*split, .03+.01*blue, .07+.01*(blue-amber));
@@ -56,22 +58,23 @@ export function crossfade(dt, enabled, duel, tiles, shafts) {
   const angle = cue.time*Math.PI/90;
   ball.value.set(Math.sin(angle),Math.cos(angle),cue.dots);
   for (let j=0; j<3; j++) {
-    cue.a[j] = mix(a.a[j],b.a[j],f);
-    cue.b[j] = mix(a.b[j],b.b[j],f);
+    cue.a[j] = mix(a.a[j],b.a[j],c);
+    cue.b[j] = mix(a.b[j],b.b[j],c);
   }
-  left.value.fromArray(cue.a);
-  right.value.fromArray(cue.b);
   for (let i=0; i<shafts.length; i++) {
     const s = shafts[i], side = i < 3 ? cue.a : cue.b;
     const sway = Math.sin(sec*.38 + i*.43), tilt = Math.cos(sec*.29+i*.37);
     s.x = mix(looks[0].marks[i*2], mix(a.marks[i*2], b.marks[i*2], f), d) + (18+14*d)*sway;
     s.y = mix(looks[0].marks[i*2+1], mix(a.marks[i*2+1], b.marks[i*2+1], f), d) + 10*tilt;
-    s.k = mix(.36*ease(rig), mix(a.lamps,b.lamps,f), d);
+    s.k = mix(.36*ease(rig), mix(a.lamps,b.lamps,f)*dip, d);
     for (let j=0; j<3; j++) {
       const cold = i%3 === 1 ? ice[j] : i%3 === 0 ? .7*ice[j]+.3*surf[j] : surf[j];
       s.color[j] = mix(calm[i][j], side[j]*(1-blue) + cold*blue, d);
     }
   }
+  for (let j=0; j<3; j++) { cue.a[j] *= dip; cue.b[j] *= dip; }
+  left.value.fromArray(cue.a);
+  right.value.fromArray(cue.b);
   if (!d) return d;
   for (let i=0; i<48; i++) {
     const row = i>>3, col = i&7;
@@ -83,7 +86,7 @@ export function crossfade(dt, enabled, duel, tiles, shafts) {
         col-sec*.32;
       const u = Math.floor(p), n = (u%6+6)%6;
       const t = ease(k === 2 ? Math.max(0, Math.min(1, (p-u)*2-.5)) : p-u);
-      const gain = weights[k]*(k ? .95 : 1);
+      const gain = weights[k]*dip*(k ? .95 : 1);
       for (let j=0; j<3; j++) tiles[i*3+j] += gain*mix(palette[n][j],palette[(n+1)%6][j],t);
     }
   }

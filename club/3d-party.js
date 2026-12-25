@@ -68,7 +68,7 @@ export function stepParty(t, dt, enabled, quickdraw) {
   power.value = LIT ? crossfade(dt, enabled, quickdraw, tiles.value, shafts) : Math.max(0, Math.min(1, power.value + dt * rate));
   beat = window.__club?.beatAt(t) ?? t * 118 / 60000;
   sandCue.value.set(window.Beach?.ending?.active ? 0 : power.value, beat);
-  if (LIT) { if (power.value) sweep(); return; }
+  if (LIT) { if (power.value && !window.Beach?.clubHidden) sweep(); return; }
   if (!power.value || window.Beach?.clubHidden) return;
   sweep();
   // Diagonal ribbons bend into concentric waves over an eight-bar phrase.
@@ -340,7 +340,8 @@ export function makeRig(scene, emitters, posAt, sr, tileGlints = false) {
       }
     }
     geometry.setDrawRange(0, count / 4 * 6);
-    position.needsUpdate = tint.needsUpdate = true;
+    // Send only what is drawn. The beams alone are a tenth of the buffer.
+    for (const [a, n] of [[position, 3], [tint, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, count*n); a.needsUpdate = true; }
   };
 }
 

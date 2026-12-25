@@ -182,8 +182,9 @@ page.
 The panel changes the club live, for every open copy of the page. Every card says what it does and where it shows
 (club, beach or both), and every control has a line of help:
 
-- **Now**: which club pages are open and what each is showing, plus **Activate dance floor** (party lights: dance
-  emotes bring chatters onto the floor or round the beach bonfire)
+- **Now**: which club pages are open and what each is showing, plus **Activate dance floor** (the house
+  lights go down and the dance floor lights the club, in three looks that take turns; dance emotes bring chatters onto
+  the floor or round the beach bonfire)
 - **Club, beach and Sunset**: go to the beach, back to the club, Sunset and Reverse Sunset, the Sunset title
 - **Shows**: automatic shows on or off, or play one now
 - **Camera**: the director, how close it zooms, follow a chatter
