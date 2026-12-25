@@ -151,7 +151,12 @@ export async function makeEnding(E) {
     void main(){
       pigment=ink; p=position;
       float tag=floor(ink.a*255.+.5);
-      if(tag==7.) p.xy+=.036*sin(12.5663706*fract(time)+p.xy*.7+p.z);
+      // The palms' leaves. (25 Dec 2026, owner: "slower, like a gentle breeze, reaaally slow"; they shook twice a second.) A crown leans over
+      // and back in about 16 s, every tree at its own moment, and its leaves lift and sink by a few centimeters in about 13 s.
+      if(tag==7.){
+        p.xy+=vec2(.10,.045)*sin(.38*time+p.x*.06+p.y*.045);
+        p.z+=.05*sin(.49*time+p.x*.8+p.y*1.05);
+      }
       if(tag==6. || tag==14.) p.z+=.044*sin(194.778744*fract(time)+p.y*3.);
       gl_Position=projectionMatrix * modelViewMatrix * vec4(p,1.);
       ray=direction(vec2(0.))*gl_Position.w + (vec3(gl_Position.xy*vec2(.5,.28125)*-projectionMatrix[2].w,0.) * mat3(viewMatrix));
@@ -585,7 +590,7 @@ export async function makeEnding(E) {
       const {x,y}=endingSize();
       size.value.set(x,y); target.setSize(x,y);
       const t=Math.max(0,this.seconds), camera=pose(t);
-      // time = seconds (the U5 water moves whole texels per second). Palm sway, fire and torch flicker keep the approved
+      // time = seconds (the U5 water moves whole texels per second). Fire and torch flicker keep the approved
       // E1 rate (2*pi rad per second, was (t%period)*2*pi) through 2*pi*k*fract(time): integer k, so no jump at the wrap.
       time.value=this.ambient;
       opening.value=1-T.MathUtils.smoothstep(t,2.4,6.6);
