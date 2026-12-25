@@ -31,5 +31,6 @@ Real chat, headless Edge, 1080p, under `standby/cache/gpu.lock`, repeated on 25 
 - That run still showed one stop of 0.06 s about 7 s into Sunset: the ripple under the first guest standing in the sea was built then. One is now drawn in the first frames and kept (`stepRipples`, `3d-beach.js`); a new trace without a frame limit shows no late program and one gap of 42 ms.
 
 ## Looked at and left alone
+- `ending.prime()` has its price where it runs: one stop of about 0.2 s and one of 0.1 s, some seconds after the club appears, instead of in the middle of Sunset.
 - `lookUp` in `3d-ready.js` waits about 0.4 s once, right after the club appears, while the browser is still building programs.
 - What is left per frame is one draw per chatter part. Batching the crowd stays the next lever.
