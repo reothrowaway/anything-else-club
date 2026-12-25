@@ -1,49 +1,76 @@
-// LT3C. Light in the ending's Z-up space. The cove slopes down to the
-// water. Stretch the silhouettes down that bank so they read at grazing
-// angles. Project from the ridge onto a common datum so a hollow in
-// the dunes can't fold a trunk shadow back on itself.
+// LT5. Fixed projection down the bank from its seaward end. Height matters
+// here: stretching a top-down shadow across the hollows folded the trunks
+// back on themselves. These coordinates depend only on the sand position.
 const projection = `
-  vec2 onBank(vec2 p){
-    return (p+vec2(99.,125.))/vec2(80.,32.);
+  vec2 onBank(vec3 p){
+    vec2 bank=vec2(p.y+120.,1.7-p.z)*1536./max(-27.-p.x,.1);
+    return (bank+vec2(-160.,48.))/vec2(1024.,512.);
   }`;
 
-// One static mask, made before the first frame from the coast's own triangles.
-export function bankShadows(T,renderer,camera,geometry,indices){
-  const target=new T.WebGLRenderTarget(2560,1024,{
-    format:T.RedFormat,depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipMapLinearFilter
-  });
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',geometry.attributes.position);
-  geo.setIndex(indices);
-  const material=new T.ShaderMaterial({
-    side:T.DoubleSide,depthTest:false,depthWrite:false,
-    vertexShader:projection+`
-      void main(){
-        float ridge=clamp(1.35+.036*(-position.x-53.),1.35,2.25);
-        float height=max(0.,position.z-ridge);
-        // The bank turns at the headland. Foreshorten the projection
-        // across the ridge as the beach opens out under the nearer trees.
-        float bank=mix(.82,1.66,smoothstep(-74.,-60.,position.x));
-        vec2 foot=position.xy+height*vec2(5.56,-bank);
-        gl_Position=vec4(onBank(foot)*2.-1.,0.,1.);
-      }`,
-    fragmentShader:'void main(){ gl_FragColor=vec4(1.); }'
-  });
-  const mesh=new T.Mesh(geo,material);
-  mesh.frustumCulled=false;
-  const prev=renderer.getRenderTarget(), color=renderer.getClearColor(new T.Color()), alpha=renderer.getClearAlpha();
-  try {
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(0,0);
-    renderer.clear();
-    renderer.render(mesh,camera);
-  } finally {
-    renderer.setRenderTarget(prev);
-    renderer.setClearColor(color,alpha);
-    geo.dispose();
-    material.dispose();
+// Bake a union of tapered trunks and split, arching leaves once. The roots
+// below are the trunk bases from coast.bin in meters. Crown centers and
+// sizes are in bank texels, spaced to leave sunlit sand between the fans.
+export function bankShadows(T){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024; canvas.height=512;
+  const g=canvas.getContext('2d');
+  g.translate(-160,48);
+  function palm(x,y,z,u,v,radius,tilt){
+    const scale=1536/(-27-x), a=(y+120)*scale, b=(1.7-z)*scale;
+    const dx=u-a, dy=v-b, inv=1/Math.hypot(dx,dy);
+    // Round the foot into the sand where it meets the trunk.
+    g.beginPath(); g.arc(a,b,radius*.09,0,Math.PI*2); g.fill();
+    g.beginPath();
+    for(const side of [1,-1]){
+      for(let i=0;i<=12;i++){
+        const t=side>0 ? i/12 : 1-i/12;
+        const across=radius*(.32*t*(1-t)+side*(.086-.036*t));
+        g.lineTo(a+t*dx-dy*inv*across,b+t*dy+dx*inv*across);
+      }
+    }
+    g.closePath(); g.fill();
+    g.save();
+    g.translate(u,v); g.rotate(tilt); g.scale(radius,radius*.72);
+    // A fan of drooping fronds on each side of the crown. Each rib
+    // bows out to its tip, with fine splits on the trailing edge.
+    function leaf(cx,cy,tx,ty,w){
+      g.beginPath();
+      g.moveTo(0,0);
+      for(const side of [1,-1]){
+        for(let j=0;j<=25;j++){
+          const t=side>0 ? j/25 : 1-j/25;
+          const cut=side<0 && j>4 && j%4===0 ? .27 : 1;
+          const width=w*Math.sin(Math.PI*t)*side*cut;
+          g.lineTo(2*t*(1-t)*cx+t*t*tx-ty*width,2*t*(1-t)*cy+t*t*ty+tx*width);
+        }
+      }
+      g.closePath(); g.fill();
+    }
+    for(const side of [1,-1]){
+      g.save();
+      g.scale(side,side>0 ? 1 : .86);
+      leaf(.51,.21,1.04,-.40,.096);
+      leaf(.56,.64,.98,.17,.11);
+      leaf(.36,.79,.69,.66,.127);
+      leaf(.18,.61,.24,.93,.103);
+      leaf(.37,-.08,.54,-.74,.092);
+      g.restore();
+    }
+    g.restore();
   }
-  return target;
+  palm(-107,-107,2.65,465,61,44,-.67);
+  palm(-89,-104,2.16,642,121,65,-.50);
+  palm(-77,-105,2.34,814,272,112,-.37);
+  palm(-59.72,-105.32,1.69,856,161,80,-.48);
+  palm(-53.02,-106.51,1.41,880,81,53,-.42);
+  const rgba=g.getImageData(0,0,1024,512).data, mask=new Uint8Array(1024*512);
+  for(let i=0;i<mask.length;i++) mask[i]=rgba[4*i+3];
+  const texture=new T.DataTexture(mask,1024,512,T.RedFormat);
+  texture.generateMipmaps=true;
+  texture.minFilter=T.LinearMipMapLinearFilter;
+  texture.magFilter=T.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
 }
 
 // Read the original clouds and disk from the panorama. Angular coordinates
@@ -85,8 +112,8 @@ export const sunCoast=projection+`
     return sea;
   }
   vec3 honeySand(vec3 c,vec3 r,vec3 n,vec4 swell,vec4 chop,float wet){
-    vec2 uv=onBank(p.xy);
-    float shade=texture2D(silhouettes,uv,.32).r*smoothstep(0.,.08,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
+    vec2 uv=onBank(p);
+    float shade=texture2D(silhouettes,uv).r;
     float toward=max(dot(normalize(r.xy),westSun),0.);
     vec2 bank=vec2(dot(p.xy,westSun),dot(p.xy,vec2(-.253,.967)));
     vec3 grain=texture2D(noise,bank*vec2(88.,25.)/256.).rgb;
@@ -101,7 +128,7 @@ export const sunCoast=projection+`
     sand=mix(sand,vec3(.44,.114,.072)+vec3(.19,.14,.08)*grit,film);
     sand+=vec3(1.18,.825,.146)*shine;
     sand+=vec3(.31,.17,.046)*exp(-12.*abs(p.z-.12))*path;
-    sand*=mix(vec3(1.),vec3(.46,.24,.5),shade*.92*(1.-smoothstep(.02,.6,film)));
+    sand*=mix(vec3(1.),vec3(.46,.24,.5),shade*.92*(1.-.52*smoothstep(.22,.96,film)));
     return sand;
   }
   vec3 honeyProps(vec3 c,vec3 n,vec3 r){
