@@ -151,6 +151,10 @@ function drawDgg(entry, first) {
   const cs = getComputedStyle(entry.inner);
   const { img, anim, S, lw, lh } = entry;
   const fi = frameAt(anim, performance.now() - entry.t0);
+  // the same cell as last time: nothing to work out (most ticks: the sheets move in steps)
+  const raw = `${cs.backgroundPosition}|${cs.backgroundSize}|${cs.width}|${fi}`;
+  if (!first && raw === entry.raw) return false;
+  entry.raw = raw;
   const src = fi == null ? img : anim.frames[fi].bmp;
   const r = SB.emoteBackgroundRect(cs, lw, lh, img.naturalWidth, img.naturalHeight), dw = r[2], dh = r[3];
   const [x, y] = /calc\(/i.test(cs.backgroundPosition) || !Number.isFinite(r[0]) || !Number.isFinite(r[1]) ? bgPosition(cs, lw, lh, dw, dh) : r;

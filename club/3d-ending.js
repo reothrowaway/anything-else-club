@@ -546,6 +546,8 @@ export async function makeEnding(E) {
   quad.frustumCulled = false;
   const duration=move/fps, period=loop/fps, bg=new T.Color();
   let start=0, offset=0, direction=0, origin=0;
+  const moments=[0,3,4.5,5.5,6.2,7,8.5,11,14,19,24,29];
+  let rings=null;
   const ending = {
     duration, period, seconds:0, ambient:0, active:false, opacity:0, labels:actors.labels,
     world:scene,   // (for the redesigned pieces and the small animations, z up)
@@ -612,6 +614,52 @@ export async function makeEnding(E) {
       quad.material.uniforms.fade.value=this.opacity;
       renderer.render(quad,pose(Math.max(0,this.seconds)));
       renderer.autoClear=auto;
+    },
+    // 25 Dec 2026: nothing is drawn for the first time during the flight. The guests' rings and the redesigned props come after warm()
+    // (3d-test.js calls this once they stand here), and their first draw stopped the picture: 0.07 s as Sunset began, 0.05-0.2 s in the turn.
+    // One moment a call, only while Sunset isn't playing. Returns true while something is left.
+    prime(){
+      if(this.active || !moments.length) return false;
+      const previous=renderer.getRenderTarget(), camera=pose(0);
+      if(moments[0]===0){
+        if(!rings){
+          rings='making';
+          const list=actors.prime(true);
+          for(const o of list) o.visible=false;
+          renderer.setRenderTarget(target);
+          Promise.all(list.map(o=>renderer.compileAsync(o,camera,scene))).catch(()=>{}).then(()=>{ rings='made'; });
+          renderer.setRenderTarget(previous);
+        }
+        if(rings==='making') return true;
+        this.draw();
+        actors.prime(true);
+        renderer.setRenderTarget(target);
+        renderer.render(scene,camera);
+        actors.prime(false);
+        // and the picture itself onto the page, half see-through as it fades in: the room is drawn over it right after this
+        renderer.setRenderTarget(null);
+        quad.material.uniforms.fade.value=.5;
+        renderer.render(quad,camera);
+        renderer.setRenderTarget(previous);
+        moments.shift();
+        return true;
+      }
+      this.seconds=moments.shift();
+      this.draw();
+      this.seconds=0;
+      return moments.length>0;
+    },
+    // 25 Dec 2026: the programs are made in the background first. warm() alone waited for each of them, and the club stood still
+    // for 0.85 s a few seconds after it appeared.
+    async compile(){
+      const camera=pose(0), previous=renderer.getRenderTarget();
+      actors.update(camera,0,false);
+      const jobs=[[scene,target],[reflections,mirror],[quad,previous]].map(([root,to])=>{
+        renderer.setRenderTarget(to);
+        return renderer.compileAsync(root,camera);
+      });
+      renderer.setRenderTarget(previous);
+      await Promise.all(jobs);
     },
     warm(){
       // A failed link normally only logs a diagnostic. Check the actual
@@ -967,20 +1015,22 @@ function floorBatches(E,scene,feet,s5){
       atFeet.renderOrder=mesh.renderOrder;
       scene.add(atFeet);
     }
-    return right=>{
-      const batch=E.decals[key];
-      mesh.visible=!!(batch?.mesh.visible && feet.size);
-      if(atFeet) atFeet.visible=mesh.visible;
-      if(!mesh.visible) return;
-      const src=batch.mesh.geometry;
-      if(!geo.attributes.shift){
+    const share=batch=>{
+        const src=batch.mesh.geometry;
         geo.setIndex(src.index);
         geo.setAttribute('position',src.attributes.position);
         geo.setAttribute('uv',src.attributes.uv);
         geo.setAttribute('shift',new T.BufferAttribute(new Float32Array(src.attributes.position.count*4),4));
         if(ring) geo.setAttribute('anchor',new T.BufferAttribute(new Float32Array(src.attributes.position.count*3),3));
         options.uniforms.sheet.value=batch.mesh.material.map;
-      }
+    };
+    const update=right=>{
+      const batch=E.decals[key];
+      mesh.visible=!!(batch?.mesh.visible && feet.size);
+      if(atFeet) atFeet.visible=mesh.visible;
+      if(!mesh.visible) return;
+      const src=batch.mesh.geometry;
+      if(!geo.attributes.shift) share(batch);
       const attr=geo.attributes.shift;
       for(let i=0;i<batch.owners.length;i++){
         const w=batch.owners[i], mark=feet.get(w);
@@ -999,8 +1049,22 @@ function floorBatches(E,scene,feet,s5){
       if(ring) geo.attributes.anchor.needsUpdate=true;
       geo.setDrawRange(0,src.drawRange.count);
     };
+    // One clear quad (alpha 0), so that prime() can have these programs made and drawn before any guest stands here.
+    update.prime=on=>{
+      const batch=E.decals[key];
+      if(!batch) return [];
+      if(!geo.attributes.shift) share(batch);
+      geo.attributes.shift.array.fill(0,0,16);
+      geo.setDrawRange(0,6);
+      mesh.visible=on;
+      if(atFeet) atFeet.visible=on;
+      return atFeet ? [mesh,atFeet] : [mesh];
+    };
+    return update;
   });
-  return (right,leaving)=>{ turn.value=leaving; for(const update of batches) update(right); };
+  const floor=(right,leaving)=>{ turn.value=leaving; for(const update of batches) update(right); };
+  floor.prime=on=>batches.flatMap(b=>b.prime(on));
+  return floor;
 }
 
 function makeActors(E,scene,reflections,spec,shadeGeo,s5){
@@ -1309,5 +1373,5 @@ function makeActors(E,scene,reflections,spec,shadeGeo,s5){
       const s=slots[i]; s.body.visible=s.mirror.visible=s.shadow.visible=false; s.u.art.value=null;
     }
   }
-  return {update,reset,labels};
+  return {update,reset,labels,prime:floor.prime};
 }

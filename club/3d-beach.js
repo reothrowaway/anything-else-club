@@ -258,7 +258,6 @@ export function makeBeach(E) {
     cv = document.createElement('canvas'); cv.width = 960; cv.height = Math.round(H / 2);
     ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     if (P.base === F3_PACK && P.m.detailSize) details = makeDetails();
-    if (LIT) bakeShore(P.assets);
     plateTex = E.setBeachPlate(cv, P.base, details);
     // walk-behind pieces, as the club's holdouts: each is a small canvas in the walkers' layer at its depth (1/8 px
     // layers), cut every frame from the composed picture below the club with the piece's own shape, so a palm that
@@ -1993,6 +1992,7 @@ export function makeBeach(E) {
           const props = { get boxArt() { return boxArt; }, get lifeguard() { return lifeguard; },
             get disc() { return disc; }, get ball() { return ball; } };
           const sunset = await mod.makeEnding({ ...E, props, ripSpec, ripU, rippleClock, redesign: E.q.get('statics') !== '0' });
+          await sunset.compile();
           sunset.warm();
           B.ending = sunset;
           return;
@@ -2555,7 +2555,7 @@ export function makeBeach(E) {
     B.pack = P?.base || null;
     if (!P) { note('no beach pack'); return; }
     try { await loadBox(); } catch (e) { note(`boombox: ${e.message || e}`); }
-    try { build(); } catch (e) { note(`build: ${e.message || e}`); return; }
+    try { if (LIT) await bakeShore(P.assets); build(); } catch (e) { note(`build: ${e.message || e}`); return; }
     if (pending) { const p = pending; pending = null; go(p); } else recall();
   })();
   B.debug = () => ({ mode: B.mode, ready: B.ready, pack: B.pack, sun: +B.sun.toFixed(2), clubHidden: B.clubHidden,

@@ -86,15 +86,18 @@ export function makeMirror({ THREE, scene, evLayer, stage, posAt, hAt, k, stageU
     }
     if (!entries.size) return;   // (P4: nothing to place: no need to make the browser lay the page out now)
     // (#ev carries the camera transform of the frame it was last placed in: stage px = its own coordinates)
-    const sr = stage.getBoundingClientRect(), fitK = sr.width / 1920 || 1, lr = evLayer.getBoundingClientRect();
+    // (25 Dec 2026: only once a picture is really shown: reading a place makes the browser lay the page out, 0.2 ms a frame)
+    let sr = null, lr = null, fitK = 1;
     const z = Number(/scale\(([\d.]+)\)/.exec(evLayer.style.transform || '')?.[1]) || 1;
     for (const e of [...entries.values()]) {
       const el = e.el;
       const root = evLayer.contains(el) ? evLayer : ov?.contains(el) ? ov : null;
       if (!el.isConnected || !root) { drop(e); continue; }
       const zi = depthOf(el, root), op = opacityOf(el, root);
+      if (zi == null || zi >= 90000 || op <= 0.003) { if (e.sp) e.sp.visible = false; continue; }
+      if (!sr) { sr = stage.getBoundingClientRect(); fitK = sr.width / 1920 || 1; lr = evLayer.getBoundingClientRect(); }
       const r = el.getBoundingClientRect();
-      if (zi == null || zi >= 90000 || op <= 0.003 || r.width < 1 || r.height < 1) { if (e.sp) e.sp.visible = false; continue; }
+      if (r.width < 1 || r.height < 1) { if (e.sp) e.sp.visible = false; continue; }
       const gy = zi / 8;
       // M48a: a picture swapped for one of another size (the lifeguard's binoculars: left 20x16, right 19x16, front 18x16)
       // gets a new texture: a texture keeps the size it was first stored at, and three r187 re-uploads into it

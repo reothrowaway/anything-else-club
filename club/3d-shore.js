@@ -143,7 +143,9 @@ function surfRows(assets, g, base) {
   }
 }
 
-export function bakeShore(assets) {
+// Worked out in slices of some 20 ms: the club is on screen already (25 Dec 2026).
+const pause = () => new Promise((r) => setTimeout(r));
+export async function bakeShore(assets) {
   const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   g.canvas.width = W; g.canvas.height = H; g.imageSmoothingEnabled = false;
   for (const a of assets) if (a.kind === 'base' && a.state === 'sunset' && a.y >= 1080)
@@ -153,8 +155,9 @@ export function bakeShore(assets) {
   for (const a of assets) if (a.kind === 'depth' && a.state === 'sunset')
     g.drawImage(a.im,0,0,a.im.width/a.cols,a.im.height/a.rows,a.x/2,(a.y-1080)/2,a.w/2,a.h/2);
   const props = g.getImageData(0,0,W,H).data;
+  await pause();
   surfRows(assets,g,base);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < H; y++) { if (y % 200 === 0) await pause(); for (let x = 0; x < W; x++) {
     const i = (y*W+x)*4, r = base[i], green = base[i+1], b = base[i+2];
     let surface = 0, lift = 0;
     if (props[i+3] > 110) {
@@ -182,7 +185,8 @@ export function bakeShore(assets) {
       if (wet >= -4 && wet < 32 && r < 139 && green < 75 && b >= 76) { surface = 7; lift = r; }
     }
     field[i+1] = surface; field[i+2] = lift;
-  }
+  } }
+  await pause();
   // Recover the lawn stripe across the soft edge of the old shadow by sampling
   // along the mower's direction. Spread the amber road reflections along each row.
   for (let y = 0; y < 320; y++) for (let x = 0; x < W; x++) {
@@ -209,6 +213,7 @@ export function bakeShore(assets) {
       field[i+3] = Math.min(255,glow/54);
     }
   }
+  await pause();
   // Expand across the dithered perimeter by two texels, then recover the underlying
   // sand from the nearest unshaded samples in the same row. G above 7 stores the
   // replacement red and B the original red, leaving room for the animated lights.
@@ -248,6 +253,7 @@ export function bakeShore(assets) {
   parasol.length = 0;
   pool(1053,2240,112,49);
   // One native-pixel penumbra. Suppress isolated leaf tips on the dunes.
+  await pause();
   const shade = new Uint8Array(W*H);
   for (let i = 0; i < shade.length; i++) shade[i] = field[i*4] ? 1 : 0;
   for (let i = W+1; i < shade.length-W-1; i++) {

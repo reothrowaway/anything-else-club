@@ -2272,6 +2272,7 @@ function applyDirector() {
   pageCam.setViewOffset(W, H, r.x, r.y, r.z, r.w);
 }
 const looks = makeLooks({ renderer, beat: beatU });
+let prepared = false;
 function frame() {
   requestAnimationFrame(frame);
   // M43: the page's frame rate cap (panel `fps`: 30 by default, 60, or 0 = uncapped; ?fps= wins), so the rate is steady
@@ -2338,6 +2339,7 @@ function frame() {
   if (statics && places && set?.world && !set.dressed) { set.dressed = []; for (const name of ['beach', 'fire']) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene: set.world, still: true, zup: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU }).then((o) => { o.get(name).group.visible = true; set.dressed.push(o); }).catch((e) => console.warn('sunset statics', e));
     if (q.get('details') !== '0') { const d = makeDetails({ scene: set.world, sun: BW.sunK, beat: beatU, layer: 0, zup: true }); furnish(d, places, 'beach'); d.build(); set.dressed.push(d); } }
   if (set?.active && set.dressed) for (const o of set.dressed) o.tick(now / 1000);
+  if (set?.prime && !set.primed && !set.active && !quickdraw?.running && now > (set.primeAt || 0) && set.dressed?.length >= (q.get('details') !== '0' ? 3 : 2) && decals.ring) { set.primeAt = now + 250; if (!set.prime()) set.primed = true; }
   signT.value = (now - T0) / 1000;
   flashU.value = crowd && now < crowd.floorFlash ? 1 : 0;
   if (now > (frame.dipNext ??= now + 25000 + Math.random() * 45000)) { signDip.value.set(1 + Math.floor(Math.random() * 13), signT.value + .15 + Math.random() * .25); frame.dipNext = now + 25000 + Math.random() * 45000; }
@@ -2371,14 +2373,16 @@ function frame() {
   try { mirror?.step(); } catch (e) { console.warn('mirror', e); }
   const sunset = beach?.B.ending;
   if (sunset?.active && sunset.opacity >= 1) {
+    prepared = false;
     sunset.present();
     looks.present(now);
     crowd?.overlay(cam, dt, mode === 'page');
     return;
   }
   // M47c: which pieces are drawn now (markHoldouts: the chatters' and the vehicles' boxes) and their cover map
+  prepared = false;
   if (occlNow) {
-    try { const tb = life?.trafficBoxes?.(), bx = addons?.holds ? addons.boxes() : crowd.holdBoxes(); if (!occl.update(now, tb?.length ? bx.concat(tb) : bx)) occlNow = false; }
+    try { const tb = life?.trafficBoxes?.(), bx = addons?.holds ? addons.boxes() : crowd.holdBoxes(); if (!occl.update(now, tb?.length ? bx.concat(tb) : bx)) occlNow = false; else prepared = !addons?.holds; }
     catch (e) { console.warn('occl', e); occlNow = false; }
   }
   OCU.on.value = occlNow ? 1 : 0; OCU.dec.value = occlNow ? OCCL_EPS : 0;
@@ -2587,7 +2591,7 @@ function settleRoom() {
     // M46: names hidden behind walk-behind pieces; M47: the page's own pieces (3d-pieces.js), `namehide=depth` the M46 way
     nameHidden: NAMEHIDE === '0' ? null : nameHidden,
     wallPull: WR.t ? wallPull : null,   // M47b: the west wall return and the vendor's cart never in front of a chatter
-    namePrep: NAMEHIDE === '0' || NAMEHIDE === 'depth' ? null : (bx) => { if (pieces) { const tb = life?.trafficBoxes?.(); pieces.prep(tb?.length ? bx.concat(tb) : bx); } },
+    namePrep: NAMEHIDE === '0' || NAMEHIDE === 'depth' ? null : (boxes) => { if (pieces && !prepared) { const bx = boxes(), tb = life?.trafficBoxes?.(); pieces.prep(tb?.length ? bx.concat(tb) : bx); } },   // (prepared: the cover map asked the same pieces about the same boxes this frame)
     hd: hdApi(),
     reflHere: (x, y) => y < 1080,   // M44: the chatters' wet-floor copies are the club's (the page draws none at the beach)
     panelRes,

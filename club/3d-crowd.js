@@ -2500,6 +2500,12 @@ export function makeCrowd(E) {
     keep.layers.set(2); keep.frustumCulled = false; keep.position.set(0, -9000, 0); E.hd.scene.add(keep);
     setTimeout(() => { keep.visible = false; }, 10_000);
   }
+  // (25 Dec 2026: the same for the reflection under a wading chatter: the first one into the sea stopped the picture for 0.05 s)
+  if (SEA_REFL) {
+    const keep = new THREE.Mesh(reflGeo, seaMaterial());
+    keep.layers.set(2); keep.frustumCulled = false; keep.position.set(0, -9000, 0); E.scene3.add(keep);
+    setTimeout(() => { keep.visible = false; }, 10_000);
+  }
   function duelRingMat(role) {
     const col = /^(PEPE|YEEHAW)$/.test(role) ? '#8df5db' : '#ffd58a';
     if (duelMats.has(col)) return duelMats.get(col);
@@ -2934,7 +2940,7 @@ export function makeCrowd(E) {
     const zN = pageMode ? E.zoomOf() : 1, zT = `translate(-50%, 0) scale(${zN.toFixed(3)})`;
     // M47: which of the page's walk-behind pieces are drawn now (index.html markHoldouts: a piece shows while a chatter's
     // box, the emote, the name pill and a bubble's tail room, stands behind it and overlaps it)
-    if (pageMode && E.namePrep && NAMES !== 'never') E.namePrep(holdBoxes());
+    if (pageMode && E.namePrep && NAMES !== 'never') E.namePrep(holdBoxes);
     for (const w of walkers.values()) {
       if (!w.feet) continue;
       const ending = window.Beach?.ending;

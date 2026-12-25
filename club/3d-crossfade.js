@@ -120,6 +120,14 @@ export const surface = declarations + `
       up += vec3(.24,.003,.095)*apron*smoothstep(.04,.44,peak);
     }
     if (part == 6.) up += vec3(.10,.001,.038) * hot;
+    // The inlay shares the room atlas. Catch the house lights on the lip,
+    // leaving the rays subdued and the cat darker than the fleece.
+    vec3 plain = up;
+    float brass = part == 8. ? 1. : part == 9. ? .14 : 0.;
+    if (brass > 0.) up += brass * vec3(1.42,.61,.15);
+    else if (part == 10.) up += c * vec3(1.45,.94,.75) + vec3(.015,.004,.012);
+    // With the house lights up (nearly always) nothing below shows.
+    if (ltDown <= 0.) return up;
     vec3 hue = bounceHue(w.x);
     vec2 dist = (w.xz-vec2(-7.9,6.9))*vec2(.065,.092);
     float reach = 1./(1.+dot(dist,dist)+.045*w.y*w.y);
@@ -128,23 +136,15 @@ export const surface = declarations + `
     // Keep unlit glass and furniture visible by light from below. Limit
     // baked highlights so an extinguished globe cannot feed bloom.
     vec3 body = min(c,vec3(.48));
-    vec3 dark = body*(vec3(.052,.031,.067)+hue*(.049+.16*reach)) + min(up,vec3(1.))*lamp;
+    vec3 dark = body*(vec3(.052,.031,.067)+hue*(.049+.16*reach)) + min(plain,vec3(1.))*lamp;
     dark += hue * (.001+.018*reach) * (.18+1.4*l);
     if (part == 5.) dark *= .62;
     if (part == 6.) dark *= vec3(.90,.86,.78);
-    // The inlay shares the room atlas. Catch the house lights on the lip,
-    // leaving the rays subdued and the cat darker than the fleece.
-    if (part == 8. || part == 9.) {
-      float brass = part == 8. ? 1. : .14;
-      up += brass * vec3(1.42,.61,.15);
-      dark += brass * (.035 + .19*hue);
-    } else if (part == 10.) {
-      up += c * vec3(1.45,.94,.75) + vec3(.015,.004,.012);
-      dark += c * (.22+.38*hue) + .008*hue;
-    }
+    if (brass > 0.) dark += brass * (.035 + .19*hue);
+    else if (part == 10.) dark += c * (.22+.38*hue) + .008*hue;
     // Small flecks across the arches, palms and booths. Rotate the pattern
     // around the ball in meters so the islands stay put through a camera move.
-    if (ltBall.z > 0. && ltDown > 0.) {
+    if (ltBall.z > 0.) {
       vec3 p = w-vec3(-2.26,3.92,2.2);
       vec2 uv = vec2(dot(p.xz,ltBall.xy),p.y+.36*dot(p.xz,vec2(-ltBall.y,ltBall.x)));
       vec2 cell = floor(uv*.78);
