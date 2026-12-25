@@ -12,7 +12,6 @@ import { tickEmotes, emoteStats } from './3d-emotes.js';
 import { makeFireworks, fireworksUniforms, flare, clubSky, shoreSky, washShader } from './3d-fireworks.js';
 import { makeCrowd } from './3d-crowd.js';
 import { power as partyPower, tiles as partyTiles, stepParty, makeRig, mirrorSweep, sandCue, sandShader } from './3d-party.js'; // U1
-import { LIT } from './3d-light.js';
 import { house, declarations, lightRoom, lightStatics, addSpill, spillVertex, wetLight } from './3d-crossfade.js';
 import { makeScreen } from './3d-screen.js';
 import { makeLife, limboImage } from './3d-life.js';
