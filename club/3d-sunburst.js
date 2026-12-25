@@ -82,15 +82,17 @@ export const sunSky=`
   uniform float sunburst;
   vec3 honeySky(vec3 art,vec2 d,float angle,float v){
     float h=max(0.,v-.06667), rad=length(d);
-    float phase=31.*angle+.65*sin(13.*angle)+.53*cos(7.*angle)+.34;
-    float lobe=.5+.5*cos(phase);
-    float rays=(.59*pow(lobe,1.5)+.41*pow(lobe,16.))*smoothstep(-.004,.012,d.y)
-      *exp(-5.*rad)*(1.-smoothstep(.145,.434,rad))*(.79+.21*cos(9.*angle));
+    // The old Sunset's fan in the new colors (owner, 25 Dec 2026: "i like the rays of the original, just a lil more subtle", draft LT7 3):
+    // wide, soft and uneven, no bright cores. Close to the disk they melt into one glow, so nothing touches its edge.
+    float phase=31.*angle+.65*sin(13.*angle);
+    float lobe=pow(.5+.5*cos(phase),1.12+.16*sin(5.*angle+1.));
+    float rays=mix(.47,lobe,smoothstep(.028,.092,rad))*smoothstep(-.004,.03,d.y)
+      *exp(-4.2*rad)*(1.-smoothstep(.12,.45,rad))*(.80+.20*cos(9.*angle));
     float glow=exp(-6.3*rad), low=exp(-16.*h);
     vec3 sky=mix(vec3(.19,.012,.104),vec3(.91,.34,.060),exp(-15.*h));
     sky+=vec3(.28,.018,-.028)*exp(-48.*h*h);
-    sky+=vec3(.86,.38,.012)*glow+vec3(.35,.093,.005)*low*exp(-2.*abs(d.x));
-    sky+=vec3(1.06,.62,.058)*rays+vec3(.13,.229,.34)*exp(-230.*rad*rad);
+    sky+=vec3(.68,.275,-.022)*glow+vec3(.35,.093,.005)*low*exp(-2.*abs(d.x));
+    sky+=vec3(.61,.232,.004)*rays+vec3(.13,.215,.10)*exp(-230.*rad*rad);
     float clouds=smoothstep(.453,.466,art.b)*(1.-smoothstep(.69,.75,art.g))*(1.-smoothstep(.135,.19,v));
     vec3 cloud=mix(vec3(.31,.10,.215),vec3(.87,.30,.109),smoothstep(.62,.95,art.r));
     sky=mix(sky,cloud+vec3(.4,.26,.055)*glow,clouds);

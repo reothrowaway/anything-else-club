@@ -1,0 +1,4 @@
+# ASTRA-LT8: do the live rays match the pick? (report only, 25 Dec 2026)
+You did not build this. The owner picked draft 3, `../../drafts/lighting/rays-6.png`, for Sunset's sun rays ("i like the rays of the original, just a lil more subtle"). Built in the page's sky shader (`club/3d-sunburst.js`, honeySky). Pictures only, no browser, no GPU, no edits.
+Compare `qa/m2/raycmp3.jpg` (draft | live) and `qa/m2/ray3-27.6.png`; the flight: `qa/m2/flight.jpg` and `qa/m2/fl-*.png`, `qa/m3/s0034.png` with the title and guests. Before: `../../drafts/lighting/today/sunset-live.png`.
+Is it the picked look, a little more subtle than before, without hard lines at the disk, in every moment of the flight? Anything odd (edges, banding, seams at the clouds or the horizon)? Add "Rays" to `reviews/review-lt4.md`: SHIP or HOLD, with at most three points. End with a `STATUS:` line.
