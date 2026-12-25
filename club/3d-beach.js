@@ -18,6 +18,8 @@
 // the boombox stands in the room as a cutout, and the ending's video is drawn in the 3D picture under the chatters, who are
 // placed per frame from its spot table. The lifeguard, the ball and the frisbee stay page pieces in the layer that moves
 // with the page camera (as the events' pictures, M43).
+import { LIT, shoreUniforms } from './3d-light.js';
+import { bakeShore } from './3d-shore.js';
 import { makeBeachShows } from './3d-shows-beach.js'; // Q5A
 import { emoteTexture } from './3d-emotes.js';
 import { makeSup } from './3d-sup.js'; // R2
@@ -256,6 +258,7 @@ export function makeBeach(E) {
     cv = document.createElement('canvas'); cv.width = 960; cv.height = Math.round(H / 2);
     ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     if (P.base === F3_PACK && P.m.detailSize) details = makeDetails();
+    if (LIT) bakeShore(P.assets);
     plateTex = E.setBeachPlate(cv, P.base, details);
     // walk-behind pieces, as the club's holdouts: each is a small canvas in the walkers' layer at its depth (1/8 px
     // layers), cut every frame from the composed picture below the club with the piece's own shape, so a palm that
@@ -525,6 +528,7 @@ export function makeBeach(E) {
     const vx0 = all ? -40 : cam.x - hw, vx1 = all ? 1960 : cam.x + hw, vy0 = all ? CLUB_H - 40 : cam.y - hh, vy1 = all ? 2728 : cam.y + hh;
     if (vy1 <= CLUB_H) return;
     lastDraw = t - (t - lastDraw) % (1000 / 24);
+    if (LIT) shoreUniforms.shoreFrame.value = Math.floor(t * .012) % 48;
     const seen = (a) => a.x < vx1 && a.x + a.w > vx0 && a.y < vy1 && a.y + a.h > vy0;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     const cy0 = Math.max(0, Math.floor((vy0 - CLUB_H) / 2)), cy1 = Math.min(cv.height, Math.ceil((vy1 - CLUB_H) / 2));

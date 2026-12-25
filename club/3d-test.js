@@ -14,6 +14,8 @@ import { makeCrowd } from './3d-crowd.js';
 import { power as partyPower, tiles as partyTiles, stepParty, makeRig, mirrorSweep, sandCue, sandShader } from './3d-party.js'; // U1
 import { makeScreen } from './3d-screen.js';
 import { makeLife, limboImage } from './3d-life.js';
+import { LIT, shoreLight, shoreUniforms } from './3d-light.js';
+import { shoreCaster } from './3d-shore.js';
 import { makeBeach, R3_PACK, F3_PACK } from './3d-beach.js'; // F3
 import { makeMirror } from './3d-mirror.js';
 import { makePieces, bodyHidden } from './3d-pieces.js';
@@ -1583,6 +1585,9 @@ async function loadBeachWorld() {
   const root = g.scene; root.updateMatrixWorld(true);
   const raw = !!haloTarget;   // (the final pass writes the beach's display colours straight through; without it: linear)
   const geos = [], stopped = [], anchors = {};
+  // Stage pixel and depth of a world point, shared by the plate and the shadow projection.
+  const ux = SR.rx.clone().divideScalar(SR.rx.lengthSq()), uy = SR.ry.clone().divideScalar(SR.ry.lengthSq());
+  const proj = { o0: { value: SR.o0.clone() }, ux: { value: ux }, uy: { value: uy }, dd: { value: SR.d.clone() } };
   root.traverse((o) => {
     const nm = o.userData.name || o.name;
     if (/^Anchor • /.test(nm)) { anchors[nm.slice(9)] = o.getWorldPosition(new THREE.Vector3()); return; }
@@ -1594,6 +1599,7 @@ async function loadBeachWorld() {
     for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k);
     geo.morphAttributes = {};
     geo.applyMatrix4(o.matrixWorld);
+    if (LIT) shoreCaster(nm, geo, proj, statics);
     const n = geo.attributes.position.count, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
@@ -1641,9 +1647,6 @@ async function loadBeachWorld() {
   // the depth and height maps, and honor the actual pack if loading falls back.
   BW.crossingCount = (base) => base === F3_PACK || base === R3_PACK ? roadCount : geo.attributes.position.count; // F3
   geo.setDrawRange(0, BW.crossingCount(q.get('beachpack') || F3_PACK)); // F3
-  // stage pixel and depth of a world point (the page camera at zoom 1: orthographic, so linear)
-  const ux = SR.rx.clone().divideScalar(SR.rx.lengthSq()), uy = SR.ry.clone().divideScalar(SR.ry.lengthSq());
-  const proj = { o0: { value: SR.o0.clone() }, ux: { value: ux }, uy: { value: uy }, dd: { value: SR.d.clone() } };
   const vert = `uniform vec3 o0, ux, uy, dd; attribute vec3 color; varying vec3 vSt; varying vec3 vCol;
     void main() { vec4 w = modelMatrix * vec4(position, 1.); vec3 r = w.xyz - o0; vSt = vec3(dot(r, ux), dot(r, uy), dot(r, dd)); vCol = color;
       gl_Position = projectionMatrix * viewMatrix * w; }`;
@@ -1664,12 +1667,14 @@ async function loadBeachWorld() {
   renderer.setRenderTarget(seenRT); renderer.clear(); renderer.render(tmp, tall);
   renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); depthMat.dispose(); if (clubDepth !== depthMat) clubDepth.dispose();
   BW.seen = seenRT;
-  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, ...fireworksUniforms, sandCue, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
+  if (LIT) shoreUniforms.shoreSun = BW.sunK;
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, ...shoreUniforms, ...fireworksUniforms, sandCue, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
     vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
     fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
       ${sandShader}
       ${washShader}
       ${shoreSky}
+      ${shoreLight}
       ${HASH}
       #ifdef F3_TILES
         uniform sampler2D detailMap;
@@ -1704,6 +1709,7 @@ async function loadBeachWorld() {
                 }
               }
             #endif
+            ${raw ? 'c = litShore(c, vSt.xy);' : LIT ? 'c = sRGBTransferEOTF(vec4(litShore(sRGBTransferOETF(vec4(c,1.)).rgb,vSt.xy),1.)).rgb;' : ''}
             c = partySand(c, vSt.xy); // U1
             if (fwLight.w > 0. && vSt.y > 1740.) {
               float sea = smoothstep(2170.,2330.,vSt.y) * smoothstep(.01,.19,c.b-c.r);
@@ -2589,7 +2595,8 @@ function settleRoom() {
     overlayEl: () => window.Beach?.overlayEl?.() || null, screenPoint: (x, y, nz, out) => window.Beach.screenPoint(x, y, nz, out) });
   if (STATICS) getJson('/club/art/statics-a/places.json').then((p) => { places = p; if (!places || q.get('details') === '0') return; details = makeDetails({ scene, sun: BW.sunK, beat: beatU, px: () => PX, occl }); furnish(details, places); details.build(); }).catch((e) => console.warn('details', e));
   if (statics) for (const [name, patched] of [['beach', true], ['fire', false]]) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene, still: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU, occl: patched ? occl : null })
-    .then((o) => { o.g = o.get(name).group; o.g.visible = false; outside.push(o); }).catch((e) => console.warn('statics', e));
+    .then((o) => { o.g = o.get(name).group; o.g.visible = false; outside.push(o);
+      if (LIT && BW.mat) shoreCaster(null, o.g.children[0].geometry, BW.mat.uniforms, true); }).catch((e) => console.warn('statics', e));
   setupDecals().catch((e) => console.warn('decals', e));
   // M47: the page's walk-behind pieces for the names (loads their pictures while the room already runs)
   // (M47c: and for the chatters themselves, 3d-occl.js)
