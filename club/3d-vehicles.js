@@ -8,6 +8,7 @@
 //   streaks  every lamp smeared down the wet road, the headlight beams and the underglow
 //   glow     a small halo on each lamp
 import * as T from 'three';
+import { LIT } from './3d-light.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const KIND = { matte: 0, paint: 1, chrome: 2, gold: 2.5, glass: 3, window: 4, lamp: 5, cozy: 3.2, tile: 6, eq: 7 }, TAG = { h: 1, t: 2, m: 3, r: 4, b: 5, u: 6, a: 7, z: 8, f: 9, c: 10, l: 11, w: 12, e0: 20, e1: 21, e2: 22, e3: 23, e4: 24, e5: 25, e6: 26, e7: 27 };
@@ -143,6 +144,15 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
         void main() { vec4 w = modelMatrix * vec4(moved(position), 1.); vN = yUp(normalize(mat3(modelMatrix) * turned(normal))); vP = yUp(w.xyz); vC = color * color; vK = kind * .1; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `${LOOK}
         void main() { gl_FragColor = vec4(shade(normalize(vN), toEye(vP)), .99);
+          ${LIT && still && /\/(beach|fire)\.glb$/.test(url) ? `
+            vec3 normalW = normalize(vN);
+            float beachSide = smoothstep(68.,82.,vP.z);
+            vec3 key = normalize(mix(vec3(-.69,.42,1.),vec3(1.,.36,.24),beachSide));
+            float rim = smoothstep(.18,.92,dot(normalW,key));
+            vec3 warm = mix(vec3(1.,.43,.045),vec3(1.,.43,.29),beachSide);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb,gl_FragColor.rgb*mix(vec3(1.09,.73,.75),vec3(.89,.52,.78),beachSide)
+              + warm*rim*(.12+.64*gl_FragColor.r),sun);
+          ` : ''}
           #include <colorspace_fragment>
           if (zup > .5) gl_FragColor = vec4(sRGBTransferOETF(gl_FragColor).rgb, 1.);
         }` }),
