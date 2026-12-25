@@ -27,6 +27,10 @@ export const shoreLight = !LIT ? 'vec3 litShore(vec3 c, vec2 st) { return c; }' 
       outC = c*vec3(.60,.54,.56) + gold*vec3(.91,.34,-.34);
       outC += smoothstep(.78,.97,c.g)*vec3(.27,.29,.035) + m.a*vec3(.42,.14,.0);
       outC = mix(outC,c*vec3(1.,.88,.75),smoothstep(.77,.96,c.b));
+      // Keep the white paint distinct from the warm, broken streak between stripes.
+      vec3 warm = c*vec3(.76,.67,.68) + m.a*vec3(.12,.065,.028);
+      vec3 paint = c*vec3(1.,.99,.955);
+      outC = mix(outC, mix(warm,paint,smoothstep(.57,.90,c.b)), m.b);
     } else if (surface >= 4.) {
       if (y < 900.) {
         outC = c*vec3(1.,.79,.70) + m.b*vec3(.52,.25,.018)*smoothstep(.06,.32,glint);

@@ -17,6 +17,9 @@ function cast(p, ux, uy, o0, offsetX = 0, offsetY = 0) {
     // All the closed objects on the dunes share the park direction. No split within a prop.
     const park = top + p[i + 2] * depth < 350;
     const dx = park ? 23 : -32, dy = park ? -15 : -4;
+    // The redesigned solids share one triangle list. Isolate the lookout by its
+    // world footprint so the thin court mesh crossing its shade keeps its contrast.
+    const tower = p[i] > -1 && p[i] < 6 && p[i+2] > 87 && p[i+2] < 96;
     let x0 = left + p[i] * scale + dx * p[i+1], y0 = top + p[i+2] * depth + dy * p[i+1];
     let x1 = left + p[i+3] * scale + dx * p[i+4], y1 = top + p[i+5] * depth + dy * p[i+4];
     let x2 = left + p[i+6] * scale + dx * p[i+7], y2 = top + p[i+8] * depth + dy * p[i+7];
@@ -29,7 +32,10 @@ function cast(p, ux, uy, o0, offsetX = 0, offsetY = 0) {
       const a = x0 + (x2-x0) * ((cy-y0)/(y2-y0));
       const b = cy < y1 ? x0 + (x1-x0) * ((cy-y0)/(y1-y0)) : x1 + (x2-x1) * ((cy-y1)/(y2-y1));
       const hi = Math.min(W, Math.ceil(Math.max(a,b)-.5));
-      for (let x = Math.max(0, Math.ceil(Math.min(a,b)-.5)); x < hi; x++) field[(y*W+x)*4] = 255;
+      for (let x = Math.max(0, Math.ceil(Math.min(a,b)-.5)); x < hi; x++) {
+        const k = (y*W+x)*4;
+        field[k] = tower ? Math.max(field[k], 208) : 255;
+      }
     }
   }
 }
@@ -46,6 +52,28 @@ export function shoreCaster(name, geometry, proj, statics) {
   if (/^Parasol/.test(name) && points[0] < -15) parasol.push({ points, proj });
   cast(points, proj.ux.value, proj.uy.value, proj.o0.value);
   if (shoreUniforms.shoreField.value) shoreUniforms.shoreField.value.needsUpdate = true;
+}
+
+// Compress the projected cloth about the pole's shadow ray (-32, -4).
+// Sample the original silhouette with a widening penumbra, leaving the foot intact.
+function softenCanopy(a, source) {
+  const pole = Math.round((a.x + a.w/2)/2), foot = (a.base_y-1080)/2;
+  for (let x = Math.max(0, pole-96); x < pole-14; x++) {
+    const reach = pole-x, ray = foot-reach/8;
+    const cloth = Math.min(1, (reach-14)/22);
+    const far = Math.min(1, Math.max(0, (reach-32)/54));
+    const radius = Math.round(cloth + 3*far);
+    const weight = (1 - .27*cloth - .34*far) / (2*radius+1)**2;
+    for (let y = Math.floor(ray)-15; y <= ray+15; y++) {
+      const sample = Math.round(y + (y+.5-ray)*.82*cloth);
+      let sum = 0;
+      for (let j = sample-radius; j <= sample+radius; j++) {
+        if (Math.abs(j+.5-ray) > 16) continue;
+        for (let i = x-radius; i <= x+radius; i++) sum += source[j*W+i];
+      }
+      field[(y*W+x)*4] = Math.round(sum*weight);
+    }
+  }
 }
 
 function pool(x, y, rx, ry) {
@@ -169,6 +197,10 @@ export function bakeShore(assets) {
         }
       }
     } else if (field[i+1] === 1) {
+      // Protect the crossing and the curb from the high-gain lamp reflection.
+      const crossing = 32 - Math.abs(x - .97*y - 214);
+      const curb = y + .222*x - 146;
+      field[i+2] = 255 * Math.min(1, Math.max(0, crossing/6, curb/2));
       let glow = 0;
       for (let j = Math.max(0,x-18); j <= Math.min(W-1,x+18); j+=2) {
         const k = (y*W+j)*4;
@@ -220,8 +252,11 @@ export function bakeShore(assets) {
   for (let i = 0; i < shade.length; i++) shade[i] = field[i*4] ? 1 : 0;
   for (let i = W+1; i < shade.length-W-1; i++) {
     const sides = (i%W ? shade[i-1] : 0)+((i+1)%W ? shade[i+1] : 0)+shade[i-W]+shade[i+W];
-    field[i*4] = Math.min(255, shade[i]*(sides ? 134 : 48) + sides*31);
+    field[i*4] = Math.min(field[i*4] || 255, shade[i]*(sides ? 134 : 48) + sides*31);
   }
+  for (let i = 0; i < shade.length; i++) shade[i] = field[i*4];
+  for (const a of assets) if (a.kind === 'depth' && a.state === 'sunset' && /^umbrella-\d+$/.test(a.group))
+    softenCanopy(a, shade);
   const tex = new T.DataTexture(field,W,H+FRAMES);
   tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
   shoreUniforms.shoreField.value = tex;
