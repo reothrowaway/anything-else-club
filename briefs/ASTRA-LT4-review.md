@@ -11,3 +11,7 @@ Judge at stream size first, then at full size. Things ImageGen drew differently 
 
 Write `reviews/review-lt4.md`: verdict per look (PASS, PASS WITH NITS, FIX), then at most ten points in order of importance, each with picture, place in the picture, what a viewer sees and what it should look like instead. Say which ones must be fixed before it ships.
 End with a `STATUS:` line.
+
+## Second look (25 Dec 2026)
+All your points were worked on. New pictures of the joined build: `qa/m2/` (same names; `melt.jpg`: the change from one lights-down look to the next; `sun.jpg`, `trip.jpg`, `club.jpg`: sheets; `down.png`, `down-floor.png` and `down-bar.png` were taken in the middle of a change of look, before the soft dip was added).
+Builders' before | after: `../lt-club/qa/lt-club/fix-*.png`, `../lt-shore/qa/lt-shore/fix-*.png`, `../lt-sunset/qa/lt-sunset/fix-*.png`. Is every point solved, and did anything get worse? Add "Second look" to `reviews/review-lt4.md`: SHIP or HOLD, with what must still change.
