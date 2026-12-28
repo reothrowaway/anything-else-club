@@ -890,19 +890,38 @@ export function makeCrowd(E) {
     if (d.kind === 'MASSGIFT' || d.kind === 'GIFTSUB') return (src === 'k' ? 1 : tier) * Math.max(1, Number(d.n) || 1);
     return src === 'k' ? 1 : tier;
   }
+  // (owner, 28 Dec 2026: "I cannot see the donators name, amount") what a supporter gave stays under their name while they are one
+  const NOTHING = { subs: 0, kicks: 0, cents: 0, own: 0 };
+  const gaveOf = (d, src) => ({ ...NOTHING, ...(d.kind === 'KICKS' ? { kicks: Number(d.kicks) || 0 } : d.kind === 'DONATION' ? { cents: Number(d.cents) || 0 }
+    : d.kind === 'SUBSCRIPTION' ? { own: 1 } : { subs: src === 'd' && d.kind !== 'MASSGIFT' ? 1 : Math.max(1, Number(d.n) || 1) }) });
+  const addGave = (a, b) => Object.fromEntries(Object.keys(NOTHING).map((k) => [k, (a?.[k] || 0) + (b?.[k] || 0)]));
+  function gaveText(g) {
+    if (!g) return '';
+    const gift = [g.subs && (g.subs > 1 ? `${g.subs} SUBS` : 'A SUB'), g.kicks && `${g.kicks} KICK${g.kicks > 1 ? 'S' : ''}`].filter(Boolean).join(' + ');
+    return [gift && `GIFTED ${gift}`, g.cents && `DONATED $${(g.cents / 100).toFixed(g.cents % 100 ? 2 : 0)}`].filter(Boolean).join(' · ') || (g.own ? 'SUBSCRIBED' : '');
+  }
+  function gaveLabel(w) {
+    const text = gifts.now?.w === w ? gifts.now.text : w.sup ? gaveText(supOf(w.key)?.gave) : '';
+    if (text === (w.gaveText || '')) return;
+    w.gaveText = text;
+    if (!text) { w.gaveEl?.remove(); w.gaveEl = null; return; }
+    if (!w.gaveEl) { w.gaveEl = document.createElement('i'); w.gaveEl.className = 'giftsub'; w.tag.append(w.gaveEl); }
+    w.gaveEl.textContent = text;
+  }
   function applySup(w) {
     const v = supOf(w.key), 
       // (owner, 28 Dec 2026: "2x at once, up to 4x") clearly bigger from the first gift, then 10% for each further sub's worth
       big = v && ctl.supporters !== false ? Math.min(Math.max(ctl.supSize ?? 2, ctl.supMax ?? 4), (ctl.supSize ?? 2) + 0.1 * Math.max(0, v.units - 1)) : 1;
     if ((w.bigTo || 1) !== big) w.bigTo = big;
     w.sup = !!v && ctl.supporters !== false;   // 3D: glows in their chat's colour (a halo cutout behind the emote)
+    w.tag.classList.toggle('sup', w.sup); gaveLabel(w);
   }
-  function addSupport(src, nick, units, color, test = false) {
+  function addSupport(src, nick, units, color, test = false, gave = null) {
     if (units >= 5) E.fireworks?.start();
     if (ctl.supporters === false || !(units > 0) || !nick || /^someone$/i.test(nick)) return null;
     const key = `${src}:${nick.toLowerCase()}`, now = Date.now(), old = supOf(key);
     const per = (test ? 0.5 : (ctl.supMinutes || 10)) * 60_000;
-    const v = { units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + Math.max(units * per, test ? 30_000 : 60_000)) };   // (a small gift still shows for a minute)
+    const v = { gave: addGave(old?.gave, gave), units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + Math.max(units * per, test ? 30_000 : 60_000)) };   // (a small gift still shows for a minute)
     sups.set(key, v); saveSups();
     let w = walkers.get(key);
     if (w?.leaving && !w.jan) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
@@ -1238,13 +1257,12 @@ export function makeCrowd(E) {
   // a show, a trip or Sunset finishes first (a gift waits up to 3 min). Wide or another camera button ends it, and a view the
   // panel was holding comes back afterwards.
   const gifts = { list: [], now: null };
-  function giftZoom(w, n, unit) {
+  function giftZoom(w, gave) {
     if (!w || ctl.giftZoom === false) return;
     const t = performance.now(), old = gifts.now?.w === w ? gifts.now : gifts.list.find((g) => g.w === w);
-    const g = old || { w, n: { SUB: 0, KICKS: 0 }, at: t };
-    g.n[unit] += n;
-    g.text = `GIFTED ${[g.n.SUB && (g.n.SUB > 1 ? `${g.n.SUB} SUBS` : 'A SUB'), g.n.KICKS && `${g.n.KICKS} KICK${g.n.KICKS > 1 ? 'S' : ''}`].filter(Boolean).join(' + ')}`;
-    if (old === gifts.now && old) { g.el.textContent = g.text; if (director.follow?.w === w) { director.follow.since = t; director.follow.endAt = 0; director.follow.z = clamp(Math.min(director.follow.z, 520 / (emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1))), 1.3, 3); } }
+    const g = old || { w, gave: null, at: t };
+    g.gave = addGave(g.gave, gave); g.text = gaveText(g.gave);
+    if (old === gifts.now && old) { gaveLabel(w); if (director.follow?.w === w) { director.follow.since = t; director.follow.endAt = 0; director.follow.z = clamp(Math.min(director.follow.z, 520 / (emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1))), 1.3, 3); } }
     else if (!old) gifts.list.push(g);
   }
   function stepGiftZoom(now) {
@@ -1252,7 +1270,7 @@ export function makeCrowd(E) {
     const g = gifts.now;
     if (g) {
       if (director.follow === g.follow) return;
-      gifts.now = null; g.el.remove(); g.w.tag.style.zIndex = '';
+      gifts.now = null; gaveLabel(g.w); g.w.tag.style.zIndex = '';
       const here = walkers.get(g.w.key) === g.w, early = here && !g.w.leaving && now - g.follow.since < g.follow.max;
       if (early && still && !events.running) gifts.list.length = 0;   // someone took the camera (Wide, another button): it stays theirs
       else if (!early && still && !director.follow && !director.spot && !director.on) {
@@ -1271,9 +1289,9 @@ export function makeCrowd(E) {
     const full = emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1);
     startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, 3));
     next.follow = director.follow; next.follow.max = clamp(ctl.giftZoomSecs || 20, 5, 60) * 1000;
-    next.el = document.createElement('i'); next.el.className = 'giftsub'; next.el.textContent = next.text; w.tag.append(next.el); w.tag.style.zIndex = 1;
+    w.tag.style.zIndex = 2;
     w.cheerUntil = now + 3500;
-    gifts.now = next;
+    gifts.now = next; gaveLabel(w);
   }
   function stepDirector(now) {
     stepGiftZoom(now);
@@ -2140,8 +2158,8 @@ export function makeCrowd(E) {
     const gift = d.kind === 'GIFTSUB' || d.kind === 'MASSGIFT', n = src === 'd' && d.kind !== 'MASSGIFT' ? 1 : Math.max(1, Number(d.n) || 1);
     const units = supportUnits(d, src);
     celebrate(d.kind, d.nick, n, src, d.kicks);
-    const w = addSupport(src, d.nick, units, null, test) || walkers.get(`${src}:${String(d.nick).toLowerCase()}`);
-    if (gift) giftZoom(w, n, 'SUB'); else if (d.kind === 'KICKS' && d.kicks >= (ctl.giftZoomKicks || 1)) giftZoom(w, d.kicks, 'KICKS');
+    const gave = gaveOf(d, src), w = addSupport(src, d.nick, units, null, test, gave) || walkers.get(`${src}:${String(d.nick).toLowerCase()}`);
+    if (gift || (d.kind === 'KICKS' && d.kicks >= (ctl.giftZoomKicks || 1))) giftZoom(w, gave);
   }
   // the server's list of the last hours' Kick supporters, on connecting: whoever this page doesn't know yet walks in at
   // their size, without confetti or a close-up. A gift this page already counted isn't added again (the larger of the two).
@@ -2150,12 +2168,12 @@ export function makeCrowd(E) {
     const by = new Map(), per = (ctl.supMinutes || 10) * 60_000, skew = Date.now() - now;
     for (const s of list) {
       const key = `${s.src}:${s.nick.toLowerCase()}`, units = supportUnits(s, s.src), at = s.at + skew, o = by.get(key);
-      if (units > 0) by.set(key, { nick: s.nick, src: s.src, units: (o && o.until > at ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, 60_000)) });
+      if (units > 0) by.set(key, { gave: addGave(o && o.until > at ? o.gave : null, gaveOf(s, s.src)), nick: s.nick, src: s.src, units: (o && o.until > at ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, 60_000)) });
     }
     for (const [key, s] of by) {
       const old = supOf(key);
       if (s.until <= Date.now()) continue;
-      sups.set(key, { units: Math.max(old?.units || 0, Math.round(s.units * 100) / 100), until: Math.max(old?.until || 0, s.until) });
+      sups.set(key, { gave: old?.gave && old.units > s.units ? old.gave : s.gave, units: Math.max(old?.units || 0, Math.round(s.units * 100) / 100), until: Math.max(old?.until || 0, s.until) });
       let w = walkers.get(key);
       if (!w) { w = makeWalker(key, s.src, s.nick, SB.nickColor(s.nick)); walkers.set(key, w); setEmote(w, emoteFor(w, [])); }
       if (!w.leaving) applySup(w);
@@ -2350,11 +2368,11 @@ export function makeCrowd(E) {
   }
   function runTest(what, src) {
     const who = src === 'k' ? 'Kick' : 'DGG';
-    if (what === 'sub') { celebrate('SUBSCRIPTION', `Test${who}Sub`, 1, src); addSupport(src, `Test${who}Sub`, 1, null, true); }
+    if (what === 'sub') onSupport(src, { kind: 'SUBSCRIPTION', nick: `Test${who}Sub`, n: 1 }, true);
     else if (what === 'gift') onSupport(src, { kind: 'GIFTSUB', nick: `Test${who}Gifter`, n: 1 }, true);
     else if (what === 'massgift') onSupport(src, { kind: src === 'k' ? 'GIFTSUB' : 'MASSGIFT', nick: `Test${who}Gifter`, n: 10 }, true);
     else if (what === 'kicks') onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks: 100 }, true);
-    else if (what === 'donation') { celebrate('DONATION', `Test${who}Donor`, 1, src); addSupport(src, `Test${who}Donor`, 2, null, true); }
+    else if (what === 'donation') onSupport(src, { kind: 'DONATION', nick: `Test${who}Donor`, n: 1, cents: 1000 }, true);
     else if (what === 'combo') { const n = pool.includes('PEPE') ? 'PEPE' : pool[0] || 'PEPE'; cheered.set(n, Date.now()); cheer(n); }
     else if (what === 'janny') {
       const nick = `Test${who}Mod`, text = 'o7 testing the mop';
@@ -3032,7 +3050,7 @@ export function makeCrowd(E) {
       w.onScreen = !!on;
       // F1: foreground props can hide a name with its owner, never cut individual letters.
       const showTag = on && !w.hideForMop && w.named && (NAMES !== 'never' || w.sup || w.gold || gifts.now?.w === w) && !label?.covered &&
-        !(pageMode && !w.over && !w.couple && E.nameHidden?.(w));
+        !(pageMode && !w.over && !w.couple && !w.sup && E.nameHidden?.(w));
       if (w.tagOn !== showTag) { w.tagOn = showTag; w.tag.style.display = showTag ? '' : 'none'; }   // (P4: styles written only when they change)
       if (label || w.sunsetLabel) {
         w.tag.style.opacity = label ? String(label.alpha) : '';
@@ -3045,7 +3063,8 @@ export function makeCrowd(E) {
         const tl = p[0].toFixed(1), tt = (p[1] + T * zN - 8).toFixed(1);
         if (w.tagL !== tl) { w.tagL = tl; w.tag.style.left = `${tl}px`; }
         if (w.tagY !== tt) { w.tagY = tt; w.tag.style.top = `${tt}px`; }
-        if (w.tagT !== zT) { w.tagT = zT; w.tag.style.transform = zT; }
+        const zW = w.sup && zN < 2 ? `translate(-50%, 0) scale(${Math.max(zN, 1.9).toFixed(3)})` : zT;   // (a supporter's name is readable from the wide view)
+        if (w.tagT !== zW) { w.tagT = zW; w.tag.style.transform = zW; }
         if (!!w.gold !== !!w.tagGold) {
           w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold);   // (the page's .w.gold .nm)
           // (owner, 13 Dec 2026) Dear Leader's name box says his name (Destiny) with a North Korean state-media title under it
