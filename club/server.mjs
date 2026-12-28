@@ -196,6 +196,7 @@ const kick = { chatroom: 49301716, channelId: 49590063, userId: 50706807, live: 
   unsureSince: Date.now(), linkUp: false };
 const kickClients = new Set();
 const kickSupport = new Map();   // the last subs and gifts, to count one sent on two channels once
+const kickGifts = new Map();   // gifted subs by Kick's correlation_id
 const kickSeen = new Set();   // other Kick event names, logged once each (to learn what else the channel sends)
 // (9 Dec 2026: a deploy restarted the hosted club mid-show and it showed the stream as offline until the next one; the
 // hosted copy only learns 'live' from Kick's live/offline events, so the last one is kept in CLUB_STATE/kick-live.json
@@ -247,8 +248,9 @@ async function kickConnect() {
       ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `chatrooms.${kick.chatroom}.v2` } }));
       // live/offline events too: Kick's channel API answers 403 to datacenter servers, so the hosted copy learns it here
       ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `channel.${kick.channelId}` } }));
-      // (28 Dec 2026, MrMouton: "I don't think the gifting is doing anything") Kick sends gifted KICKs only on the
-      // channel_ID spelling (underscore), which the club never listened to
+      // (28 Dec 2026, MrMouton: "I don't think the gifting is doing anything") Kick sends gifted KICKs only on
+      // channel_ID and gifted subs only on chatroom_ID (both with an underscore), which the club never listened to
+      ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `chatroom_${kick.chatroom}` } }));
       ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `channel_${kick.channelId}` } }));
       pingTimer = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ event: 'pusher:ping', data: {} })), 60_000);
     } else if (m.event === 'pusher_internal:subscription_succeeded') {
@@ -283,7 +285,13 @@ async function kickConnect() {
       // subs and gifts: the club celebrates (confetti, the mascots cheer); the field names vary by event, so read the usual ones
       let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
       const nick = String(d.gifter_username || d.username || d.sender?.username || d.user?.username || d.gifter?.username || 'someone').slice(0, 40);
-      const n = Array.isArray(d.gifted_usernames) ? d.gifted_usernames.length : Number(d.quantity || d.gift_count || 1) || 1;
+      let n = Array.isArray(d.gifted_usernames) ? Math.max(1, d.gifted_usernames.length) : Number(d.quantity || d.gift_count || 1) || 1;
+      if (d.correlation_id) {   // a big gift can come in several messages (chunk_details): the total counts once
+        const g = kickGifts.get(d.correlation_id) || { got: 0, counted: 0 };
+        g.got += n; n = Math.max(g.got, Number(d.gifted_total) || 0) - g.counted; g.counted += Math.max(0, n);
+        kickGifts.set(d.correlation_id, g); if (kickGifts.size > 60) kickGifts.delete(kickGifts.keys().next().value);
+        if (n <= 0) return;
+      }
       const kind = /Kicks/i.test(m.event) ? 'KICKS' : /Gift/i.test(m.event) ? 'GIFTSUB' : 'SUBSCRIPTION';   // (KICKs come as "KicksGifted")
       // (10 Dec 2026, owner: supporters grow by how much they gave) KICKs sent: how many
       const kicks = kind === 'KICKS' ? Math.max(0, Math.floor(Number(d.gift?.amount ?? d.amount ?? d.kicks ?? d.gift_amount ?? 0)) || 0) : 0;
@@ -398,12 +406,15 @@ const CTL_DEFS = {
       && (r.emoteId === undefined || (Number.isInteger(r.emoteId) && r.emoteId > 0 && r.emoteId < 1e12))),
     norm: (v) => v.map((r) => ({ name: r.name, chat: r.chat, emote: r.emote || '', ...(r.emoteId ? { emoteId: r.emoteId } : {}) })) },
   vipMinutes: { def: 90, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },   // a VIP stays this long after their last message
-  // supporters grow (10% per sub's worth, up to 2.5x), glow in their chat's colour and stay this many minutes per sub's
+  // supporters grow (supSize, supMax), glow in their chat's colour and stay this many minutes per sub's
   // worth (a $5 donation or 500 KICKs = one sub), up to 4 h; someone not in the club walks in
   supporters: { def: true, check: (v) => typeof v === 'boolean' },
   yeeTrueForm: { def: true, check: (v) => typeof v === 'boolean' },
   guestLight: { def: true, check: (v) => typeof v === 'boolean' },
   armbands: { def: true, check: (v) => typeof v === 'boolean' },   // the chat rings at the feet (club/armband.js; owner's design 3, 10 Dec 2026)
+  // (owner, 28 Dec 2026) how big a supporter is from the first sub's worth, and at most (10% more for each further one)
+  supSize: { def: 2, check: (v) => typeof v === 'number' && v >= 1 && v <= 4, norm: (v) => Math.round(v * 10) / 10 },
+  supMax: { def: 4, check: (v) => typeof v === 'number' && v >= 1 && v <= 5, norm: (v) => Math.round(v * 10) / 10 },
   // (MrMouton, 28 Dec 2026) a gifter gets the camera for this many seconds
   giftZoom: { def: true, check: (v) => typeof v === 'boolean' },
   giftZoomKicks: { def: 1, check: (v) => Number.isInteger(v) && v >= 1 && v <= 100000 },   // the smallest KICKs gift that gets it

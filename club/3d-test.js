@@ -1978,7 +1978,7 @@ function stepDecals() {
     const boxW = w.riding ? 88 : (w.emH || 60) * (w.figA || w.tex?.aspect || 1);
     const target = (1.2 * (boxW * 0.8 || 40)) / 2, width = target < 22 ? 20 : target < 27 ? 24 : 30;
     const growth = w.big || 1, step = growth < 1.25 ? 1 : growth < 1.75 ? 1.5 : 2, key = `${w.src === 'k' ? 'k' : 'd'}-${width}-${step}-`;
-    const sc = s / growth * (w.riding ? 1.48 : 1), cell = (n) => decals.cells[key + n];
+    const sc = s / growth * Math.max(1, growth / 2) * (w.riding ? 1.48 : 1), cell = (n) => decals.cells[key + n];
     const uvOf = (c) => [c.x / decals.atlasW, 1 - (c.y + c.h) / decals.atlasH, (c.x + c.w) / decals.atlasW, 1 - c.y / decals.atlasH];
     // (owner, 13 Dec 2026: the seated clasp read as an armband: "should always be ring at the feet") seated chatters and
     // the bonfire's stump sitters wear the same flat ring at their feet as everyone else; the clasp branch below is unused

@@ -891,7 +891,9 @@ export function makeCrowd(E) {
     return src === 'k' ? 1 : tier;
   }
   function applySup(w) {
-    const v = supOf(w.key), big = v && ctl.supporters !== false ? Math.min(2.5, 1 + 0.1 * v.units) : 1;
+    const v = supOf(w.key), 
+      // (owner, 28 Dec 2026: "2x at once, up to 4x") clearly bigger from the first gift, then 10% for each further sub's worth
+      big = v && ctl.supporters !== false ? Math.min(Math.max(ctl.supSize ?? 2, ctl.supMax ?? 4), (ctl.supSize ?? 2) + 0.1 * Math.max(0, v.units - 1)) : 1;
     if ((w.bigTo || 1) !== big) w.bigTo = big;
     w.sup = !!v && ctl.supporters !== false;   // 3D: glows in their chat's colour (a halo cutout behind the emote)
   }
@@ -900,7 +902,7 @@ export function makeCrowd(E) {
     if (ctl.supporters === false || !(units > 0) || !nick || /^someone$/i.test(nick)) return null;
     const key = `${src}:${nick.toLowerCase()}`, now = Date.now(), old = supOf(key);
     const per = (test ? 0.5 : (ctl.supMinutes || 10)) * 60_000;
-    const v = { units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + units * per) };
+    const v = { units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + Math.max(units * per, test ? 30_000 : 60_000)) };   // (a small gift still shows for a minute)
     sups.set(key, v); saveSups();
     let w = walkers.get(key);
     if (w?.leaving && !w.jan) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
@@ -1242,7 +1244,7 @@ export function makeCrowd(E) {
     const g = old || { w, n: { SUB: 0, KICKS: 0 }, at: t };
     g.n[unit] += n;
     g.text = `GIFTED ${[g.n.SUB && (g.n.SUB > 1 ? `${g.n.SUB} SUBS` : 'A SUB'), g.n.KICKS && `${g.n.KICKS} KICK${g.n.KICKS > 1 ? 'S' : ''}`].filter(Boolean).join(' + ')}`;
-    if (old === gifts.now && old) { g.el.textContent = g.text; if (director.follow?.w === w) { director.follow.since = t; director.follow.endAt = 0; } }
+    if (old === gifts.now && old) { g.el.textContent = g.text; if (director.follow?.w === w) { director.follow.since = t; director.follow.endAt = 0; director.follow.z = clamp(Math.min(director.follow.z, 520 / (emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1))), 1.3, 3); } }
     else if (!old) gifts.list.push(g);
   }
   function stepGiftZoom(now) {
@@ -1265,7 +1267,9 @@ export function makeCrowd(E) {
     if (i < 0) return;
     const [next] = gifts.list.splice(i, 1), { w } = next;
     next.spot = director.spot?.hold ? director.spot : g?.spot; next.held = director.follow?.hold ? director.follow : g?.held;
-    startFollow(w, Math.max(2.5, director.zoom));
+    // a big gifter fills about half the picture's height at most
+    const full = emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1);
+    startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, 3));
     next.follow = director.follow; next.follow.max = clamp(ctl.giftZoomSecs || 20, 5, 60) * 1000;
     next.el = document.createElement('i'); next.el.className = 'giftsub'; next.el.textContent = next.text; w.tag.append(next.el); w.tag.style.zIndex = 1;
     w.cheerUntil = now + 3500;

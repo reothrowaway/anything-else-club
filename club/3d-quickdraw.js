@@ -1303,8 +1303,8 @@ export function makeQuickdraw(X) {
     // the two stay at 1.5x (the crowd's supporter check sets every size back to 1 or the supporter's every 5 s; this runs
     // before the crowd's step, so the size never drifts)
     // (V3: the winner grows under the title, until it goes)
-    if (S?.winEl) { const w = S.result.w === 'P' ? S.c.a : S.c.b; if (w) w.bigTo = 1.9 * Math.max(1, S.big?.get(w)?.bigTo || 1); }
-    if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = DUEL_SIZE * Math.max(1, S.big?.get(w)?.bigTo || 1);
+    if (S?.winEl) { const w = S.result.w === 'P' ? S.c.a : S.c.b; if (w) w.bigTo = 1.9 * Math.min(2.5, Math.max(1, S.big?.get(w)?.bigTo || 1)); }
+    if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = DUEL_SIZE * Math.min(2.5, Math.max(1, S.big?.get(w)?.bigTo || 1));
     stepLights(now, dt);
     if (S) stepProps(now, dt);
     else if (st.dim < 1 || st.spot[0] > 0 || st.spot[1] > 0) { /* fading back after an interruption: post() keeps drawing */ }
