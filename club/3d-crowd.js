@@ -2143,6 +2143,25 @@ export function makeCrowd(E) {
     const w = addSupport(src, d.nick, units, null, test) || walkers.get(`${src}:${String(d.nick).toLowerCase()}`);
     if (gift) giftZoom(w, n, 'SUB'); else if (d.kind === 'KICKS' && d.kicks >= (ctl.giftZoomKicks || 1)) giftZoom(w, d.kicks, 'KICKS');
   }
+  // the server's list of the last hours' Kick supporters, on connecting: whoever this page doesn't know yet walks in at
+  // their size, without confetti or a close-up. A gift this page already counted isn't added again (the larger of the two).
+  function recallSupport({ now, list }) {
+    if (ctl.supporters === false || !Array.isArray(list)) return;
+    const by = new Map(), per = (ctl.supMinutes || 10) * 60_000, skew = Date.now() - now;
+    for (const s of list) {
+      const key = `${s.src}:${s.nick.toLowerCase()}`, units = supportUnits(s, s.src), at = s.at + skew, o = by.get(key);
+      if (units > 0) by.set(key, { nick: s.nick, src: s.src, units: (o && o.until > at ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, 60_000)) });
+    }
+    for (const [key, s] of by) {
+      const old = supOf(key);
+      if (s.until <= Date.now()) continue;
+      sups.set(key, { units: Math.max(old?.units || 0, Math.round(s.units * 100) / 100), until: Math.max(old?.until || 0, s.until) });
+      let w = walkers.get(key);
+      if (!w) { w = makeWalker(key, s.src, s.nick, SB.nickColor(s.nick)); walkers.set(key, w); setEmote(w, emoteFor(w, [])); }
+      if (!w.leaving) applySup(w);
+    }
+    saveSups(); retire();
+  }
   SB.on('support', (d) => onSupport('d', d));
   SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote, true); } }); // L1
 
@@ -3087,6 +3106,7 @@ export function makeCrowd(E) {
     es.onopen = () => { onCtl.fresh = true; };
     es.onerror = () => { if (es.readyState !== EventSource.CLOSED) ack('live link to the panel dropped, reconnecting', true); };
     es.addEventListener('ctl', (ev) => { try { const m = JSON.parse(ev.data); onCtl(m); E.onCtl?.(m); } catch (e) { console.warn('ctl', e); } });
+    es.addEventListener('supporters', (ev) => { if (chat) setTimeout(() => { try { recallSupport(JSON.parse(ev.data)); } catch (e) { console.warn('supporters', e); } }, 4000); });   // (after the settings and the emote lists)
     es.addEventListener('support', (ev) => { if (!chat) return; try { onSupport('k', JSON.parse(ev.data)); } catch (e) { console.warn('support', e); } });
     es.onmessage = (ev) => {
       if (!chat) return;

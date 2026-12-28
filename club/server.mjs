@@ -228,6 +228,22 @@ async function kickChannel() {
     if (kick.live !== was) saveKick();
   } catch (e) { if (!kickChannel.quiet) log('kick channel:', e.message); kickChannel.quiet = true; }
 }
+// (owner, 28 Dec 2026: "retroactively add those recent gifters") the Kick supporters of the last 4 hours, kept in
+// CLUB_STATE/supporters.json and sent to each page as it connects: a reload, a restart or another browser keeps them
+const SUP_KEEP = 4 * 3600_000, supFile = () => path.join(STATE_DIR, 'supporters.json');
+let recentSup = [];
+const supList = () => (recentSup = recentSup.filter((s) => Date.now() - s.at < SUP_KEEP).slice(-300));
+function noteSupport(s) {
+  recentSup.push({ ...s, at: Date.now() });
+  mkdir(STATE_DIR, { recursive: true }).then(() => writeFile(supFile(), JSON.stringify(supList()))).catch((e) => log('supporters save:', e.message));
+}
+async function loadSupport() {
+  try {
+    const a = JSON.parse(await readFile(supFile(), 'utf8'));
+    recentSup = a.filter((s) => s && typeof s.nick === 'string' && typeof s.kind === 'string' && Number.isFinite(s.at));
+    log(`supporters: ${supList().length} from the last 4 hours`);
+  } catch { /* none yet */ }
+}
 let kickRetry = 0;
 async function kickConnect() {
   let key = '34bf7a0ff419a2a775b9', cluster = 'us2';
@@ -300,6 +316,7 @@ async function kickConnect() {
       if (prev && prev.channel !== m.channel && Date.now() - prev.at < 15_000) return;
       kickSupport.set(same, { channel: m.channel, at: Date.now() }); if (kickSupport.size > 60) kickSupport.delete(kickSupport.keys().next().value);
       log('kick support:', m.event, nick, n, kicks || '');
+      if (nick !== 'someone') noteSupport({ src: 'k', nick, kind, n, kicks });
       const line = `event: support
 data: ${JSON.stringify({ kind, nick, n, kicks, src: 'k' })}
 
@@ -654,6 +671,7 @@ const server = http.createServer(async (req, res) => {
       res.write(settingsFrame());
       res.write(sceneFrame());
       kickClients.add(res);
+      if (supList().length) sseWrite(res, `event: supporters\ndata: ${JSON.stringify({ now: Date.now(), list: recentSup })}\n\n`);
       const beat = setInterval(() => sseWrite(res, ': beat\n\n'), 25_000);
       req.on('close', () => { clearInterval(beat); kickClients.delete(res); });
       return;
@@ -813,7 +831,7 @@ server.on('upgrade', (req, socket) => {
 server.listen(PORT, '127.0.0.1', async () => {
   log(`club prototype on http://127.0.0.1:${PORT}/  (Kick channel ${CHANNEL})`);
   dggConnect();
-  await loadKick();
+  await loadKick(); await loadSupport();
   await kickChannel();
   setInterval(kickChannel, 60_000);
   kickConnect();
