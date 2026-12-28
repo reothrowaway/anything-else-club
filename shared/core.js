@@ -750,7 +750,7 @@
         // (1-5) and a donation's amount in cents, as DGG sends them
         emit('support', { kind: type, nick: String(d.nick || d.user?.nick || 'someone'), text: String(d.data || ''),
           n: Math.max(1, Math.min(500, Math.floor(Number(d.quantity) || 1))), tier: Math.max(1, Math.min(5, Math.floor(Number(d.tier) || 1))),
-          cents: Math.max(0, Math.floor(Number(d.amount) || 0)) });
+          cents: Math.max(0, Math.floor(Number(d.amount) || 0)), label: String(d.tierLabel || '') });
         break;
       default: break;
     }

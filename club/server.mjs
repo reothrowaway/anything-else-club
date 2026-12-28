@@ -73,6 +73,17 @@ async function dggAsset(name) {
   });
 }
 
+// where a supporter label's picture comes from: a KICKs gift, the channel's Kick sub badge for so many months, DGG chat's
+// event icons (chat-gui, at a fixed version) and DGG's sub flairs
+const DGG_ART = 'https://raw.githubusercontent.com/destinygg/chat-gui/7e5feb7172768a2c381b00717107ce0c49473287/assets/chat/img/';
+async function supportArt(kind, name) {
+  if (kind === 'kicks') return `https://files.kick.com/kicks/gifts/${name === 'boooom' ? 'boom' : name.replace(/_/g, '-')}.webp`;
+  if (kind === 'kicksub') { const b = subBadges.filter(([m]) => m <= Number(name)).sort((a, c) => c[0] - a[0])[0]; return b && `https://files.kick.com/channel_subscriber_badges/${b[1]}/conversion/original-fullsize.png`; }
+  if (kind === 'dgg') return /^(sub-gift|sub-mass-gift|donation-amount-(5|10|25|50|100))$/.test(name) ? `${DGG_ART}${name}.png` : name === 'sub-regular' ? `${DGG_ART}${name}.svg` : null;
+  const f = JSON.parse(String((await dggAsset('flairs.json')).body)).find((x) => x.name === name)?.image?.[0]?.url || '';
+  return /^https:\/\/(r2)?cdn\.destiny\.gg\//.test(f) ? f : null;
+}
+
 // ---------- DGG chat: one upstream, fanned out to the pages' WebSockets ----------
 const dggClients = new Set();
 let dggUp = null, dggRetry = 0;
@@ -212,6 +223,8 @@ async function loadKick() {
     if (k.live && Date.now() - k.at < 12 * 3600_000) { kick.live = true; kick.title = String(k.title || ''); kick.checked = k.at; log('kick: live (kept from before the restart)', kick.title); }
   } catch { /* none yet */ }
 }
+// the channel's own sub badges on Kick, [months, id]; read again from Kick where it answers (it refuses the hosted server)
+let subBadges = [[1, 794044], [2, 794047], [6, 794050], [9, 794052], [12, 794053], [24, 794054]];
 async function kickChannel() {
   try {
     const r = await fetch(`https://kick.com/api/v2/channels/${CHANNEL}`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
@@ -225,6 +238,8 @@ async function kickChannel() {
     kick.title = j.livestream?.session_title || '';
     kick.viewers = j.livestream?.viewer_count || 0;
     kick.checked = Date.now(); kick.unsureSince = 0; kickChannel.quiet = false;
+    const b = (j.subscriber_badges || []).filter((x) => x?.months > 0 && x.id > 0).map((x) => [x.months, x.id]);
+    if (b.length) subBadges = b;
     if (kick.live !== was) saveKick();
   } catch (e) { if (!kickChannel.quiet) log('kick channel:', e.message); kickChannel.quiet = true; }
 }
@@ -311,14 +326,16 @@ async function kickConnect() {
       const kind = /Kicks/i.test(m.event) ? 'KICKS' : /Gift/i.test(m.event) ? 'GIFTSUB' : 'SUBSCRIPTION';   // (KICKs come as "KicksGifted")
       // (10 Dec 2026, owner: supporters grow by how much they gave) KICKs sent: how many
       const kicks = kind === 'KICKS' ? Math.max(0, Math.floor(Number(d.gift?.amount ?? d.amount ?? d.kicks ?? d.gift_amount ?? 0)) || 0) : 0;
+      // which KICKs gift it was and how many months subscribed: the label shows Kick's own picture for it
+      const gift = /^[a-z0-9_]{1,40}$/.test(d.gift?.gift_id || '') ? d.gift.gift_id : undefined, months = kind === 'SUBSCRIPTION' ? Math.max(1, Math.floor(Number(d.months)) || 1) : undefined;
       // the same gift on both channel spellings counts once
       const same = `${kind}|${nick}|${n}|${kicks}`, prev = kickSupport.get(same);
       if (prev && prev.channel !== m.channel && Date.now() - prev.at < 15_000) return;
       kickSupport.set(same, { channel: m.channel, at: Date.now() }); if (kickSupport.size > 60) kickSupport.delete(kickSupport.keys().next().value);
       log('kick support:', m.event, nick, n, kicks || '');
-      if (nick !== 'someone') noteSupport({ src: 'k', nick, kind, n, kicks });
+      if (nick !== 'someone') noteSupport({ src: 'k', nick, kind, n, kicks, gift, months });
       const line = `event: support
-data: ${JSON.stringify({ kind, nick, n, kicks, src: 'k' })}
+data: ${JSON.stringify({ kind, nick, n, kicks, gift, months, src: 'k' })}
 
 `;
       for (const c of kickClients) sseWrite(c, line);
@@ -778,6 +795,14 @@ const server = http.createServer(async (req, res) => {
     if ((m = /^\/kick\/emote\/(\d{1,12})$/.exec(p))) {
       const e = await cached(`kick:${m[1]}`, 86_400_000, () => fetchBody(`https://files.kick.com/emotes/${m[1]}/fullsize`));
       send(res, 200, e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
+    }
+    // (owner, 28 Dec 2026: "for kick chatters, just take whatever art kick uses for gifts, kicks, etc, for dgg the same") the
+    // pictures on a supporter's label, from Kick's and DGG's own servers
+    if ((m = /^\/support\/(kicks|kicksub|dgg|flair)\/([a-z0-9_-]{1,40})$/.exec(p))) {
+      const u = await supportArt(m[1], m[2]);
+      if (!u) { send(res, 404, 'text/plain', 'No such picture'); return; }
+      const e = await cached(`support:${u}`, 86_400_000, () => fetchBody(u));
+      send(res, 200, /\.svg$/.test(u) ? TYPES['.svg'] || 'image/svg+xml' : e.type, e.body, { 'Cache-Control': 'max-age=86400' }); return;
     }
     if (p === '/7tv/set.json') { const s = await sevenTvSet(); send(res, 200, s.type, s.body); return; }
     // the channel's Kick emotes (names and ids) for the panel's emote boxes; Kick refuses the hosted server, so a saved

@@ -134,8 +134,15 @@
   /* (28 Dec 2026) what a gifter gave, under their name box (3d-crowd.js gaveLabel) */
   .tag.sup { z-index: 1; }
   .tag.sup > span { width: fit-content; margin: 0 auto; }
-  .tag > .giftsub { display: block; margin-top: 3px; text-align: center; white-space: pre; font: 700 12px/1.25 Roboto, Helvetica, sans-serif;
-    letter-spacing: .04em; color: #ffd75a; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 6px rgba(255, 200, 60, .7); }
+  .tag > .giftsub { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 3px; font-style: normal; }
+  /* (owner, 28 Dec 2026) one line per kind of support, with the picture Kick or DGG itself shows for it */
+  .giftsub > div { display: flex; align-items: center; height: 19px; padding: 0 7px 0 3px; white-space: nowrap; background: rgba(8, 6, 18, .86);
+    border: 1px solid var(--gc); border-radius: 4px; box-shadow: 0 0 5px color-mix(in srgb, var(--gc) 45%, transparent);
+    font: 700 11px/1 Roboto, Helvetica, sans-serif; letter-spacing: .03em; color: #fff; text-shadow: 0 1px 1px #000; }
+  .giftsub img { flex: none; width: 18px; height: 18px; margin-right: 4px; object-fit: contain; }
+  .giftsub img.art { width: 31px; height: 31px; margin: -7px 3px -7px -11px; }   /* a KICKs gift: a picture of its own, over the edge */
+  .giftsub img.px { width: 18px; height: 19px; margin-left: -1px; image-rendering: pixelated; }
+  .giftsub img.line { filter: invert(1); }   /* DGG chat shows its black line icons in white this way */
   .m3d { visibility: hidden !important; }   /* M45: drawn in the 3D picture instead (club/3d-mirror.js) */
   /* M45: a beach duel's role under the name (the page's .w[data-duel]::after); M46: its ring (::before) is in the 3D picture, 3d-crowd.js */
   .duel { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; --duel: #ffd58a; }

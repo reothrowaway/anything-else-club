@@ -892,21 +892,45 @@ export function makeCrowd(E) {
   }
   // (owner, 28 Dec 2026: "I cannot see the donators name, amount") what a supporter gave stays under their name while they are one
   const NOTHING = { subs: 0, kicks: 0, cents: 0, own: 0 };
-  const gaveOf = (d, src) => ({ ...NOTHING, ...(d.kind === 'KICKS' ? { kicks: Number(d.kicks) || 0 } : d.kind === 'DONATION' ? { cents: Number(d.cents) || 0 }
-    : d.kind === 'SUBSCRIPTION' ? { own: 1 } : { subs: src === 'd' && d.kind !== 'MASSGIFT' ? 1 : Math.max(1, Number(d.n) || 1) }) });
-  const addGave = (a, b) => Object.fromEntries(Object.keys(NOTHING).map((k) => [k, (a?.[k] || 0) + (b?.[k] || 0)]));
-  function gaveText(g) {
-    if (!g) return '';
-    const gift = [g.subs && (g.subs > 1 ? `${g.subs} SUBS` : 'A SUB'), g.kicks && `${g.kicks} KICK${g.kicks > 1 ? 'S' : ''}`].filter(Boolean).join(' + ');
-    return [gift && `GIFTED ${gift}`, g.cents && `DONATED $${(g.cents / 100).toFixed(g.cents % 100 ? 2 : 0)}`].filter(Boolean).join(' · ') || (g.own ? 'SUBSCRIBED' : '');
+  // (owner, 28 Dec 2026: "for kick chatters, just take whatever art kick uses for gifts, kicks, etc, for dgg the same") what
+  // picks the picture: the biggest KICKs gift, the months or tier of a sub, a DGG mass gift
+  const ofBig = { gift: '', giftK: 0, months: 0, tier: 0, big: 0, ae: 0 };
+  const gaveOf = (d, src) => ({ ...NOTHING, ...(d.kind === 'KICKS' ? { kicks: Number(d.kicks) || 0, gift: d.gift || '', giftK: Number(d.kicks) || 0 } : d.kind === 'DONATION' ? { cents: Number(d.cents) || 0 }
+    : d.kind === 'SUBSCRIPTION' ? { own: 1, months: Number(d.months) || 1, tier: Number(d.tier) || 1, ae: /anything/i.test(d.label || '') ? 1 : 0 }
+      : { subs: src === 'd' && d.kind !== 'MASSGIFT' ? 1 : Math.max(1, Number(d.n) || 1), big: d.kind === 'MASSGIFT' ? 1 : 0 }) });
+  function addGave(a, b) {
+    const o = Object.fromEntries(Object.keys(NOTHING).map((k) => [k, (a?.[k] || 0) + (b?.[k] || 0)]));
+    for (const k of ['months', 'tier', 'big', 'ae']) o[k] = Math.max(a?.[k] || 0, b?.[k] || 0);
+    const g = (b?.giftK || 0) >= (a?.giftK || 0) ? b : a;
+    return { ...ofBig, ...o, gift: g?.gift || '', giftK: g?.giftK || 0 };
+  }
+  // Kick's KICKs gifts by price (web.kick.com/api/v1/kicks/gifts), for an amount without its gift's name
+  const KICKS_GIFTS = [[1, 'hell_yeah'], [10, 'hype'], [50, 'skull_emoji'], [100, 'full_send'], [500, 'rage_quit'], [1000, 'pack_it_up'], [2000, 'yap'], [5000, 'stomp'], [10000, 'flex'], [50000, 'boooom']];
+  // DGG chat's own steps and colors for a donation and a sub tier (chat-gui _donation.scss, flairs.json)
+  const DGG_MONEY = [[100, '#e62117'], [50, '#dd29d2'], [25, '#4db524'], [10, '#2addc8'], [5, '#59aeea']];
+  const DGG_TIER = [['flair13', 'flair32', '#59aeea'], ['flair1', 'flair22', '#2addc8'], ['flair3', 'flair24', '#4db524'], ['flair8', 'flair26', '#dd29d2'], ['flair42', 'flair33', '#eb79da']];
+  // one line per kind of support: the picture the chatter's own site shows for it, the text, the line's color
+  function gaveRows(g, src) {
+    if (!g) return [];
+    const rows = [], k = src === 'k', green = '#53fc18';
+    if (g.subs) rows.push({ img: k ? '/club/assets/kick-gifter.svg' : `/support/dgg/${g.big || g.subs > 1 ? 'sub-mass-gift' : 'sub-gift'}`, line: !k, text: g.subs > 1 ? `GIFTED ${g.subs} SUBS` : 'GIFTED A SUB', c: k ? green : '#59aeea' });
+    if (g.kicks) rows.push({ img: `/support/kicks/${g.gift || KICKS_GIFTS.filter(([n]) => n <= g.kicks).at(-1)?.[1] || 'hell_yeah'}`, art: true, text: `GIFTED ${g.kicks.toLocaleString('en-US')} KICK${g.kicks > 1 ? 's' : ''}`, c: green });
+    if (g.cents) { const m = DGG_MONEY.find(([n]) => g.cents >= n * 100); rows.push({ img: `/support/dgg/donation-amount-${m ? m[0] : 5}`, line: true, text: `DONATED $${(g.cents / 100).toLocaleString('en-US', { minimumFractionDigits: g.cents % 100 ? 2 : 0 })}`, c: m ? m[1] : '#1c5cdb' }); }
+    if (g.own && !rows.length) { const t = DGG_TIER[clamp((g.tier || 1) - 1, 0, 4)]; rows.push({ img: k ? `/support/kicksub/${g.months || 1}` : `/support/flair/${t[g.ae ? 1 : 0]}`, px: true, text: 'SUBSCRIBED', c: k ? green : t[2] }); }
+    return rows;
   }
   function gaveLabel(w) {
-    const text = gifts.now?.w === w ? gifts.now.text : w.sup ? gaveText(supOf(w.key)?.gave) : '';
-    if (text === (w.gaveText || '')) return;
-    w.gaveText = text;
+    const rows = gaveRows(gifts.now?.w === w ? gifts.now.gave : w.sup ? supOf(w.key)?.gave : null, w.src), text = rows.map((r) => r.text).join(' + '), is = JSON.stringify(rows);
+    if (is === (w.gaveIs || '[]')) return;
+    w.gaveIs = is; w.gaveText = text;
     if (!text) { w.gaveEl?.remove(); w.gaveEl = null; return; }
     if (!w.gaveEl) { w.gaveEl = document.createElement('i'); w.gaveEl.className = 'giftsub'; w.tag.append(w.gaveEl); }
-    w.gaveEl.textContent = text;
+    w.gaveEl.replaceChildren(...rows.map((r) => {
+      const el = document.createElement('div'), img = new Image();
+      el.style.setProperty('--gc', r.c); img.alt = ''; img.className = r.line ? 'line' : r.px ? 'px' : r.art ? 'art' : '';
+      img.onerror = () => img.remove(); img.src = r.img;
+      el.append(img, r.text); return el;
+    }));
   }
   function applySup(w) {
     const v = supOf(w.key), 
@@ -1261,7 +1285,7 @@ export function makeCrowd(E) {
     if (!w || ctl.giftZoom === false) return;
     const t = performance.now(), old = gifts.now?.w === w ? gifts.now : gifts.list.find((g) => g.w === w);
     const g = old || { w, gave: null, at: t };
-    g.gave = addGave(g.gave, gave); g.text = gaveText(g.gave);
+    g.gave = addGave(g.gave, gave);
     if (old === gifts.now && old) { gaveLabel(w); if (director.follow?.w === w) { director.follow.since = t; director.follow.endAt = 0; director.follow.z = clamp(Math.min(director.follow.z, 520 / (emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1))), 1.3, 3); } }
     else if (!old) gifts.list.push(g);
   }
@@ -2368,10 +2392,10 @@ export function makeCrowd(E) {
   }
   function runTest(what, src) {
     const who = src === 'k' ? 'Kick' : 'DGG';
-    if (what === 'sub') onSupport(src, { kind: 'SUBSCRIPTION', nick: `Test${who}Sub`, n: 1 }, true);
+    if (what === 'sub') onSupport(src, { kind: 'SUBSCRIPTION', nick: `Test${who}Sub`, n: 1, label: 'Anything Else? Tier 1' }, true);
     else if (what === 'gift') onSupport(src, { kind: 'GIFTSUB', nick: `Test${who}Gifter`, n: 1 }, true);
     else if (what === 'massgift') onSupport(src, { kind: src === 'k' ? 'GIFTSUB' : 'MASSGIFT', nick: `Test${who}Gifter`, n: 10 }, true);
-    else if (what === 'kicks') onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks: 100 }, true);
+    else if (what === 'kicks') onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks: 100, gift: 'full_send' }, true);
     else if (what === 'donation') onSupport(src, { kind: 'DONATION', nick: `Test${who}Donor`, n: 1, cents: 1000 }, true);
     else if (what === 'combo') { const n = pool.includes('PEPE') ? 'PEPE' : pool[0] || 'PEPE'; cheered.set(n, Date.now()); cheer(n); }
     else if (what === 'janny') {
