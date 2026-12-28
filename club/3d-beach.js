@@ -1800,6 +1800,7 @@ export function makeBeach(E) {
     [s.y, s.vy] = C.damp(s.y, s.vy, y, f ? 0.75 : 1.4, dt);
     [s.x, s.y] = bounded(s.x, s.y, s.z);
   }
+  B.canFollow = (w) => onSand(w) && free(w);   // (the gifter's close-up, 3d-crowd.js)
   B.onCmd = (m) => {
     // while a private add-on holds the room (B.still) a trip waits until the room is back (B.step)
     if (B.held && (['beach', 'club', 'ending'].includes(m.cmd) || (m.cmd === 'sunsetBack' && B.later?.cmd === 'ending'))) {

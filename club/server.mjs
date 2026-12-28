@@ -195,6 +195,7 @@ const kick = { chatroom: 49301716, channelId: 49590063, userId: 50706807, live: 
   // when the state stopped being certain (start, or the link to Kick dropped); 0 once the API or an event confirms it.
   unsureSince: Date.now(), linkUp: false };
 const kickClients = new Set();
+const kickSupport = new Map();   // the last subs and gifts, to count one sent on two channels once
 const kickSeen = new Set();   // other Kick event names, logged once each (to learn what else the channel sends)
 // (9 Dec 2026: a deploy restarted the hosted club mid-show and it showed the stream as offline until the next one; the
 // hosted copy only learns 'live' from Kick's live/offline events, so the last one is kept in CLUB_STATE/kick-live.json
@@ -246,6 +247,9 @@ async function kickConnect() {
       ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `chatrooms.${kick.chatroom}.v2` } }));
       // live/offline events too: Kick's channel API answers 403 to datacenter servers, so the hosted copy learns it here
       ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `channel.${kick.channelId}` } }));
+      // (28 Dec 2026, MrMouton: "I don't think the gifting is doing anything") Kick sends gifted KICKs only on the
+      // channel_ID spelling (underscore), which the club never listened to
+      ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { auth: '', channel: `channel_${kick.channelId}` } }));
       pingTimer = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ event: 'pusher:ping', data: {} })), 60_000);
     } else if (m.event === 'pusher_internal:subscription_succeeded') {
       log(`kick subscribed: ${m.channel || 'chatroom ' + kick.chatroom}`);
@@ -275,14 +279,18 @@ async function kickConnect() {
       noteKickPoll(d);
     } else if (/PollDelete/i.test(m.event)) {
       if (polls.kick) { polls.kick.open = false; polls.kick.ends = Date.now(); }
-    } else if (/Subscription|Gift|Kicks/i.test(m.event) && !/Leaderboard|Update/i.test(m.event)) {   // (GiftsLeaderboardUpdated is a tally, not a gift)
+    } else if (/Subscription|Gift|Kicks/i.test(m.event) && !/Leaderboard|Update|ChannelSubscription/i.test(m.event)) {   // (GiftsLeaderboardUpdated is a tally, not a gift; ChannelSubscriptionEvent repeats a sub the chatroom already sent)
       // subs and gifts: the club celebrates (confetti, the mascots cheer); the field names vary by event, so read the usual ones
       let d = {}; try { d = JSON.parse(m.data); } catch { /* keep */ }
       const nick = String(d.gifter_username || d.username || d.sender?.username || d.user?.username || d.gifter?.username || 'someone').slice(0, 40);
       const n = Array.isArray(d.gifted_usernames) ? d.gifted_usernames.length : Number(d.quantity || d.gift_count || 1) || 1;
-      const kind = /Gift/i.test(m.event) ? 'GIFTSUB' : /Kicks/i.test(m.event) ? 'KICKS' : 'SUBSCRIPTION';
+      const kind = /Kicks/i.test(m.event) ? 'KICKS' : /Gift/i.test(m.event) ? 'GIFTSUB' : 'SUBSCRIPTION';   // (KICKs come as "KicksGifted")
       // (10 Dec 2026, owner: supporters grow by how much they gave) KICKs sent: how many
       const kicks = kind === 'KICKS' ? Math.max(0, Math.floor(Number(d.gift?.amount ?? d.amount ?? d.kicks ?? d.gift_amount ?? 0)) || 0) : 0;
+      // the same gift on both channel spellings counts once
+      const same = `${kind}|${nick}|${n}|${kicks}`, prev = kickSupport.get(same);
+      if (prev && prev.channel !== m.channel && Date.now() - prev.at < 15_000) return;
+      kickSupport.set(same, { channel: m.channel, at: Date.now() }); if (kickSupport.size > 60) kickSupport.delete(kickSupport.keys().next().value);
       log('kick support:', m.event, nick, n, kicks || '');
       const line = `event: support
 data: ${JSON.stringify({ kind, nick, n, kicks, src: 'k' })}
@@ -396,6 +404,10 @@ const CTL_DEFS = {
   yeeTrueForm: { def: true, check: (v) => typeof v === 'boolean' },
   guestLight: { def: true, check: (v) => typeof v === 'boolean' },
   armbands: { def: true, check: (v) => typeof v === 'boolean' },   // the chat rings at the feet (club/armband.js; owner's design 3, 10 Dec 2026)
+  // (MrMouton, 28 Dec 2026) a gifter gets the camera for this many seconds
+  giftZoom: { def: true, check: (v) => typeof v === 'boolean' },
+  giftZoomKicks: { def: 1, check: (v) => Number.isInteger(v) && v >= 1 && v <= 100000 },   // the smallest KICKs gift that gets it
+  giftZoomSecs: { def: 20, check: (v) => Number.isInteger(v) && v >= 5 && v <= 60 },
   supMinutes: { def: 10, check: (v) => Number.isInteger(v) && v >= 1 && v <= 120 },
   whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
   whoTag: { def: '', check: (v) => typeof v === 'string' && /^[\w-]{0,25}$/.test(v) },
@@ -415,7 +427,7 @@ const CTL_CMDS = new Set(['shower', 'dry', 'reload', 'next', 'random', 'wide', '
   'beach', 'club', 'ending', 'sunsetBack',   // U2: Sunset in either direction
   'restart']);   // "Restart the scene" (owner, 11 Dec 2026, M48b): back to the club at once, from a show, the beach or the ending
 // panel 'Test' card (owner, 7 Dec 2026: test what chat or the stream would trigger, without waiting for it)
-const CTL_TESTS = new Set(['sub', 'gift', 'massgift', 'donation', 'poll', 'pollend', 'combo', 'janny', 'vice', 'leader']);
+const CTL_TESTS = new Set(['sub', 'gift', 'massgift', 'kicks', 'donation', 'poll', 'pollend', 'combo', 'janny', 'vice', 'leader']);
 const CTL_EVENTS = new Set(['fight', 'quickdraw', 'reeducate', 'party', 'vice', 'leader', 'limbo', 'conga', 'spill', 'yacht', 'cart', 'fireworks']);   // (L5, 11 Dec 2026: the owner's four life picks)
 const CTL_PEEKS = new Set(['dance', 'dj', 'bar', 'jukebox', 'talk', 'screen']);
 const ctlScreens = new Map();
