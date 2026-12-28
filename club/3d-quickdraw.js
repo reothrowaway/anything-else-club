@@ -219,6 +219,7 @@ export function countVotes(src, tokens, text) {
 }
 
 // ---------- the page side ----------
+const RESTING = new URLSearchParams(location.search).get('lean') !== '0';   // P6: ?lean=0 = as before
 export function makeQuickdraw(X) {
   const { THREE, q } = X;
   const SB = () => globalThis.SB;
@@ -394,8 +395,11 @@ export function makeQuickdraw(X) {
       }`,
   });
   const active = { value: false }, coveragePass = { value: false };
+  // P6: the shader reads the cones only while a duel is lit (qLit), but three.js sent all of them again for every guest, drink and
+  // glow in every frame (it never compares arrays): a third of the page's uniform calls. They rest until the lights go down.
+  const actorLight = RESTING ? Object.fromEntries(Object.entries(lightMat.uniforms).map(([k, u]) => [k, { get value() { return u.value; }, get needsUpdate() { return active.value; } }])) : lightMat.uniforms;
   function lightActor(shader) {
-    Object.assign(shader.uniforms, lightMat.uniforms, { qLit: active, qMask: coveragePass });
+    Object.assign(shader.uniforms, actorLight, { qLit: active, qMask: coveragePass });
     // F1: the existing R8 depth target can store coverage at no extra draw.
     // Straight-alpha materials get their alpha factor from the blend operation.
     shader.fragmentShader = lightGLSL + 'uniform bool qLit, qMask;\n' +
@@ -1340,7 +1344,8 @@ export function makeQuickdraw(X) {
       const pull = m.userData.qdPull = { value: 0 };
       const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.customProgramCacheKey = () => key + '|qd-light';
-      m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); lightActor(shader); shader.uniforms.qPull = pull; };
+      m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); lightActor(shader); shader.uniforms.qPull = pull;
+        if (RESTING && o.isSprite && shader.uniforms.center) shader.uniforms.center = { value: o.center }; };   // P6: three.js sends the material's default anchor, then the sprite's own: now the same one, sent once
       m.needsUpdate = true;   // F1: the armband batch may already have a compiled program.
     }
     X.people.traverse(patch);

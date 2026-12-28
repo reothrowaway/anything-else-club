@@ -12,6 +12,7 @@ import { LIT } from './3d-light.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const KIND = { matte: 0, paint: 1, chrome: 2, gold: 2.5, glass: 3, window: 4, lamp: 5, cozy: 3.2, tile: 6, eq: 7 }, TAG = { h: 1, t: 2, m: 3, r: 4, b: 5, u: 6, a: 7, z: 8, f: 9, c: 10, l: 11, w: 12, e0: 20, e1: 21, e2: 22, e3: 23, e4: 24, e5: 25, e6: 26, e7: 27 };
+const LEAN = new URLSearchParams(location.search).get('lean') !== '0';   // P6: ?lean=0 = as before
 const LIGHT = `
   uniform float sun, time, beat;
   // what a shiny surface sees on Ocean Drive: violet sky, the club's pink and blue tubes, lamp globes sliding past, the dark road
@@ -115,7 +116,10 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
     for (let i = 0; i < N; i++) { const q = sum.get(near(solid.p, i * 3)), l = Math.hypot(q[0], q[1], q[2]) || 1; for (let j = 0; j < 3; j++) solid.s[i * 3 + j] = q[j] / l; }
     const body = geo(solid);
     const lamps = JSON.parse(root.userData.lamps || '[]').map(([x, y, z, size, hex, tag]) => ({ p: [x, z, -y], size, c: new T.Color('#' + hex), tag }));
-    return { body, glass: glass.p.length ? geo(glass) : null, lamps, len, high, ...lights(lamps, len) };
+    let reach = 0; for (let i = 0; i < solid.p.length; i += 3) reach = Math.max(reach, Math.hypot(solid.p[i], solid.p[i + 1], solid.p[i + 2]));
+    for (let i = 0; i < glass.p.length; i += 3) reach = Math.max(reach, Math.hypot(glass.p[i], glass.p[i + 1], glass.p[i + 2]));
+    for (const l of lamps) reach = Math.max(reach, Math.hypot(...l.p));
+    return { body, glass: glass.p.length ? geo(glass) : null, lamps, len, high, reach, ...lights(lamps, len) };
   }
   // quads: at = lamp point, corner = (across, along), info = (size, type 0 streak / 1 beam / 2 underglow / 3 halo, tag)
   function lights(lamps, len) {
@@ -232,6 +236,10 @@ export async function makeVehicles({ url = '/club/art/vehicles-a/vehicles.glb', 
     const pre = add('mirror', K.body, -3); pre.material.colorWrite = false; pre.onBeforeRender = aim;
     const mir = add('mirror', K.body, -2); mir.material.depthWrite = false; mir.onBeforeRender = aim;
     add('streaks', K.flat, -1); add('body', K.body, 0, true); add('ink', K.body, 0, true); add('glass', K.glass, 1, true); add('glow', K.halo, 2, true);
+    // P6: what is out of the picture isn't drawn (up to 7 layers and 40,000 triangles a vehicle, most of them off screen in a close shot). One ball
+    // round the point on the road: it holds the vehicle, its mirror image below the road, the springs, the outline and the halos.
+    // The streaks stay as they were: how far they reach depends on the camera.
+    if (LEAN) for (const o of group.children) if (o.geometry !== K.flat) { o.geometry.boundingSphere ??= new T.Sphere(new T.Vector3(), K.reach + 1.2); o.frustumCulled = true; }
     group.scale.setScalar(scale); group.visible = false; scene.add(group);
     const v = { id, group, len: K.len * scale, high: K.high * scale, u, busy: false,
       place(x, z, yaw, dist) { group.position.set(x, road, z); group.rotation.y = yaw; u.roll.value = dist / scale; },

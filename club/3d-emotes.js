@@ -110,6 +110,7 @@ async function loadDgg(entry, name, onSize) {
   // frame shows the part the element shows then, left-aligned as on the page.)
   const lw = Math.max(parseFloat(cs.width) || SB.emoteSize(name).w, chainWidth(name)), lh = parseFloat(cs.height) || SB.emoteSize(name).h;
   const [img, anim] = await Promise.all([loadImage(proxied(url)), decodeFrames(proxied(url))]);
+  if (entry.gone) { shut(anim); return; }   // (taken off for good while it loaded)
   if (!img) { entry.failed = true; return; }
   entry.img = img; entry.anim = anim; entry.lw = lw; entry.lh = lh; entry.t0 = performance.now();
   // image pixels per CSS pixel of the drawn sheet
@@ -177,6 +178,7 @@ function drawDgg(entry, first) {
 // a Kick or 7TV picture (animated WebP/GIF)
 async function loadPicture(entry, url, onSize) {
   const [img, anim] = await Promise.all([loadImage(url), decodeFrames(url)]);
+  if (entry.gone) { shut(anim); return; }
   // M45: a picture the browser can't draw at all (the page's <img> would show a broken image): marked, and the crowd puts
   // the chatter in their pool emote instead of an empty cutout (3d-crowd.js step); one the decoder can't read but the
   // <img> can shows that picture (its first frame), as before
@@ -213,6 +215,7 @@ export function emoteTexture(e, who, onSize, pixel = false) {
     const done = (en) => onSize(en);
     if (e.t === 'emote') loadDgg(entry, e.name, done); else loadPicture(entry, e.src, done);
   }
+  entry.used = performance.now();
   return entry;
 }
 // the cutout of an emote drawn by a path (the janny's penguin picture)
@@ -222,13 +225,33 @@ export function pictureTexture(url, onSize) {
 // a wearer took it off: per-wearer (play-once) copies are dropped
 export function release(entry) {
   if (!entry?.key || !entry.key.includes('@')) return;
-  live.delete(entry); entries.delete(entry.key); entry.el?.remove(); entry.tex.dispose();
+  drop(entry);
+}
+const shut = (anim) => { for (const f of anim?.frames || []) f.bmp.close(); };
+function drop(entry) {
+  entry.gone = true;
+  live.delete(entry); entries.delete(entry.key); entry.el?.remove(); entry.tex.dispose(); shut(entry.anim); entry.anim = null;
+}
+// P6 (26 Dec 2026): every emote ever worn stayed for as long as the page was open, all its decoded frames with it (about 3 MB for 40 frames of
+// 128 px) and, for DGG's, a hidden element whose animation ran on: a long stream filled the memory. One that nobody has worn for IDLE goes; worn
+// again, it loads as the first time (from the browser's cache). ?emoteidle= minutes, 0 = never, as before
+const IDLE = Number(new URLSearchParams(location.search).get('emoteidle') ?? 10) * 60_000;
+let swept = 0;
+function sweep(now, inUse) {
+  if (!(IDLE > 0) || now - swept < Math.min(30_000, IDLE / 4)) return;
+  swept = now;
+  for (const en of [...entries.values()]) {
+    if (inUse.has(en)) { en.used = now; continue; }
+    if ((en.img || en.anim) && !en.key.includes('@') && now - (en.used ?? now) > IDLE) drop(en);   // (a picture still loading, or one that failed, stays: it holds next to nothing)
+    en.used ??= now;
+  }
 }
 // each frame (at most 30 times a second): the animated cutouts in use move on to their current frame
 let lastTick = 0;
 export function tickEmotes(now, inUse) {
   if (now - lastTick < 33) return 0;
   lastTick = now;
+  sweep(now, inUse);
   let n = 0;
   for (const en of live) {
     if (!inUse.has(en)) continue;
