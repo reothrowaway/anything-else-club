@@ -2060,3 +2060,13 @@ held zoom-in, director-on follow ends by itself. Backups: `logs/bak-before-z4/`.
   The server keeps the last 4 hours of Kick supporters (`CLUB_STATE/supporters.json`) and sends them to each page as it connects, so a reload keeps them. On MrMouton's club (owner's word): max chatters 150 -> 100, and Kick's ten top gifters of the week plus the day's two subs added once.
   Checked with real chat (club, beach, a running show, a duel) and with Kick's real message formats through a stand-in socket, 0 page errors. Live on all three clubs. Not seen yet: a real gift on this channel, and a real gift split into several messages.
 - 28 Dec 2026 (Claude): **what a supporter gave stays under their name** (owner, on the wide view: "I cannot see the donators name, amount"). Supporters' names are drawn larger from the wide view, with "GIFTED 5 SUBS", "GIFTED 100 KICKS", "DONATED $10" or "SUBSCRIBED" under them until their time is up. Checked with real chat, 0 page errors; live on all three clubs.
+
+## 28 Dec 2026: supporters' labels use Kick's and DGG's own pictures (Claude; drafts by Astra)
+
+Owner: "for kick chatters, just take whatever art kick uses for gifts, kicks, etc, for dgg the same". Three ImageGen drafts came first
+(`briefs/ASTRA-SG1-supporter-label.md`, `drafts/supporters/`, local); the build keeps draft 1's place and shape (a small dark band per kind of support, under the name).
+- Kick: the channel's sub badge for the months subscribed, Kick's gift box badge for gifted subs (`club/assets/kick-gifter.svg`), the KICKs gift's own picture (the biggest one sent). DGG: the sub flair of the tier
+  ("Anything Else?" or DGG), chat-gui's gift, mass gift and donation icons with its colors.
+- `server.mjs`: `/support/<kicks|kicksub|dgg|flair>/<name>` fetches and caches them from Kick and DGG; Kick's gift id and months now reach the page and `supporters.json`. `3d-crowd.js`: `gaveRows`, `gaveLabel`. A picture that fails to load is left out, the text stays.
+- Checked with real chat and Kick's real message formats (stand-in socket): right pictures, still there after a reload, 0 page errors. The DGG side only with made-up events. No Astra review of the look.
+- The dance events (conga, party, limbo, dance floor button) were checked too: no bug found. A club page in a background window drops to about 14 fps, which makes them look choppy.
