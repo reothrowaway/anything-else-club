@@ -62,6 +62,22 @@ export function makeCrowd(E) {
     'PepeLaugh', 'WEOW', 'AngelThump', 'NOBULLY', 'GIMI', 'LUL', 'DuckerZ', 'Aware', 'FerretLOL', 'PepoTired',
     'SPY', 'NODDERS', 'Hhhehhehe', 'MiyanoHype', 'BasedGod', 'Slugge'];
   setBubStyle(q.get('bubstyle') ?? 5);
+  // small view (owner, 29 Dec 2026): the club as a little window on stream. TEXT = how much bigger names, bubbles and floats are
+  const SMALL_Q = q.has('small') ? Number(q.get('small')) : null;   // ?small=1 on, 0 off, 100-400 = on with that text size
+  let TEXT = 1;
+  const setText = (on, pct) => {
+    const v = on ? clamp(Number(pct) || 180, 100, 400) / 100 : 1;
+    if (v === TEXT) return;
+    TEXT = v; document.documentElement.style.setProperty('--ts', v);
+    for (const e of bubbles) e.bw = e.tf = undefined;
+  };
+  let smallOn = false;
+  function smallView(v = {}) {
+    smallOn = SMALL_Q === null ? v.smallView === true : SMALL_Q > 0;
+    setText(smallOn, SMALL_Q >= 100 ? SMALL_Q : v.smallText);
+    while (bubbles.length > maxBubbles()) dropBubble(lowestBubble());
+  }
+  const maxBubbles = () => (smallOn ? Math.min(4, MAX_BUBBLES) : MAX_BUBBLES);
   let pool = [], counts = { d: 0, k: 0 }, seven = {};
   let SIZE = clamp(Number(q.get('size')) || 125, 50, 200) / 100;
   const ctl = { showers: true, yeeTrueForm: true, guestLight: true };
@@ -1098,7 +1114,7 @@ export function makeCrowd(E) {
       const s = o.el.getBoundingClientRect();
       if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom && o.tier <= entry.tier) dropBubble(o);
     }
-    while (bubbles.length > MAX_BUBBLES) dropBubble(lowestBubble());
+    while (bubbles.length > maxBubbles()) dropBubble(lowestBubble());
   }
   // 3D: the head is the cutout's top projected through the camera that draws the picture (page camera or free fly)
   const headOf = (w) => w.head || [-999, -999];
@@ -1107,16 +1123,18 @@ export function makeCrowd(E) {
   function placeBubble(e) {
     const { w, el } = e;
     const [hx, head] = headOf(w);
-    if (e.bw === undefined) { e.bw = el.offsetWidth; e.bh = el.offsetHeight; }
+    if (e.bw === undefined) { e.bw = el.offsetWidth * TEXT; e.bh = el.offsetHeight * TEXT; }
     const bw = e.bw, bh = e.bh;
     const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen;
     bubVis(e, off);
     if (off) return;
-    const x = clamp(hx - bw / 2, 6, 1920 - bw - 6);
-    const y = clamp(head - bh - 8, 6, 1080 - bh - 6);
-    const tail = Math.round(clamp(hx - (x + bw / 2), -bw / 2 + 12, bw / 2 - 12));
+    // small view: MrMouton's window shows about the middle 1000 x 700 px (his stream, 29 Dec 2026): who stands there keeps their bubble in it
+    const mid = smallOn && hx > 460 && hx < 1460 && head > 190 && head < 890 && bw < 1000, [L, R, U] = mid ? [466, 1454, 196] : [6, 1914, 6];
+    const x = clamp(hx - bw / 2, L, R - bw);
+    const y = clamp(head - bh - 8 * TEXT, U, 1080 - bh - 6);
+    const tail = Math.round(clamp(hx - (x + bw / 2), -bw / 2 + 12 * TEXT, bw / 2 - 12 * TEXT) / TEXT);
     if (e.tail !== tail) { e.tail = tail; el.style.setProperty('--tail', `${tail}px`); }
-    const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${TEXT > 1 ? ` scale(${TEXT})` : ''}`;
     if (e.tf !== tf) { e.tf = tf; el.style.transform = tf; }
   }
   function dropBubble(e) {
@@ -1133,7 +1151,7 @@ export function makeCrowd(E) {
     for (const e of bubbles) {
       const { w, el } = e;
       const [hx, head] = headOf(w);
-      if (e.bw === undefined) { e.bw = el.offsetWidth; e.bh = el.offsetHeight; }
+      if (e.bw === undefined) { e.bw = el.offsetWidth * TEXT; e.bh = el.offsetHeight * TEXT; }
       const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen;
       bubVis(e, off); if (off && e.teth) { e.teth.remove(); e.teth = null; }
       if (off) continue;
@@ -1155,11 +1173,11 @@ export function makeCrowd(E) {
       if (e.ox === undefined) { e.ox = dx; e.oy = dy; e.vx = 0; e.vy = 0; }
       else { [e.ox, e.vx] = damp(e.ox, e.vx, dx, 0.32, dt); [e.oy, e.vy] = damp(e.oy, e.vy, dy, 0.32, dt); }
       const x = fitX(x0 + e.ox), by = clamp(low + e.oy, 6 + e.bh, 1074), y = by - e.bh;
-      const tail = Math.round(clamp(hx - (x + e.bw / 2), -e.bw / 2 + 12, e.bw / 2 - 12));
+      const tail = Math.round(clamp(hx - (x + e.bw / 2), -e.bw / 2 + 12 * TEXT, e.bw / 2 - 12 * TEXT) / TEXT);
       if (e.tail !== tail) { e.tail = tail; el.style.setProperty('--tail', `${tail}px`); }
-      const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${TEXT > 1 ? ` scale(${TEXT})` : ''}`;
       if (e.tf !== tf) { e.tf = tf; el.style.transform = tf; }
-      const tipX = x + e.bw / 2 + tail, tipY = by + 8;
+      const tipX = x + e.bw / 2 + tail * TEXT, tipY = by + 8 * TEXT;
       if (leash && (Math.abs(hx - tipX) > 4 || head - tipY > 40)) {
         if (!e.teth) { e.teth = document.createElement('div'); e.teth.className = 'teth'; E.bubbleLayer.prepend(e.teth); }
         const len = Math.hypot(hx - tipX, head - tipY), ang = Math.atan2(head - tipY, hx - tipX);
@@ -1172,9 +1190,11 @@ export function makeCrowd(E) {
   // ---------- director camera (the page's, ported from the DinkDonk lobby) ----------
   // 3D: `cam` is the page camera's crop in stage px (centre x, y and zoom z); 3d-test.js draws through it
   const cam = { x: 960, y: 540, z: 1, vx: 0, vy: 0, vz: 0, moving: false };
-  let WIDE_Z = clamp(Number(q.get('widezoom')) || 1.25, 1, 1.6);
+  let WIDE_Z = clamp(Number(q.get('widezoom')) || 1.25, 1, 4);
+  // the event and close-up shots stop at 3x, or at "How close shots get" when that is set closer (owner, 29 Dec 2026)
+  const closest = () => Math.max(3, director.zoom);
   const director = { on: q.get('director') !== '0', every: clamp(Number(q.get('director')) || 60, 30, 1800),
-    zoom: clamp(Number(q.get('zoom')) || 2.5, 1.2, 3), follow: null, spot: null, wantNext: false,
+    zoom: clamp(Number(q.get('zoom')) || 2.5, 1.2, 6), follow: null, spot: null, wantNext: false,
     next: performance.now() + rnd(45, 75) * 1000, turnAt: 0 };
   const PEEK_P = 0.35, PEEK_LEN = 7000;
   const FOLLOW_MAX = clamp(Number(q.get('followmax')) || 22, 8, 150) * 1000;
@@ -1209,7 +1229,7 @@ export function makeCrowd(E) {
   }
   function peekSpots() {
     const out = [];
-    const S = (name, x, y, z, wgt) => out.push({ name, x, y, z: clamp((z * director.zoom) / 1.85, 1.3, 3), w: wgt });
+    const S = (name, x, y, z, wgt) => out.push({ name, x, y, z: clamp((z * director.zoom) / 1.85, 1.3, closest()), w: wgt });
     const d = scene.dancefloor?.corners;
     if (d) S('dance', d.reduce((a, p) => a + p[0], 0) / 4, d.reduce((a, p) => a + p[1], 0) / 4 - 30, 1.9, 1 + [...walkers.values()].filter((w) => onDance(w.x, w.y)).length);
     const sp = (k) => (scene.spots || []).filter((s) => s.kind === k);
@@ -1311,7 +1331,7 @@ export function makeCrowd(E) {
     next.spot = director.spot?.hold ? director.spot : g?.spot; next.held = director.follow?.hold ? director.follow : g?.held;
     // a big gifter fills about half the picture's height at most
     const full = emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1);
-    startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, 3));
+    startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, closest()));
     next.follow = director.follow; next.follow.max = clamp(ctl.giftZoomSecs || 20, 5, 60) * 1000;
     w.tag.style.zIndex = 2;
     w.cheerUntil = now + 3500;
@@ -1340,7 +1360,7 @@ export function makeCrowd(E) {
     const bc = window.Beach?.camAt?.(now);   // M44: the beach (look-02): the scroll down and back, and the beach view
     if (bc) { Object.assign(cam, { x: bc.x, y: bc.y, z: bc.z, vx: 0, vy: 0, vz: 0 }); cam.moving = true; return; }
     const f = director.follow;
-    let tx0 = 960, ty0 = 540, tz = WIDE_Z;
+    let tx0 = 960, ty0 = 540, tz = smallOn ? Math.max(WIDE_Z, 1.6) : WIDE_Z;
     if (f) {
       const w = f.w, gone = walkers.get(w.key) !== w;
       if (!f.endAt && (gone || w.leaving || (!f.hold && now - f.since > (f.max || FOLLOW_MAX)))) f.endAt = now + (gone ? 0 : 1600);
@@ -1604,7 +1624,7 @@ export function makeCrowd(E) {
       },
       step(s, t) {
         const { a, b, near } = s.c;
-        events.camera = { x: near[0], y: near[1] - 40, z: clamp(director.zoom * 1.15, 1.4, 3) };
+        events.camera = { x: near[0], y: near[1] - 40, z: clamp(director.zoom * 1.15, 1.4, closest()) };
         if (!a.atMark || !b.atMark || !crowdReady(s, t)) return t - s.start < 45_000 ? 'wait' : 'end';
         if (!s.t0) { s.t0 = t; face(a, 1); face(b, -1); }
         const e = t - s.t0, ARGUE = 1800, CLOUD = 5800;
@@ -1667,7 +1687,7 @@ export function makeCrowd(E) {
       step(s, t) {
         const { a, b, near } = s.c;
         const push = s.t0 ? clamp((t - s.t0) / 4000, 0, 1) : 0;
-        events.camera = { x: near[0], y: near[1] - 40, z: clamp(1.3 + 1.0 * push * (director.zoom / 1.85), 1.3, 3) };
+        events.camera = { x: near[0], y: near[1] - 40, z: clamp(1.3 + 1.0 * push * (director.zoom / 1.85), 1.3, closest()) };
         if (!a.atMark || !b.atMark || !crowdReady(s, t)) return t - s.start < 45_000 ? 'wait' : 'end';
         if (!s.t0) { s.t0 = t; face(a, 1); face(b, -1); s.noon = evEl('banner noon', 'HIGH NOON', near[0], near[1] - personH(near[1]) * 2.2, 99999); }
         const e = t - s.t0;
@@ -1702,7 +1722,7 @@ export function makeCrowd(E) {
       },
       start(c) {
         if (beachShows()) beachShows().hold(c.w);
-        else { freeSeat(c.w); if (c.w.group) leaveGroup(c.w); c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.6, 3)); }
+        else { freeSeat(c.w); if (c.w.group) leaveGroup(c.w); c.w.script = true; c.w.pause = 9999; c.w.path = []; c.w.tx = c.w.x; c.w.ty = c.w.y; startFollow(c.w, clamp(director.zoom * 1.35, 1.6, closest())); }
         c.w.reeducating = true;   // (what they type meanwhile shows in a bubble, their look waits, as in DinkDonk)
         const s = { c, step: 0, at: performance.now() };
         c.w.pose = () => reeduPose(performance.now() - s.at);
@@ -1711,8 +1731,8 @@ export function makeCrowd(E) {
       step(s, t) {
         const w = s.c.w, e = t - s.at;
         if (walkers.get(w.key) !== w) return 'end';
-        if (beachShows()) events.camera = { x: w.x, y: w.y - 66, z: clamp(director.zoom * 1.35, 1.6, 3) };
-        else if (director.follow?.w !== w) startFollow(w, clamp(director.zoom * 1.35, 1.6, 3));
+        if (beachShows()) events.camera = { x: w.x, y: w.y - 66, z: clamp(director.zoom * 1.35, 1.6, closest()) };
+        else if (director.follow?.w !== w) startFollow(w, clamp(director.zoom * 1.35, 1.6, closest()));
         const hh = emHOf(w) * (w.s || 1), k = Math.max(0.6, hh / 50), seat = w.riding ? seatHeight * (w.s || 1) * 0.9 : 0, mid = w.y - seat - hh * 0.55;
         if (s.step === 0 && e >= REEDU.arrive) { s.step = 1; reeduFx.rot(w.x, mid, k); for (const b of bubbles.filter((o) => o.w === w)) dropBubble(b); say(w, [{ t: 'text', v: 'oh no' }]); }
         if (s.step === 1 && e >= REEDU.burst) {
@@ -1835,7 +1855,7 @@ export function makeCrowd(E) {
       },
       step(s, t) {
         const w = s.c.w, L = s.c.marks || art.limbo, e = t - s.start;
-        events.camera = { x: L.under[0], y: L.under[1] - 40, z: clamp(director.zoom * 1.25, 1.6, 3) };
+        events.camera = { x: L.under[0], y: L.under[1] - 40, z: clamp(director.zoom * 1.25, 1.6, closest()) };
         if (walkers.get(w.key) !== w) return 'end';
         if (s.c.marks && s.phase === 0 && e > 45_000) return 'end';
         if (s.phase === 0 && (w.atMark || (!s.c.marks && e > 9000)) && (!s.c.marks || window.Beach.show.limboReady())) {
@@ -1916,7 +1936,7 @@ export function makeCrowd(E) {
         return { c, head, light };
       },
       step(s, t) {
-        events.camera = { x: s.head[0], y: s.head[1] + 40, z: clamp(director.zoom * 1.1, 1.4, 3) };
+        events.camera = { x: s.head[0], y: s.head[1] + 40, z: clamp(director.zoom * 1.1, 1.4, closest()) };
         // (the bubble keeps a chat bubble's size on screen while the stage layer zooms in)
         if (s.light) { const z = E.zoomOf?.() || 1; s.light.style.transform = `translate(${s.head[0].toFixed(1)}px, ${(s.head[1] - 6).toFixed(1)}px) scale(${(1 / z).toFixed(4)}) translate(-50%, -100%)`; }
         return t - s.start > 8500 ? 'end' : 'play';
@@ -1961,7 +1981,7 @@ export function makeCrowd(E) {
       step(s, t) {
         const w = s.c.w, e = t - s.start;
         gildLeader(w, true);
-        events.camera = { x: w.x, y: w.y - 50, z: clamp(director.zoom * 1.1, 1.4, 3) };
+        events.camera = { x: w.x, y: w.y - 50, z: clamp(director.zoom * 1.1, 1.4, closest()) };
         if (s.caption) s.caption.style.transform = `translate(${w.x}px, ${w.y - 140}px) translate(-50%, -50%)`;
         // (owner, 12 Dec 2026: Dear Leader's arrival "shouldn't have like a spotlight shining from above")
         if (!s.light && s.c.title !== 'DEAR LEADER') s.light = evEl('vicelight', '<b></b>', w.x, w.y, Math.round(w.y) - 1);
@@ -2255,12 +2275,13 @@ export function makeCrowd(E) {
     if (!q.has('jan') && Number.isInteger(v.jannies)) JAN_MIN = clamp(v.jannies, 0, 6);
     if (!q.has('director')) { if (typeof v.director === 'boolean') { const was = director.on; director.on = v.director; if (director.on && !was) director.next = Math.min(director.next, performance.now() + 20_000); }
       if (Number.isFinite(v.directorEvery)) director.every = clamp(v.directorEvery, 30, 1800); }
-    if (!q.has('zoom') && Number.isFinite(v.directorZoom)) director.zoom = clamp(v.directorZoom, 1.2, 3);
+    if (!q.has('zoom') && Number.isFinite(v.directorZoom)) director.zoom = clamp(v.directorZoom, 1.2, 6);
     if (typeof v.timedEvents === 'boolean') events.enabled = v.timedEvents;
     if (!q.has('bubstyle') && Number.isInteger(v.bubstyle)) setBubStyle(v.bubstyle);
     if (!q.has('bubmode') && BUB_MODES.includes(v.bubmode)) BUB_MODE = v.bubmode;
-    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > MAX_BUBBLES) dropBubble(lowestBubble()); }
-    if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 1.6);
+    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > maxBubbles()) dropBubble(lowestBubble()); }
+    smallView(ctl);
+    if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 4);
     if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
     if (!q.has('max') && Number.isInteger(v.maxChatters)) { const was = MAX; MAX = clamp(v.maxChatters, 20, 250); if (MAX < was) retire(); }
     if (!q.has('fps') && [0, 30, 60].includes(v.fps)) FPS = v.fps;
@@ -3087,7 +3108,7 @@ export function makeCrowd(E) {
         const tl = p[0].toFixed(1), tt = (p[1] + T * zN - 8).toFixed(1);
         if (w.tagL !== tl) { w.tagL = tl; w.tag.style.left = `${tl}px`; }
         if (w.tagY !== tt) { w.tagY = tt; w.tag.style.top = `${tt}px`; }
-        const zW = w.sup && zN < 2 ? `translate(-50%, 0) scale(${Math.max(zN, 1.9).toFixed(3)})` : zT;   // (a supporter's name is readable from the wide view)
+        const zMin = Math.max(w.sup ? 1.9 : 0, TEXT > 1 ? 1.2 * TEXT : 0), zW = zN < zMin ? `translate(-50%, 0) scale(${zMin.toFixed(3)})` : zT;   // (a supporter's name is readable from the wide view)
         if (w.tagT !== zW) { w.tagT = zW; w.tag.style.transform = zW; }
         if (!!w.gold !== !!w.tagGold) {
           w.tagGold = !!w.gold; w.tag.classList.toggle('gold', w.tagGold);   // (the page's .w.gold .nm)

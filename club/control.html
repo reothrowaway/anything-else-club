@@ -148,7 +148,7 @@
       <label><input type="checkbox" id="dir"> Camera director</label>
       <p class="help">Follows new arrivals and looks at busy spots (the dance floor, the bar, a talking group), then goes back to the wide view.</p>
       <label>A new shot every <input type="number" id="every" min="30" max="1800" step="10"> seconds</label>
-      <div class="rng"><span>How close shots get</span><input type="range" id="zoom" min="1.2" max="3" step="0.05"><output id="zoom-v"></output></div>
+      <div class="rng"><span>How close shots get</span><input type="range" id="zoom" min="1.2" max="6" step="0.05"><output id="zoom-v"></output></div>
       <p class="help">1.2x = a little closer than the wide view, 3x = a close-up of one chatter.</p>
       <div class="cmds">
         <button data-cmd="next">Follow the next arrival</button><span>The next person who walks in.</span>
@@ -237,8 +237,12 @@
       <label>Where bubbles go <select id="bubmode"><option value="static">Right above the chatter (may overlap)</option><option value="leash">Kept apart, on a short leash</option><option value="stack">Stacked so none overlap</option></select></label>
       <label>At most <input type="number" id="bubbles" min="2" max="14" step="1"> bubbles on screen</label>
       <p class="help">When that many are up, the least important go first: emote-only messages (5 s), then short text (7 s); long messages rank highest and stay longer (up to 12 s).</p>
-      <div class="rng"><span>Resting view</span><input type="range" id="widezoom" min="1" max="1.6" step="0.01"><output id="widezoom-v"></output></div>
+      <div class="rng"><span>Resting view</span><input type="range" id="widezoom" min="1" max="4" step="0.01"><output id="widezoom-v"></output></div>
       <p class="help">The camera's view between shots: 1x = the whole club, 1.25x = the default. The director still goes to the parts outside it.</p>
+      <h3>Small window on stream</h3>
+      <label><input type="checkbox" id="smallView"> Small view: big names and speech bubbles</label>
+      <div class="rng"><span>Text size</span><input type="range" id="smallText" min="100" max="400" step="10"><output id="smallText-v"></output></div>
+      <p class="help">For when the club is a little window on stream, such as under the camera. The text grows, at most 4 bubbles show at once and the resting view moves in to at least 1.6x. Bubbles near the middle stay inside the middle half of the picture, in case the sides are cropped away. For one OBS source only, add <b>?small=1</b> to its address (<b>?small=300</b> = text at 300%).</p>
       <h3>Living details</h3>
       <label><input type="checkbox" id="ledScreen"> The big screen looks like an LED dot matrix</label>
       <label><input type="checkbox" id="drinks"> A drink in front of every seated chatter</label>
@@ -389,13 +393,14 @@
     $('partyLights').setAttribute('aria-pressed', String(lit));
     $('partyLights').textContent = lit ? 'Lights ON · Turn off' : 'Activate dance floor';
     $('partyLights').disabled = savingLights;
+    $('smallView').checked = values.smallView === true;
     $('supporters').checked = values.supporters !== false;
     $('giftZoom').checked = values.giftZoom !== false;
     $('yeeTrueForm').checked = values.yeeTrueForm !== false;
     $('guestLight').checked = values.guestLight !== false;
     $('armbands').checked = values.armbands !== false;
     for (const f of ['gset', 'fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
-    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'supSecs', 'supSize', 'supMax', 'giftZoomSecs', 'giftZoomKicks', 'vipMinutes', 'endTitle']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
+    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'smallText', 'supSecs', 'supSize', 'supMax', 'giftZoomSecs', 'giftZoomKicks', 'vipMinutes', 'endTitle']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
     $('whoTagRow').hidden = $('whoWalks').value !== 'tag';
     if (editing !== $('names') && values.names) $('names').value = values.names;
     showOutputs();
@@ -472,7 +477,7 @@
   $('evsel').onchange = evHelp; evHelp();
   $('dir').onchange = () => save({ director: $('dir').checked });
   $('every').onchange = () => { const v = $('every').valueAsNumber; if (Number.isInteger(v) && v >= 30 && v <= 1800) save({ directorEvery: v }); else render(); };
-  $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 3) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
+  $('zoom').onchange = () => { const v = $('zoom').valueAsNumber; if (v >= 1.2 && v <= 6) save({ directorZoom: Math.round(v * 100) / 100 }); else render(); };
   $('tev').onchange = () => save({ timedEvents: $('tev').checked });
   $('reedugo').onclick = async () => { const nick = $('reedunick').value.trim(); if (!nick) return; const r = await post('/ctl/cmd', { cmd: 'reeducate', nick }); if (r) toast(`Reeducate ${nick} · ${told(r)}`); };
   $('evrun').onclick = async () => {
@@ -485,16 +490,17 @@
   for (const b of document.querySelectorAll('[data-ev]')) b.onclick = async () => { const r = await post('/ctl/cmd', { cmd: 'runEvent', event: b.dataset.ev }); if (r) toast(`${EVENTS[b.dataset.ev]} · ${told(r)}`); else lifeRefused(b.dataset.ev); };
   // DinkDonk's general settings, live (7 Dec 2026)
   const intIn = (k, lo, hi) => { $(k).onchange = () => { const v = $(k).valueAsNumber; if (Number.isInteger(v) && v >= lo && v <= hi) save({ [k]: v }); else render(); }; };
-  intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('janidle', 20, 3600);
+  intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('smallText', 100, 400); intIn('janidle', 20, 3600);
   intIn('supSecs', 5, 7200); intIn('giftZoomSecs', 5, 60); intIn('giftZoomKicks', 1, 100000); intIn('vipMinutes', 5, 600);
   for (const [k, lo, hi] of [['supSize', 1, 4], ['supMax', 1, 5]]) $(k).onchange = () => { const v = $(k).valueAsNumber; if (v >= lo && v <= hi) save({ [k]: v }); else render(); };
   $('giftZoom').onchange = () => save({ giftZoom: $('giftZoom').checked });
+  $('smallView').onchange = () => save({ smallView: $('smallView').checked });
   $('supporters').onchange = () => save({ supporters: $('supporters').checked });
   $('yeeTrueForm').onchange = () => save({ yeeTrueForm: $('yeeTrueForm').checked });
   $('guestLight').onchange = () => save({ guestLight: $('guestLight').checked });
   $('armbands').onchange = () => save({ armbands: $('armbands').checked });
   // sliders show their value next to them as you drag
-  const OUTS = { zoom: (v) => `${v.toFixed(2)}x`, widezoom: (v) => `${v.toFixed(2)}x`, emoteSize: (v) => `${v}%`, janidle: (v) => `(${v >= 120 ? `${Math.round(v / 6) / 10} min` : `${v} s`})` };
+  const OUTS = { zoom: (v) => `${v.toFixed(2)}x`, widezoom: (v) => `${v.toFixed(2)}x`, emoteSize: (v) => `${v}%`, smallText: (v) => `${v}%`, janidle: (v) => `(${v >= 120 ? `${Math.round(v / 6) / 10} min` : `${v} s`})` };
   function showOutputs() { for (const [k, f] of Object.entries(OUTS)) { const v = $(k).valueAsNumber; if (Number.isFinite(v)) $(k + '-v').textContent = f(v); } }
   for (const k of Object.keys(OUTS)) $(k).addEventListener('input', showOutputs);
   // the emotes the boxes suggest: DGG's and the channel's Kick emotes (with their pictures for the VIP preview)
@@ -602,7 +608,7 @@
   for (const k of LIFE) $(k).onchange = () => save({ [k]: $(k).checked });
   $('bubstyle').onchange = () => save({ bubstyle: Number($('bubstyle').value) });
   $('bubmode').onchange = () => save({ bubmode: $('bubmode').value });
-  $('widezoom').onchange = () => { const v = $('widezoom').valueAsNumber; if (v >= 1 && v <= 1.6) save({ widezoom: Math.round(v * 100) / 100 }); else render(); };
+  $('widezoom').onchange = () => { const v = $('widezoom').valueAsNumber; if (v >= 1 && v <= 4) save({ widezoom: Math.round(v * 100) / 100 }); else render(); };
   $('screen1').onchange = () => save({ screen1: $('screen1').value.slice(0, 40) });
   $('screen2').onchange = () => save({ screen2: $('screen2').value.slice(0, 60) });
   $('endTitle').onchange = () => save({ endTitle: $('endTitle').value });

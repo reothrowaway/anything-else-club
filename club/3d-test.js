@@ -2339,7 +2339,7 @@ function frame() {
   if (statics && places && set?.world && !set.dressed) { set.dressed = []; for (const name of ['beach', 'fire']) makeVehicles({ url: `/club/art/statics-a/${name}.glb`, scene: set.world, still: true, zup: true, scale: 1, px: () => PX, sun: BW.sunK, beat: beatU }).then((o) => { o.get(name).group.visible = true; set.dressed.push(o); }).catch((e) => console.warn('sunset statics', e));
     if (q.get('details') !== '0') { const d = makeDetails({ scene: set.world, sun: BW.sunK, beat: beatU, layer: 0, zup: true }); furnish(d, places, 'beach'); d.build(); set.dressed.push(d); } }
   if (set?.active && set.dressed) for (const o of set.dressed) o.tick(now / 1000);
-  if (set?.prime && !set.primed && !set.active && !quickdraw?.running && now > (set.primeAt || 0) && set.dressed?.length >= (q.get('details') !== '0' ? 3 : 2) && decals.ring) { set.primeAt = now + 250; if (!set.prime()) set.primed = true; }
+  if (set?.prime && !set.primed && !set.active && !quickdraw?.running && now > (set.primeAt || 0) && set.dressed?.length >= (q.get('details') !== '0' ? 3 : 2) && decals.ring) { set.primeAt = now + (window.SETTLED === false ? 0 : 250); if (!set.prime()) set.primed = true; }
   signT.value = (now - T0) / 1000;
   flashU.value = crowd && now < crowd.floorFlash ? 1 : 0;
   if (now > (frame.dipNext ??= now + 25000 + Math.random() * 45000)) { signDip.value.set(1 + Math.floor(Math.random() * 13), signT.value + .15 + Math.random() * .25); frame.dipNext = now + 25000 + Math.random() * 45000; }
@@ -2624,13 +2624,31 @@ function settleRoom() {
   crowd.start().then(setLabel).catch((e) => console.warn('crowd start', e));
   addons = makeAddons({ THREE, scene, people, renderer, SR, posAt, hAt, project, basis, occl, zoomOf, stage, labels, bubbles, evLayer, beat: beatU, ready, crowd: () => crowd, api: () => window.__club, SB,
     toPage: () => { if (mode !== 'page') { cam = pageCam; mode = 'page'; dirKey = ''; } wheelZoom = 1; }, reset: () => { dirKey = ''; resetCamera(); } });
-  setTimeout(() => fireworks?.warm(), 4000);   // V3
-  setTimeout(() => quickdraw?.warm(pageCam), 2500);   // OPUS-Q1: its programs made before the first show
+  const settle = q.get('settle') !== '0'; let warmed = !settle;
+  if (settle) window.SETTLED = false;   // (the loading screen waits for this, club/loading.js)
+  else { setTimeout(() => fireworks?.warm(), 4000); setTimeout(() => quickdraw?.warm(pageCam), 2500); }   // V3; OPUS-Q1: their programs made before the first show
   SB.start();
   settleRoom();
   frame();
   setLabel();
   window.READY = true;
+  // 29 Dec 2026 (owner: "a few stutters after the page freshly reloaded"): what gets ready after the room is up (the duel, the fireworks, the
+  // street, the beach's Sunset) stopped the picture for its first seconds. The loading screen now stays over it until that is done and the
+  // picture has run smoothly for 0.8 s, 12 s at most. ?settle=0 = as before.
+  if (settle) {
+    const t0 = performance.now(); let last = t0, calm = t0;
+    const reveal = (why) => { if (window.SETTLED) return; window.SETTLED = true; window.settledAfter = [Math.round(performance.now() - t0), why]; };
+    setTimeout(() => reveal('time limit'), 12_000);   // (also in a hidden tab, where no frames run)
+    setTimeout(() => { try { quickdraw?.warm(pageCam); } catch (e) { console.warn('quickdraw warm', e); } setTimeout(() => { fireworks?.warm(); warmed = true; }, 150); }, 150);
+    const look = (t) => {
+      if (window.SETTLED) return;
+      const sunset = window.Beach?.ending;
+      if (t - last > 60 || !warmed || (q.get('life') !== '0' && !life) || (beach && !sunset?.primed && !sunset?.active) || ready.waiting || ready.queued) calm = t;
+      last = t;
+      if (t - calm > 800) reveal('calm'); else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }
   // the room's life (M41, club/3d-life.js): loads its art while the room already runs; `life=0` leaves it out
   const loungeFlame = MODEL === '/club/art/club3d-d/club.glb' ? DIR + 'lounge-flame.png' : null; // F3
   if (q.get('life') !== '0') makeLife({ vehicles: q.get('cars') === 'old' ? null : (o) => makeVehicles({ scene, px: () => PX, ...o }).then((v) => { v.warm(renderer, stageCam, haloTarget).catch((e) => console.warn('vehicles', e)); return v; }), scene, meshes, pageCam: stageCam, W, H, walkers: crowd.walkers, occl, loungeFlame,

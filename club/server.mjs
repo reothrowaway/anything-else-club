@@ -405,7 +405,7 @@ const CTL_DEFS = {
   // default to everything", timed shows left on): director every 60 s at zoom 2.5, bubble look 5, names automatic,
   // 40 chatters, the first three rotating screen messages
   directorEvery: { def: 60, check: (v) => Number.isInteger(v) && v >= 30 && v <= 1800 },
-  directorZoom: { def: 2.5, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 3 },
+  directorZoom: { def: 2.5, check: (v) => typeof v === 'number' && v >= 1.2 && v <= 6 },   // (owner, 29 Dec 2026: closer, was 3)
   // (owner, 13 Dec 2026: Test Club's settings are the defaults again) timed shows off, the Sunset title says "soon",
   // emotes 140%, the hosts' VIP emotes as set there
   timedEvents: { def: false, check: (v) => typeof v === 'boolean' },
@@ -421,7 +421,10 @@ const CTL_DEFS = {
   bubstyle: { def: 5, check: (v) => Number.isInteger(v) && v >= 0 && v <= 5 },
   bubmode: { def: 'static', check: (v) => ['static', 'leash', 'stack'].includes(v) },
   bubbles: { def: 8, check: (v) => Number.isInteger(v) && v >= 2 && v <= 14 },
-  widezoom: { def: 1.25, check: (v) => typeof v === 'number' && v >= 1 && v <= 1.6 },
+  widezoom: { def: 1.25, check: (v) => typeof v === 'number' && v >= 1 && v <= 4 },   // (owner, 29 Dec 2026: closer, was 1.6)
+  // (owner, 29 Dec 2026) the club as a little window on stream (under the host's camera): big names and bubbles, fewer bubbles, a closer resting view
+  smallView: { def: false, check: (v) => typeof v === 'boolean' },
+  smallText: { def: 180, check: (v) => Number.isInteger(v) && v >= 100 && v <= 400 },   // % of the usual text size
   emoteSize: { def: 140, check: (v) => Number.isInteger(v) && v >= 50 && v <= 200 },   // % (owner, 7 Dec 2026: 25% larger by default)
   janidle: { def: 600, check: (v) => Number.isInteger(v) && v >= 20 && v <= 3600 },
   fps: { def: 30, check: (v) => [0, 30, 60].includes(v) },   // owner, 8 Dec 2026: the page's own frame rate cap: 30 (default), 60, 0 = uncapped

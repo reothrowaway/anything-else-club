@@ -43,6 +43,7 @@
     t_wm, t_wp, t_wk, ...               M42: tuning numbers for the bay's reflection (see TUNE in 3d-test.js)
     dgg=0 / kick=0                      leave one chat out
   M43 (parity with the club page, club/3d-crowd.js; every panel setting applies as on the page, a value here wins):
+    small=1                             the small view: big names and bubbles for a little window on stream (small=300 = text at 300%)
     director=0 / zoom= / widezoom=      the director camera off / its zoom / the wide shot's rest zoom (1.25)
     dancezoom=0 / followmax=            no dance-floor zoom / how long a follow lasts (s)
     names=always|auto|never             chatters' names (the panel's setting; auto = while new, followed or a janny)
@@ -153,7 +154,7 @@
   /* M43: the club page's own speech bubbles (its dialog box, the five looks of the panel's "Bubble look", the name line),
      copied from club/index.html; placed by 3d-crowd.js as the page places them (static, stack, leash) */
   #bubbles { position: absolute; inset: 0; pointer-events: none; }
-  .bub { position: absolute; left: 0; top: 0; max-width: 330px; padding: 5px 10px 6px; border-radius: 3px;
+  .bub { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: 330px; padding: 5px 10px 6px; border-radius: 3px;
     background: rgba(10, 9, 22, .9); border: 1px solid rgba(200, 220, 255, .6); color: #f4f4ff;
     font: 700 18px/1.28 Verdana, Tahoma, 'Segoe UI', sans-serif; white-space: normal; overflow-wrap: anywhere;
     box-shadow: 2px 2px 0 rgba(0, 0, 0, .55); }
@@ -254,7 +255,7 @@
     transition: opacity .5s ease-in 2.3s; }
   .l5f.emo { font-size: 24px; padding: 1px 6px 2px; }
   .l5f img { height: 24px; width: auto; vertical-align: -5px; image-rendering: pixelated; margin-left: 3px; }
-  .float { position: absolute; transform: translate(-50%, -100%); font: 700 15px/1 Verdana, sans-serif; white-space: nowrap;
+  .float { position: absolute; transform: translate(-50%, -100%); font: 700 calc(15px * var(--ts, 1))/1 Verdana, sans-serif; white-space: nowrap;
     pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
   #msg { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font: 600 26px system-ui, sans-serif;
     color: #fff; text-align: center; white-space: pre; }

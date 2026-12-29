@@ -1792,7 +1792,7 @@ export function makeBeach(E) {
     const L = landingCam(), f = d.follow;
     const target = (d.spot?.hold && d.spot) || (!f?.hold && C.events.camera) || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
     if (!beachShot) beachShot = { ...L, vx: 0, vy: 0, vz: 0 };
-    const s = beachShot, z = clamp(target.z, 1, 3), h = P.m.stage?.[1] || 2688;
+    const s = beachShot, z = clamp(target.z, 1, Math.max(3, d.zoom)), h = P.m.stage?.[1] || 2688;
     const bounded = (x, y, zoom) => [clamp(x, 960 / zoom, 1920 - 960 / zoom), clamp(y, 540 / zoom, h - 540 / zoom)];
     const [x, y] = bounded(target.x, target.y, z);
     [s.z, s.vz] = C.damp(s.z, s.vz, z, 1.5, dt);

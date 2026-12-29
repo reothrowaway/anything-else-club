@@ -113,6 +113,7 @@
   }
   function finish() {
     if (finished || demo !== null) return;
+    if (window.SETTLED === false) { target = 99; current = 'Warming up the lights'; return; }   // (29 Dec 2026: the 3D page is up but still getting its shows ready, 3d-test.js)
     finished = true; target = 100; obs?.disconnect();
     setTimeout(() => { ui?.el.classList.add('done'); setTimeout(() => ui?.el.remove(), 800); }, 450);
   }
@@ -131,7 +132,7 @@
     read();
     // no label (?label=0) or a slow start: creep forward, and finish when the page says it is ready
     const poll = setInterval(() => {
-      if (window.READY) { clearInterval(poll); finish(); return; }
+      if (window.READY) { finish(); if (finished) clearInterval(poll); return; }
       if (!label) target = Math.min(95, target + 1.5);
     }, 250);
     // not ready after 2 min: the card says so and stays (Sol QA1 28, 9 Dec 2026: it said "Ready" over a half-started
