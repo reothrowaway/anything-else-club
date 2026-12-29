@@ -944,8 +944,8 @@ export function makeCrowd(E) {
     if (units >= 5) E.fireworks?.start();
     if (ctl.supporters === false || !(units > 0) || !nick || /^someone$/i.test(nick)) return null;
     const key = `${src}:${nick.toLowerCase()}`, now = Date.now(), old = supOf(key);
-    const per = (test ? 0.5 : (ctl.supMinutes || 10)) * 60_000;
-    const v = { gave: addGave(old?.gave, gave), units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + Math.max(units * per, test ? 30_000 : 60_000)) };   // (a small gift still shows for a minute)
+    const secs = ctl.supSecs || 600, per = (test ? Math.min(30, secs) : secs) * 1000;
+    const v = { gave: addGave(old?.gave, gave), units: Math.round(((old?.units || 0) + units) * 100) / 100, until: Math.min(now + 4 * 3600_000, Math.max(old?.until || 0, now) + Math.max(units * per, Math.min(per, test ? 30_000 : 60_000))) };   // (a small gift still shows: one sub's time, a minute at most)
     sups.set(key, v); saveSups();
     let w = walkers.get(key);
     if (w?.leaving && !w.jan) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
@@ -2189,10 +2189,10 @@ export function makeCrowd(E) {
   // their size, without confetti or a close-up. A gift this page already counted isn't added again (the larger of the two).
   function recallSupport({ now, list }) {
     if (ctl.supporters === false || !Array.isArray(list)) return;
-    const by = new Map(), per = (ctl.supMinutes || 10) * 60_000, skew = Date.now() - now;
+    const by = new Map(), per = (ctl.supSecs || 600) * 1000, skew = Date.now() - now;
     for (const s of list) {
       const key = `${s.src}:${s.nick.toLowerCase()}`, units = supportUnits(s, s.src), at = s.at + skew, o = by.get(key);
-      if (units > 0) by.set(key, { gave: addGave(o && o.until > at ? o.gave : null, gaveOf(s, s.src)), nick: s.nick, src: s.src, units: (o && o.until > at ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, 60_000)) });
+      if (units > 0) by.set(key, { gave: addGave(o && o.until > at ? o.gave : null, gaveOf(s, s.src)), nick: s.nick, src: s.src, units: (o && o.until > at ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, Math.min(per, 60_000))) });
     }
     for (const [key, s] of by) {
       const old = supOf(key);

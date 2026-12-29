@@ -440,7 +440,7 @@ const CTL_DEFS = {
       && (r.emoteId === undefined || (Number.isInteger(r.emoteId) && r.emoteId > 0 && r.emoteId < 1e12))),
     norm: (v) => v.map((r) => ({ name: r.name, chat: r.chat, emote: r.emote || '', ...(r.emoteId ? { emoteId: r.emoteId } : {}) })) },
   vipMinutes: { def: 90, check: (v) => Number.isInteger(v) && v >= 5 && v <= 600 },   // a VIP stays this long after their last message
-  // supporters grow (supSize, supMax), glow in their chat's colour and stay this many minutes per sub's
+  // supporters grow (supSize, supMax), glow in their chat's colour and stay this many seconds per sub's
   // worth (a $5 donation or 500 KICKs = one sub), up to 4 h; someone not in the club walks in
   supporters: { def: true, check: (v) => typeof v === 'boolean' },
   yeeTrueForm: { def: true, check: (v) => typeof v === 'boolean' },
@@ -453,7 +453,7 @@ const CTL_DEFS = {
   giftZoom: { def: true, check: (v) => typeof v === 'boolean' },
   giftZoomKicks: { def: 1, check: (v) => Number.isInteger(v) && v >= 1 && v <= 100000 },   // the smallest KICKs gift that gets it
   giftZoomSecs: { def: 20, check: (v) => Number.isInteger(v) && v >= 5 && v <= 60 },
-  supMinutes: { def: 10, check: (v) => Number.isInteger(v) && v >= 1 && v <= 120 },
+  supSecs: { def: 600, check: (v) => Number.isInteger(v) && v >= 5 && v <= 7200 },   // (owner, 29 Dec 2026) seconds per sub's worth
   whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
   whoTag: { def: '', check: (v) => typeof v === 'string' && /^[\w-]{0,25}$/.test(v) },
   screen1: { def: '', check: (v) => typeof v === 'string' && v.length <= 40 },
@@ -483,6 +483,7 @@ try {
   const saved = JSON.parse(await readFile(SETTINGS_FILE, 'utf8'));
   for (const [k, d] of Object.entries(CTL_DEFS)) if (k in saved && d.check(saved[k])) ctlValues[k] = d.norm ? d.norm(saved[k]) : saved[k];
   if (!('names' in saved) && saved.showNames === false) ctlValues.names = 'auto';   // the old "always show names" box, unticked
+  if (!('supSecs' in saved) && CTL_DEFS.supSecs.check(saved.supMinutes * 60)) ctlValues.supSecs = saved.supMinutes * 60;   // the old minutes setting
   // (owner, 10 Dec 2026: "increase ... to 80") a club still on the old default of 40 moves to 80 once
   if (saved.maxChatters === 40 && !saved.cap80) ctlValues.maxChatters = 80;
 } catch { /* first run: defaults */ }
