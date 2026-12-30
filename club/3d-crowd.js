@@ -1065,6 +1065,7 @@ export function makeCrowd(E) {
     counts[src]++;
     const qv = E.quickdraw?.vote(src, nick, text, tokens, false, meta);   // OPUS-Q1
     noteEmotes(`${src}:${nick.toLowerCase()}`, tokens);
+    if (!meta.bot) try { events.running?.show.chat?.(events.running.s, { key: `${src}:${nick.toLowerCase()}`, src, nick, text, tokens }); } catch (e) { console.warn('event chat', e); }   // (30 Dec 2026: moderators vote too)
     seenMods.set(`${src}:${nick.toLowerCase()}`, { src, nick, color });
     if (/^mrmouton$/i.test(nick)) vipArrival(null, nick, tokens);
     let w = walkers.get(`${src}:${nick.toLowerCase()}`);
@@ -3390,7 +3391,7 @@ export function makeCrowd(E) {
     openPoint, closest, onFloor, ctl, bigText }, Object.getOwnPropertyDescriptors(showHelpers));
   SHOWS.glorp = makeGlorp(clubApi, evHelpers, E); EVENT_NAMES.glorp = 'Glorp abduction';
   SHOWS.kisscam = makeKissCam(clubApi, evHelpers); EVENT_NAMES.kisscam = 'Kiss Cam';
-  SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers); EVENT_NAMES.dancebattle = 'Dance battle';
+  SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers, E); EVENT_NAMES.dancebattle = 'Dance battle';
   SHOWS.bouncer = makeBouncer(clubApi, evHelpers); EVENT_NAMES.bouncer = 'The bouncer';
   const reactions = clubApi.reactions = makeCrowdLife(clubApi, { q, ctl, onDance, life, floatAt, picks, art, zoom: E.zoomOf }); // L1
   window.__club = clubApi;
