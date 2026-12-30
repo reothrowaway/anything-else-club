@@ -1328,10 +1328,10 @@ export function makeBeach(E) {
   // full beach: the quietest walks off the nearer end of the beach and is gone there (instead of fading on the spot)
   function walkOff(w) {
     if (w.beach?.spot) release(w.beach.spot.key, w);
-    unwade(w); w.pose = null; w.zy = undefined;
-    const x = w.x < 960 ? -40 : 1960;
-    w.beach = { gone: true };
-    walkTo(w, x, clamp(w.y, 1960, Math.min(2330, shoreAt(x) - 30)), 1.15);   // (not off through the surf)
+    const x = w.x < 960 ? -40 : 1960, wet = isWater(w.x, w.y);
+    w.beach = { gone: true }; w.zy = undefined;
+    if (w.wade && !w.jan) w.pose = wadePose(w, w.wade / WADE); else { unwade(w); w.pose = null; }   // (out of the water first, not on top of it)
+    walkTo(w, x, clamp(w.y, 1960, Math.min(2330, shoreAt(x) - 30)), 1.15, wet ? [[w.x, shoreAt(w.x) - 30]] : []);   // (not off through the surf)
   }
   // Club removals detach the element and delete its map entry in the same turn.
   // Moving an actor between the people and ending layers keeps the entry intact.

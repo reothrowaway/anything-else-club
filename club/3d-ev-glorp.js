@@ -246,8 +246,8 @@ export function makeGlorp(C, H, E) {
       w.reeducating = true;   // (what they type meanwhile shows in a bubble, their look waits)
       w.upFront = true;   // (and nobody passing by covers them, 3d-crowd.js pose)
       w.sunsetName = true;   // (their name shows, 3d-crowd.js pose)
-      H.screenNote({ big: H.tx('glorp1', 'UNIDENTIFIED GUEST'), small: H.tx('glorp2', 'NOT ON THE LIST'), ms: 14_000 });
-      return { c, t0: 0, phase: 'walk', step: 0, eyes: [], moved: [], dom: new Set(), side: Math.random() < .5 ? -1 : 1, lift: 0, k: 1, spin: 0, drop: 0 };
+      const note = H.screenNote({ big: H.tx('glorp1', 'UNIDENTIFIED GUEST'), small: H.tx('glorp2', 'NOT ON THE LIST'), ms: 14_000 });
+      return { c, note, t0: 0, phase: 'walk', step: 0, eyes: [], moved: [], dom: new Set(), side: Math.random() < .5 ? -1 : 1, lift: 0, k: 1, spin: 0, drop: 0 };
     },
     step(s, t) {
       const { w } = s.c, [nx, ny] = s.c.near, z = director.zoom / 2.5;
@@ -325,6 +325,7 @@ export function makeGlorp(C, H, E) {
       return e > T.end ? 'end' : 'play';
     },
     end(s) {
+      H.screenNote({ drop: s.note });
       const { w } = s.c;
       rig?.hide(); eyesDown(s); for (const d of s.dom) d.remove(); s.dom.clear();
       for (const o of walkers.values()) o.sprite?.material?.color.setRGB(1, 1, 1);

@@ -1115,8 +1115,9 @@ export function makeCrowd(E) {
     return { tier, chars, ms: tier === 0 ? 5000 : tier === 1 ? BUBBLE_MS : Math.min(12_000, BUBBLE_MS + (chars - 40) * 60) };
   }
   function lowestBubble() {
-    let low = bubbles[0];
-    for (const e of bubbles) if (e.tier < low.tier || (e.tier === low.tier && e.at < low.at)) low = e;
+    const list = bubbles.filter((e) => e !== director.follow?.bub);
+    let low = list[0];
+    for (const e of list) if (e.tier < low.tier || (e.tier === low.tier && e.at < low.at)) low = e;
     return low;
   }
   function say(w, tokens) {
@@ -1134,6 +1135,7 @@ export function makeCrowd(E) {
     placeBubble(entry);
     const r = b.getBoundingClientRect();
     for (const o of bubbles.slice(0, -1)) {
+      if (o === director.follow?.bub) continue;
       const s = o.el.getBoundingClientRect();
       if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom && o.tier <= entry.tier) dropBubble(o);
     }
@@ -1315,6 +1317,7 @@ export function makeCrowd(E) {
     if (why === 'new') f.max = 12_000;   // a short welcome
     if (h) h.newAt = 0;
     if (bub) {
+      f.bub = bub; bub.el.style.zIndex = '1';   // being read: newer bubbles go behind it and don't drop it
       const chars = bub.tokens.reduce((n, k) => n + (k.t === 'emote' || k.t === 'img' ? 2 : String(k.v || '').length), 0);
       f.max = clamp(chars / 15 + 2, 6, 20) * 1000;
       f.up = bh / 2;   // screen px: the chatter sits lower, the bubble above them is in the middle too
@@ -1424,13 +1427,14 @@ export function makeCrowd(E) {
     }
     if (!gifts.list.length) return;
     gifts.list = gifts.list.filter((x) => now - x.at < 180_000 && walkers.get(x.w.key) === x.w && !x.w.leaving);
-    if (!still || events.running || events.queue || (director.spot?.l5 && !director.spot.yacht)) return;
+    if (!still || events.running || events.queue || (director.spot?.l5 && !director.spot.yacht && !director.spot.cart)) return;
     const i = gifts.list.findIndex(({ w }) => w.placed && w.shown && !(w.hold > 0) && (B ? B.canFollow(w) : w.x > 40 && w.x < 1880 && w.y < 1070));
     if (i < 0) return;
     const [next] = gifts.list.splice(i, 1), { w } = next;
     next.spot = director.spot?.hold ? director.spot : g?.spot; next.held = director.follow?.hold ? director.follow : g?.held;
     // a big gifter fills about half the picture's height at most
     const full = emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1);
+    if (director.spot?.cart) director.spot.gave = true;   // (the coconut cart gets it back afterwards)
     startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, closest()), false, 'gift');
     next.follow = director.follow; next.follow.max = clamp(ctl.giftZoomSecs || 20, 5, 60) * 1000;
     w.tag.style.zIndex = 2;
@@ -1731,8 +1735,8 @@ export function makeCrowd(E) {
         // (30 Dec 2026) one who really wears the emote keeps it as a costume too: a Pepe who posted YEE mid-fight turned into a
         // second Yee, under the big result. What they post is what they wear after the fight (dressFromChat, release)
         for (const w of [c.a, c.b]) w.costume ||= w.emote;
-        screenNote({ big: tx('fight1', 'PEPE VS YEE'), small: tx('fight2', "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER"), ms: 20_000 });
-        return { c, t0: 0, parts: [] };
+        const note = screenNote({ big: tx('fight1', 'PEPE VS YEE'), small: tx('fight2', "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER"), ms: 20_000 });
+        return { c, t0: 0, parts: [], note };
       },
       step(s, t) {
         const { a, b, near } = s.c;
@@ -1767,17 +1771,18 @@ export function makeCrowd(E) {
           const yeeWins = Math.random() < 0.5, win = yeeWins ? a : b; s.lose = yeeWins ? b : a;
           s.result = true;   // F1: the result on the LED board
           floatAt(win, '💪', '#ffe27a'); win.cheerUntil = t + 2000;
-          s.lose.pose = () => ({ tilt: 90, bob: -4 });
+          // a beaten Yee lies beside the empty wheelchair (it sat on upright under PEPE WINS!)
+          s.lose.pose = () => ({ tilt: 90, bob: -4, dx: s.lose.riding ? 45 : 0 }); s.lose.down = true;
           const big = yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small = yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT');
           screenNote({ big, small, ms: 9000, cls: 'live' });
           s.big = bigText(big, { tone: yeeWins ? 'yee' : 'pepe', small, ms: 5000 });   // and large over the picture (owner, 30 Dec 2026)
         }
         const tr = e - ARGUE - CLOUD;
         if (tr < 2800 && (!s.ks || tr - s.ks > 700)) { s.ks = tr || 1; floatAt(s.lose, '💫', '#ffe27a'); }
-        if (tr >= 3000 && s.lose.pose) { s.lose.pose = null; floatAt(s.lose, '😳', '#ffb3c8'); }
+        if (tr >= 3000 && s.lose.pose) { s.lose.pose = null; s.lose.down = false; floatAt(s.lose, '😳', '#ffb3c8'); }
         return tr > 5500 ? 'end' : 'play';
       },
-      end(s) { s.cloud?.remove(); s.big?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
+      end(s) { screenNote({ drop: s.note }); if (s.lose) { s.lose.pose = null; s.lose.down = false; } s.cloud?.remove(); s.big?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
     },
     quickdraw: {
       automatic: true, small: true,
@@ -2328,9 +2333,14 @@ export function makeCrowd(E) {
     return null;
   }
   function onSupport(src, d, test = false) {
-    if (d.kind === 'KICKS' && !supOf(`${src}:${String(d.nick).toLowerCase()}`)) { d = kicksCount(src, d); if (!d) return; }
-    else if (d.kind === 'KICKS' && (Number(d.kicks) || 0) < kicksMin()) {   // already big: it counts towards their size and time, without the fuss
-      addSupport(src, d.nick, supportUnits(d, src), null, test, gaveOf(d, src), 0); return;   // (0: a penny must not buy a minute)
+    if (d.kind === 'KICKS') {
+      const big = ctl.supporters !== false && supOf(`${src}:${String(d.nick).toLowerCase()}`);
+      if (!big) { d = kicksCount(src, d); if (!d) return; }
+      else if ((Number(d.kicks) || 0) < kicksMin()) {   // already big: size and time at once (0: a penny must not buy a minute), the thank-you when the sum gets there
+        const w = addSupport(src, d.nick, supportUnits(d, src), null, test, gaveOf(d, src), 0), sum = kicksCount(src, d);
+        if (sum) { celebrate('KICKS', d.nick, 1, src, sum.kicks); if (sum.kicks >= (ctl.giftZoomKicks || 500)) giftZoom(w, gaveOf(sum, src)); }
+        return;
+      }
     }
     const gift = d.kind === 'GIFTSUB' || d.kind === 'MASSGIFT', n = src === 'd' && d.kind !== 'MASSGIFT' ? 1 : Math.max(1, Number(d.n) || 1);
     const units = supportUnits(d, src);
@@ -2343,13 +2353,17 @@ export function makeCrowd(E) {
   function recallSupport({ now, list }) {
     if (ctl.supporters === false || !Array.isArray(list)) return;
     const by = new Map(), per = (ctl.supSecs || 600) * 1000, skew = Date.now() - now;
-    // someone whose KICKs together stay below the panel's number and who gave nothing else isn't a supporter
-    const sum = new Map();
-    for (const s of list) { const key = `${s.src}:${s.nick.toLowerCase()}`; sum.set(key, (sum.get(key) || 0) + (s.kind === 'KICKS' ? Number(s.kicks) || 0 : Infinity)); }
-    for (const s of list) {
-      if (sum.get(`${s.src}:${s.nick.toLowerCase()}`) < kicksMin()) continue;
-      const key = `${s.src}:${s.nick.toLowerCase()}`, units = supportUnits(s, s.src), at = s.at + skew, o = by.get(key);
-      if (units > 0) by.set(key, { gave: addGave(o && o.until > at ? o.gave : null, gaveOf(s, s.src)), nick: s.nick, src: s.src, units: (o && o.until > at ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, s.kind === 'KICKS' && s.kicks < kicksMin() ? 0 : Math.min(per, 60_000))) });
+    const run = new Map();   // small KICKs add up as they did live (kicksCount)
+    for (const s of [...list].sort((a, b) => a.at - b.at)) {
+      const key = `${s.src}:${s.nick.toLowerCase()}`, at = s.at + skew, o = by.get(key), on = o && o.until > at;
+      let g = s;
+      if (s.kind === 'KICKS' && !on) {
+        const r = run.get(key), kicks = (Number(s.kicks) || 0) + (r && at - r.at < 600_000 ? r.kicks : 0);
+        if (kicks < kicksMin()) { run.set(key, { kicks, at }); continue; }
+        run.delete(key); g = { ...s, kicks, gift: kicks === s.kicks ? s.gift : '' };
+      }
+      const units = supportUnits(g, s.src);
+      if (units > 0) by.set(key, { gave: addGave(on ? o.gave : null, gaveOf(g, s.src)), nick: s.nick, src: s.src, units: (on ? o.units : 0) + units, until: Math.min(at + 4 * 3600_000, Math.max(o?.until || 0, at) + Math.max(units * per, g.kind === 'KICKS' && g.kicks < kicksMin() ? 0 : Math.min(per, 60_000))) });
     }
     for (const [key, s] of by) {
       const old = supOf(key);
@@ -2556,7 +2570,7 @@ export function makeCrowd(E) {
     if (what === 'sub') onSupport(src, { kind: 'SUBSCRIPTION', nick: `Test${who}Sub`, n: 1, label: 'Anything Else? Tier 1' }, true);
     else if (what === 'gift') onSupport(src, { kind: 'GIFTSUB', nick: `Test${who}Gifter`, n: 1 }, true);
     else if (what === 'massgift') onSupport(src, { kind: src === 'k' ? 'GIFTSUB' : 'MASSGIFT', nick: `Test${who}Gifter`, n: 10 }, true);
-    else if (what === 'kicks') onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks: 500, gift: 'rage_quit' }, true);
+    else if (what === 'kicks') { const kicks = Math.max(500, kicksMin()); onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks, gift: kicks === 500 ? 'rage_quit' : '' }, true); }
     else if (what === 'donation') onSupport(src, { kind: 'DONATION', nick: `Test${who}Donor`, n: 1, cents: 1000 }, true);
     else if (what === 'combo') { const n = pool.includes('PEPE') ? 'PEPE' : pool[0] || 'PEPE'; cheered.set(n, Date.now()); cheer(n); }
     else if (what === 'janny') {
@@ -2881,7 +2895,7 @@ export function makeCrowd(E) {
     }
     // The seat carries the body. Keep a little show lean without letting
     // the walking bounce or a flat sprite spin detach it from the chair.
-    const riding = w.riding && !over;
+    const riding = w.riding && !over && !w.down;
     if (riding) {
       dx = 0; sx = 1; bob = 0;
       tilt = clamp(tilt,-12,12);
@@ -2910,7 +2924,7 @@ export function makeCrowd(E) {
     if (riding) dx = 0;
     dx += seatOffset(w.emote?.name, wPx * (w.flip ? -1 : 1));
     const wetFloor = reflOn() && show && (E.reflHere?.(w.x, w.y) ?? true) && !E.quickdraw?.moving;
-    if (riding && show) {
+    if ((riding || (w.riding && w.down && !over)) && show) {
       const dance = partyPower.value && !skipParty && !moving &&
         (onDance(w.x,w.y) || w.beach?.spot?.ring || w.partyDance);
       // One smooth revolution across four beats, then twelve beats at rest.

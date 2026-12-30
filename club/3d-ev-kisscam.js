@@ -295,7 +295,8 @@ export function makeKissCam(C, H) {
       s.searchMs = Math.max(1, s.decoys.length) * SEARCH; if (!s.decoys.length) s.decoys = [pair];
       s.root = evEl('kc', '', 0, 0); s.root.style.transform = 'none';
       s.board = (g, W, HH) => paintBoard(g, W, HH, s.view, performance.now());
-      if (beach) makeSign(s);
+      if (beach) { makeSign(s); for (const w of pair) beachShows().hold(w); }   // held before the audience is picked: it took the pair
+      H.evLayer.style.zIndex = '1';   // the plate over the chat bubbles
       return s;
     },
     step(s, t) {
@@ -313,7 +314,8 @@ export function makeKissCam(C, H) {
         case 'search':
           events.camera = s.beach ? { x, y: y - 120, z: clamp(2 * top, 1.6, 2.1) } : { x: 530, y: 405, z: clamp(2.4 * top, 1.9, 2.5) };
           if (e < s.searchMs) return 'play';
-          if (!s.pair.every((w) => H.isFree(w))) {   // one of them left (or joined something else) while the board was searching
+          if (!s.pair.every((w) => (s.beach ? here(w) && w.beach?.show : H.isFree(w)))) {   // one of them left (or joined something else) while the board was searching
+            if (s.beach) for (const w of s.pair) if (w.beach?.show) showRelease(w);
             const p = pickPair(showCandidates().filter(fits), s.near); if (!p) return 'end';
             s.pair = p; s.slow = p.map((w) => w.slow);
           }
@@ -384,9 +386,9 @@ export function makeKissCam(C, H) {
       if (k > 0 && !s.yes[i]) { s.yes[i] = true; s.yesAt = performance.now(); } else if (k < 0) { s.yes[i] = false; s.no = i; }
     },
     end(s) {
-      s.root.remove(); s.big?.remove();
+      s.root.remove(); s.big?.remove(); H.evLayer.style.zIndex = '';
       if (!s.beach) screenNote({ picture: null });
-      s.pair.forEach((w, i) => { w.pose = null; w.reeducating = false; w.partyDance = false; if (s.phase !== 'search') { w.slow = s.slow[i]; showRelease(w); } });
+      s.pair.forEach((w, i) => { w.pose = null; w.reeducating = false; w.partyDance = false; if (s.phase !== 'search' || w.beach?.show) { w.slow = s.slow[i]; showRelease(w); } });
       for (const w of s.audience) { delete w.kcSide; if (!s.beach) w.partyDance = false; }   // (they are released by the event director)
     },
   };

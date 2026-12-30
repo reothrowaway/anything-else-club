@@ -278,7 +278,7 @@ export function makeDanceBattle(C, H, E) {
     if (!manual && (!a || !b)) return null;
     // the panel with too few people about: filled from the chat as the fight does (nobody changes their emote)
     a ||= H.fillRole(() => true, null, [], near); if (!a) return null;
-    b ||= H.fillRole(() => true, null, [a], near); if (!b) { showRelease(a); return null; }
+    b ||= H.fillRole(() => true, null, [a], near); if (!b) { if (!beach) showRelease(a); return null; }   // (at the beach nobody is held yet)
     if (a.x > b.x) [a, b] = [b, a];   // (their paths don't cross)
     return { near, a, b };
   }
@@ -392,7 +392,7 @@ export function makeDanceBattle(C, H, E) {
       if (!beach) { s.audience = []; s.spots = []; s.audienceCenter = near; gather(s); }   // (3d-crowd.js turns them to the ring and lets them go afterwards)
       for (const [i, c0] of COL.entries()) U.col.value[i].set(...c0);
       U.cover.value = beach ? 1 : 0; placeLights(near); meterReady(s);
-      screenNote({ big: tx('dance1', 'DANCE BATTLE'), small: tx('dance2', 'TYPE 1 OR 2 TO VOTE'), ms: 48_000, cls: 'live' });
+      s.note = screenNote({ big: tx('dance1', 'DANCE BATTLE'), small: tx('dance2', 'TYPE 1 OR 2 TO VOTE'), ms: 48_000, cls: 'live' });
       return s;
     },
     step(s, t) {
@@ -453,6 +453,7 @@ export function makeDanceBattle(C, H, E) {
     },
     // finished or cut short: everything back
     end(s) {
+      screenNote({ drop: s.note });
       floor.visible = beams.visible = false; U.lv.value.set(0, 0); U.ring.value = 0;
       if (s.wonAt && !s.closing) s.big?.remove();
       meterOff(); noBits();

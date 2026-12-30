@@ -303,7 +303,9 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     }
     if ((hd || px <= 1) !== full0 && shownLines && ledOn()) { paintLed(shownLines); tex.needsUpdate = true; }
   }
-  function screenNote(n) { if ('picture' in n) { showPicture(n); return; } note = { ...n, until: Date.now() + (n.ms || 10_000) }; draw(true); }
+  function screenNote(n) { if ('picture' in n) { showPicture(n); return; }
+    if ('drop' in n) { if (n.drop && note === n.drop) { note.until = 0; draw(true); } return; }   // a show cut short takes its own note down
+    note = { ...n, until: Date.now() + (n.ms || 10_000) }; draw(true); return note; }
 
   // the server's settings, polls and stream status, as the club page reads them
   let settingsRev = 0;

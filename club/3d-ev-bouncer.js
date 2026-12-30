@@ -348,8 +348,9 @@ export function makeBouncer(C, H) {
           look(...OUTSIDE);
           if (e > 620) {
             to('toss'); s.cy = overhead(); s.cx = w.x + 18;
+            const at = t;   // (its own clock: s.at starts again with 'brush', and they flew twice)
             w.pose = (now) => {   // an arc with a tumble and one bounce, always landing on the side
-              const n = now - s.at, u = clamp(n / 900, 0, 1), v = clamp((n - 900) / 420, 0, 1), low = s.wide() * .44;
+              const n = now - at, u = clamp(n / 900, 0, 1), v = clamp((n - 900) / 420, 0, 1), low = s.wide() * .44;
               w.x = w.tx = s.cx + (LAND[0] - s.cx) * u + (REST[0] - LAND[0]) * v; w.y = w.ty = THROW[1] + (LAND[1] - THROW[1]) * u + (REST[1] - LAND[1]) * v;
               return turned(s.lie + (-450 - s.lie) * (u < 1 ? u : 1), 0, v > 0 ? low + Math.sin(Math.PI * v) * 13 : s.cy + (low - s.cy) * u * u + 62 * Math.sin(Math.PI * u));
             };

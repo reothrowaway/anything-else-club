@@ -22,7 +22,7 @@ export function makeBeachShows(H) {
   const l3Busy = (w) => !!(w.beach?.l3 || w.beach?.l3jan || l3.talks.some((c) => c.o === w));
   // somewhere to stand next to someone: dry sand beside a dry chatter, water beside a wader; not on a prop, a dance mark
   // or another chatter
-  function l3Beside(o, from, near = 58) {
+  function l3Beside(o, from, near = 58, me = null) {
     const wet = !!o.beach?.wet || isWater(o.x, o.y);
     const side = Math.sign(from[0] - o.x) || 1;
     const offs = [[near, 8], [near * 0.9, -20], [near * 1.1, 26], [near * 0.8, 34], [near * 1.2, -6]];
@@ -32,6 +32,7 @@ export function makeBeachShows(H) {
       if (atParty(p[0], p[1]) || danceSpots.some((d) => overlap(p[0], p[1], d.x, d.y) && held(d.key))) continue;
       let crowded = false;
       for (const w of C.walkers.values()) if (w !== o && Math.abs(w.x - p[0]) < 30 && Math.abs(w.y - p[1]) < 22) { crowded = true; break; }
+      if (!crowded) for (const w of spotsTaken.values()) { const m = w !== o && w !== me && w.beach?.spot; if (m && Math.abs(m.x - p[0]) < 54 && Math.abs(m.y - p[1]) < 34) { crowded = true; break; } }   // somebody is on the way to it
       if (!crowded) return { p, wet };
     }
     return null;
@@ -40,7 +41,7 @@ export function makeBeachShows(H) {
   function l3NameCall(s, o) {
     if (B.mode !== 'beach' || !l3Ok(s) || !l3Ok(o) || s.jan || C.isDancer(s) || l3Busy(s) || l3Busy(o)) return null;
     if (o.beach.spot?.kind === 'dance') return null;   // (the boombox marks are the dancers')
-    const at = l3Beside(o, [s.x, s.y]);
+    const at = l3Beside(o, [s.x, s.y], 58, s);
     if (!at || (s.riding && at.wet)) return null;
     const t = performance.now(), spot = { key: `talk-${++l3Seq}`, x: at.p[0], y: at.p[1], kind: at.wet ? 'wading' : 'open' };
     release(s.beach.spot.key, s);
@@ -72,7 +73,7 @@ export function makeBeachShows(H) {
     const js = [...C.walkers.values()].filter((j) => j.jan && C.walkers.get(j.key) === j && !j.leaving && onSand(j) && !j.beach.show && !j.beach.gone && !j.beach.l3jan && H.wanted.has(j));
     if (!js.length) return null;
     js.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
-    const j = js[0], at = l3Beside(c, [j.x, j.y], 64);
+    const j = js[0], at = l3Beside(c, [j.x, j.y], 64, j);
     if (!at || at.wet) return null;   // (jannies rake the sand, never the water)
     const t = performance.now(), call = { j, c, end: 0, half: 0, side: Math.sign(at.p[0] - c.x) || 1, dur: rnd(10, 15) * 1000, deadline: t + 30_000, spot: null };
     l3Rake(call, at.p);
@@ -118,7 +119,7 @@ export function makeBeachShows(H) {
         if (C.floatAt) { C.floatAt(j, '🧹', '#7ff7f0'); l3Salute(c.c); }
       } else if (c.half && t > c.half && j.beach.there) {   // then the other side of the caller
         c.half = 0;
-        const other = l3Beside(c.c, [c.c.x - c.side * 100, c.c.y], 64);
+        const other = l3Beside(c.c, [c.c.x - c.side * 100, c.c.y], 64, c.j);
         if (other && !other.wet) { const keep = c.end; l3Rake(c, other.p); c.end = keep; }
       }
       if (j.beach?.there && j.beach.l3jan === c) j.beach.until = Infinity;
@@ -516,9 +517,9 @@ export function makeBeachShows(H) {
   }
   // (owner, 30 Dec 2026: "the director zooms out way too soon") the look lasts until the cart moves on: at 10 s it left before
   // the first coconut. A gift or a long message goes first; the cart then gets the camera when they are done (stepCart asks again)
-  const cartLook = (c) => l5Peek(c, 'coconut cart', c.pin[0] + 10, c.pin[1] - 42, clamp(C.director.zoom * 0.72, 1.6, 2.4), 120_000);
+  const cartLook = (c) => { const p = l5Peek(c, 'coconut cart', c.pin[0] + 10, c.pin[1] - 42, clamp(C.director.zoom * 0.72, 1.6, 2.4), 120_000); if (p) p.cart = true; return p; };   // (cart: a gift may take over)
   function cartStop(c, which, t) {
-    c.stop = which; c.moving = false; c.face = 'east'; c.stopAt = t; c.lastAct = t; c.callUntil = t + 30_000; c.fillAt = t + 8_000; c.servedHere = 0; c.showSeen = false;
+    c.stop = which; c.moving = false; c.face = 'east'; c.stopAt = t; c.lastAct = t; c.callUntil = t + 30_000; c.fillAt = t + 8_000; c.servedHere = 0; c.showSeen = false; c.wide = false;
     cartBlock(c, true);
     C.l5Float(c.vendor, '{coco}', '#9dff7a');   // (no words over the shows in 3D: owner, 12 Dec 2026)
     const d = C.director;
@@ -586,7 +587,9 @@ export function makeBeachShows(H) {
     // parked: shows, the party and limbo come first
     const run = C.events.running;
     if (run && !c.showSeen) { c.showSeen = true; for (const w of c.queue) cartLeave(c, w); c.queue = []; c.serving = null; c.callUntil = 0; l5note(`coconut cart: a show (${run.kind}) started, the queue goes`); }
-    if (t > (c.clearAt || 0)) { c.clearAt = t + 1000; cartClear(c); if (!c.peek && !C.director.spot && !C.director.follow) cartLook(c); }   // (L5c) and anyone who has picked a spot there since
+    if (c.peek?.gave) c.peek = null;   // a gift took the camera: back to the cart after it
+    if (c.peek && !C.director.on && C.director.spot === c.peek) l5Unpeek(c);   // the director was switched off
+    if (t > (c.clearAt || 0)) { c.clearAt = t + 1000; cartClear(c); if (!c.peek && !c.wide && !C.director.spot && !C.director.follow) cartLook(c); }   // (L5c) and anyone who has picked a spot there since
     const hold = c.stop === 'A' ? S.stop_a.hold_s : c.B.hold_s;
     let leave = t - c.stopAt > hold * 1000 && !c.serving;
     // (L5b) nobody has queued for 20 s (after the call and the fill): on to the next stop
@@ -684,7 +687,7 @@ export function makeBeachShows(H) {
     spill: recent => l5.cart || l5.yacht || showOn() ? 'a show is on' : sand.start(recent), // L2
     chat: cartChat, busy: () => (l5.yacht ? 'party yacht' : ''), now: () => [l5.yacht ? 'Party yacht' : '', l5.cart ? 'Coconut cart' : ''].filter(Boolean),
     yacht: () => yachtRun(true), cart: () => cartRun(true),
-    yachtWide: () => { if (l5.yacht) l5.yacht.wide = true; }, cartAt: () => l5.cart?.pin,   // (the beach camera, 3d-beach.js)
+    yachtWide: () => { if (l5.yacht) l5.yacht.wide = true; if (l5.cart) l5.cart.wide = true; }, cartAt: () => l5.cart?.pin,   // (the beach camera, 3d-beach.js)
     state: () => ({ yacht: l5.yacht ? { phase: 'sail', dir: 1, x: Math.round(l5.yacht.x),
       riders: l5.yacht.riders.map(r => r.w.nick), paddler: paddlerOut() } : null,
       yachtInS: Math.max(0, Math.round((l5.yachtNext - performance.now()) / 1000)), cart: l5.cart ? { stop: l5.cart.stop, pin: l5.cart.pin.map(Math.round), queue: l5.cart.queue.map((w) => w.nick), served: l5.cart.servedAll || 0 } : null,
