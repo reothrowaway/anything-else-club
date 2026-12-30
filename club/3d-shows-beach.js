@@ -498,7 +498,7 @@ export function makeBeachShows(H) {
     l5note(`coconut cart: ${w.nick} steps aside`);
   }
   function cartStop(c, which, t) {
-    c.stop = which; c.moving = false; c.face = 'east'; c.stopAt = t; c.lastAct = t; c.callUntil = t + 30_000; c.fillAt = t + 20_000; c.servedHere = 0; c.showSeen = false;
+    c.stop = which; c.moving = false; c.face = 'east'; c.stopAt = t; c.lastAct = t; c.callUntil = t + 30_000; c.fillAt = t + 8_000; c.servedHere = 0; c.showSeen = false;
     cartBlock(c, true);
     C.l5Float(c.vendor, '{coco}', '#9dff7a');   // (no words over the shows in 3D: owner, 12 Dec 2026)
     const d = C.director;
@@ -585,10 +585,12 @@ export function makeBeachShows(H) {
       cartDraw(c, t);
       return;
     }
-    // nobody came after the call: the two nearest idle ones on open sand
+    // nobody came after the call: the three nearest idle ones, those standing on open sand first, then from the towels and the
+    // bonfire (30 Dec 2026: only open sand counted, 20 s in; with nobody there the cart packed up without selling one)
     if (t > c.fillAt && c.fillAt && !c.queue.length && !c.servedHere && !run) {
       c.fillAt = 0;
-      const near = [...C.walkers.values()].filter((w) => cartFree(w) && w.beach.spot.kind === 'open').sort((a, b) => Math.hypot(a.x - c.pin[0], a.y - c.pin[1]) - Math.hypot(b.x - c.pin[0], b.y - c.pin[1])).slice(0, 2);
+      const near = [...C.walkers.values()].filter((w) => cartFree(w) || (l5Free(w) && w.beach.spot?.kind === 'bonfire' && !w.beach.wet))
+        .map((w) => [w, Math.hypot(w.x - c.pin[0], w.y - c.pin[1]) + (w.beach.spot.kind === 'open' ? 0 : 500)]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((e) => e[0]);
       for (const w of near) cartJoin(c, w, 'nearest idle');
     } else if (c.fillAt && (c.queue.length || c.servedHere)) c.fillAt = 0;
     // the front of the queue: chop, hand over, step away (~4 s each); the others move up
