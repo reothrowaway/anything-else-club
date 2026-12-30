@@ -2098,3 +2098,6 @@ Live on all three clubs before the last tests, on the owner's word ("you skip th
 - Checked with real chat and a made-up DEATH frame in the shape of a real one from the chat history: club, beach (three at once), during another show, cut
   short, on a paddle board, someone not in the club, a moderator, and coming back with a new line; no page errors.
 - `tools/event-shot.mjs`: `init` runs JavaScript before the page loads.
+- `club/deploy/deploy.sh` now sends only the files that differ from the release on the server (4 of 2,460 this time: about 30 s instead of the
+  317 MB upload, which was heading for half an hour); every file is still checked against SHA256SUMS before the switch. `FULL=1` sends everything.
+- LIVE on all three clubs 30 Dec 2026; a /die run on the hosted Test Club: started after 0.8 s, gone after 10.9 s, no errors.

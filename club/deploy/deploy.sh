@@ -98,7 +98,18 @@ echo "bundle: $(du -sh "$OUT" | cut -f1) in $OUT"
 [ "${BUILD_ONLY:-}" = 1 ] && exit 0
 
 # ---- upload and switch ----
-tar -C "$OUT" -czf - . | "${SSH[@]}" "rm -rf /opt/$SVC/next && mkdir -p /opt/$SVC/next && tar -C /opt/$SVC/next -xzf -"
+# (30 Dec 2026) only the files that differ from the release on the server are sent (the art is 300 MB and rarely changes): the
+# new release starts as a copy of the current one, files no longer in the bundle are removed, and the check of every file
+# against SHA256SUMS below still decides. FULL=1 sends everything.
+HAVE="$MM/dist/club-web-$INSTANCE.have" LIST="$MM/dist/club-web-$INSTANCE.list"
+: > "$HAVE"; [ "${FULL:-}" = 1 ] || "${SSH[@]}" "cat /opt/$SVC/current/SHA256SUMS 2>/dev/null || true" > "$HAVE"
+LC_ALL=C comm -23 <(LC_ALL=C sort "$OUT/SHA256SUMS") <(LC_ALL=C sort "$HAVE") | cut -c67- > "$LIST"
+echo ./SHA256SUMS >> "$LIST"
+echo "sending $(wc -l < "$LIST") of $(wc -l < "$OUT/SHA256SUMS") files"
+COPY=true; [ -s "$HAVE" ] && COPY="cp -a /opt/$SVC/current/. /opt/$SVC/next/"
+tar -C "$OUT" -czf - -T "$LIST" | "${SSH[@]}" "set -e; rm -rf /opt/$SVC/next; mkdir -p /opt/$SVC/next; $COPY; cd /opt/$SVC/next; tar -xzf -
+  cut -c67- SHA256SUMS > /tmp/$SVC.files; find . -type f ! -name SHA256SUMS | grep -vxFf /tmp/$SVC.files | tr '\\n' '\\0' | xargs -0 -r rm -f --; rm -f /tmp/$SVC.files"
+rm -f "$HAVE" "$LIST"
 "${SSH[@]}" DOMAIN="$DOMAIN" SVC="$SVC" PORT="$PORT" KEYF="$KEYF" PANELHASH="$PANELHASH" TITLE="'$TITLE'" bash -s <<'REMOTE'
 set -euo pipefail
 D=/opt/$SVC
