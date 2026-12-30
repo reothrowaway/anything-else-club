@@ -8,7 +8,7 @@
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
 import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
 import { isYee as isYeeName } from './3d-beach.js';
-import { PEPE_OF, REEDU, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
+import { PEPE_OF, REEDU, DIE_TOTAL, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
 import { makeClubShows } from './3d-shows2.js'; // Q5A
 import { makeGlorp } from './3d-ev-glorp.js';
 import { makeKissCam } from './3d-ev-kisscam.js';
@@ -1624,7 +1624,7 @@ export function makeCrowd(E) {
   }
 
   // ---------- timed events (PEPE vs YEE, Quickdraw, Reeducate, the dance party, limbo, the DJ sheep's welcome, the Dear Leader) ----------
-  const EVENT_NAMES = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo on the dance floor' };
+  const EVENT_NAMES = { fight: 'PEPE Dan vs YEE Mouton', quickdraw: 'Quickdraw', reeducate: 'Reeducate', die: '/die', party: 'Dance party', vice: 'DJ sheep welcome', leader: 'Dear Leader arrives', limbo: 'Limbo on the dance floor' };
   // M44: at the beach the shows play on the sand (club/3d-beach.js's Beach.show, as the page's beach.js)
   const beachShows = () => window.Beach?.mode === 'beach' ? window.Beach.show : null;
   const beachNames = { party: 'Bonfire dance party', vice: 'Lifeguard welcome', limbo: 'Limbo on the sand' };
@@ -1711,6 +1711,38 @@ export function makeCrowd(E) {
     }
     wear(w, costume);
     return w;
+  }
+  // who typed /die and still has to go: key -> when. One waits for a running show, and until they can be shown (someone
+  // walking in, out on a paddle board, in a game); after 45 s of that they just go
+  const deaths = new Map();
+  function dieGone(w) {
+    if (!w || walkers.get(w.key) !== w) return;
+    for (const b of bubbles.filter((o) => o.w === w)) dropBubble(b);
+    w.reeducating = false; w.pose = null; w.lines && (w.lines.length = 0);
+    freeSeat(w); if (w.group) leaveGroup(w); removeWalker(w);
+  }
+  function onDeath(d) {
+    if (!d.nick) return;
+    const key = `d:${d.nick.toLowerCase()}`;
+    let w = walkers.get(key);
+    if (w?.jan || isDggMod(d)) return;   // (moderators are the mopping jannies)
+    if (!w) {
+      if (!EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag) return;
+      w = makeWalker(key, 'd', d.nick, d.color || SB.nickColor(d.nick)); walkers.set(key, w);
+      setEmote(w, emoteFor(w, [])); w.inAt = performance.now(); retire();
+    }
+    if (w.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
+    w.last = Date.now();
+    deaths.set(key, performance.now());
+  }
+  function stepDeaths(t) {   // no show is running
+    for (const [k, at] of deaths) {
+      const w = walkers.get(k);
+      if (!w || w.jan) deaths.delete(k);
+      else if (t - at > 45_000 && !showCandidates().includes(w)) { deaths.delete(k); dieGone(w); }
+    }
+    if (!deaths.size || director.follow?.why === 'gift') return false;
+    return startShow('die', false);
   }
   const reeduFx = reeduEffects(E.evLayer, document.getElementById('stage'));
   const SHOWS = {
@@ -1869,6 +1901,58 @@ export function makeCrowd(E) {
         return e >= REEDU.total ? 'end' : 'play';
       },
       end(s) { reeduFx.clear(); s.c.w.reeducating = false; s.c.w.pose = null; showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
+    },
+    // /die in DGG chat (owner, 30 Dec 2026: "the same reeducation animation but instead of saying oh no, it just shows them
+    // typing /die and then they do the reeducation explosion but with no switch to a pepe emote"; "gone until they chat
+    // again"). Several at once go off one after the other, the camera on the first. However it ends, they are gone.
+    die: {
+      automatic: false, small: true,
+      cast() {
+        const now = performance.now(), here = new Set(showCandidates());
+        const list = [...deaths.keys()].map((k) => walkers.get(k)).filter((w) => w && here.has(w) && now - (w.inAt || 0) > 4000).slice(0, 4);
+        return list.length ? { list } : null;
+      },
+      start(c) {
+        const beach = beachShows(), now = performance.now();
+        const s = { c, camera: director.on && !director.follow && !director.spot, all: c.list.map((w, i) => ({ w, at: now + i * 450, step: 0 })) };
+        for (const o of s.all) {
+          const w = o.w;
+          deaths.delete(w.key);
+          if (beach) beach.hold(w); else { cast(w, [w.x, w.y]); w.pause = 9999; w.path = []; }
+          w.reeducating = true;
+          w.pose = () => reeduPose(Math.min(performance.now() - o.at, REEDU.burst - 1));
+        }
+        return s;
+      },
+      step(s, t) {
+        const first = s.all[0].w, z = clamp(director.zoom * 1.35, 1.6, closest());
+        if (s.camera && walkers.get(first.key) === first) {
+          if (beachShows()) events.camera = { x: first.x, y: first.y - 66, z };
+          else if (director.follow?.w !== first) startFollow(first, z, false, 'die');
+        }
+        let busy = false;
+        for (const o of s.all) {
+          const w = o.w, e = t - o.at;
+          if (o.step === 3 || walkers.get(w.key) !== w) continue;
+          busy = true;
+          const hh = emHOf(w) * (w.s || 1), k = Math.max(0.6, hh / 50), seat = w.riding ? seatHeight * (w.s || 1) * 0.9 : 0, mine = () => { for (const b of bubbles.filter((b) => b.w === w)) dropBubble(b); };
+          if (o.step === 0 && e >= REEDU.arrive) { o.step = 1; reeduFx.rot(w.x, w.y - seat - hh * 0.55, k); mine(); say(w, [{ t: 'text', v: '/die' }]); }
+          if (o.step === 1 && e >= REEDU.burst) {
+            o.step = 2; mine();
+            const top = w.y > 1080 ? 1080 : 0;
+            const R = w !== first ? 0 : Math.max(...[[0, top], [1920, top], [0, top + 1080], [1920, top + 1080]].map(([x, y]) => Math.hypot(x - w.x, y - w.y))) + 60;
+            reeduFx.burst(w.x, w.y - seat - hh * 0.55, k, R, false);
+            w.hidden = true; w.lines && (w.lines.length = 0);
+          }
+          if (o.step === 2 && e >= DIE_TOTAL) o.step = 3;
+        }
+        return busy ? 'play' : 'end';
+      },
+      end(s) {
+        reeduFx.clear();
+        if (s.camera && director.follow?.w === s.all[0].w) endFollow();
+        for (const { w } of s.all) dieGone(w);
+      },
     },
     party: {
       automatic: true, small: false,
@@ -2232,6 +2316,7 @@ export function makeCrowd(E) {
       else if (t - qd.at > 90_000) { events.queue = null; events.status = `${showName(qd.kind)}: unavailable`; }
       return;
     }
+    if (deaths.size && stepDeaths(t)) return;
     if (!events.enabled || director.follow || director.spot) return;
     if (t > events.nextBig) { events.nextBig = t + rnd(720, 1200) * 1000; if (startShow('party', false)) return; }
     if (t > events.nextSmall) {
@@ -2376,6 +2461,7 @@ export function makeCrowd(E) {
     saveSups(); retire();
   }
   SB.on('support', (d) => onSupport('d', d));
+  if (q.get('dgg') !== '0') SB.on('death', onDeath);
   SB.on('combo', (c) => { if (c.count >= 4 && Date.now() - (cheered.get(c.emote) || 0) > 30_000) { cheered.set(c.emote, Date.now()); cheer(c.emote, true); } }); // L1
 
   // ---------- chat (both crowds) ----------
@@ -3397,7 +3483,7 @@ export function makeCrowd(E) {
   const clubApi = { rest, rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
-    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
+    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint, onDeath, deaths };
   // Q5A. Bind after buildNav so a spill blocks the same mask and grid go() uses.
   const showHelpers = {
     q, rnd, clamp, frac, tx, screenNote, life, freeSeat, makeWalker, setEmote, entryPoint, isFree, poolEmote,

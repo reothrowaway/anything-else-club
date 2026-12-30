@@ -9,6 +9,8 @@ export const PEPE_OF = { YEE: 'PEPE', diNoThanks: 'NoThanks', YeeMODS: 'pepeMODS
   FeelsPeekMan: 'FeelsBadMan', KYEK: 'KEK', YAM: 'pepeJAM' };
 // ms from the start: the camera gets there, the emote rots for `decay`, the burst, PEPE WINS, back to normal
 export const REEDU = { arrive: 2000, decay: 3600, burst: 5600, win: 6500, total: 12500 };
+// /die (owner, 30 Dec 2026): the same rot and burst with "/die" for "oh no"; no Pepe, no PEPE WINS, the chatter is gone
+export const DIE_TOTAL = 9000;
 
 // u, size, dx px, dy px, tilt deg, grey, sepia, brightness, contrast, red glow, opacity
 const DECAY = [
@@ -78,7 +80,8 @@ export function reeduEffects(layer, stage) {
       { transform: `scale(${1.7 * k})`, opacity: .55, offset: .5 }, { transform: `scale(${1.8 * k})`, opacity: .25, offset: .62 }, { transform: `scale(${2.5 * k})`, opacity: .8, offset: .8 }, { transform: `scale(${.2 * k})`, opacity: 0 }],
     { duration: REEDU.decay, easing: 'linear' }, 90);
   }
-  function burst(x, y, k, R) {
+  // R = 0: only the burst itself (more than one /die at a time); aura: the glow round the new Pepe
+  function burst(x, y, k, R, aura = true) {
     fx('reedu-flash', x, y, [{ transform: `scale(${.3 * k})`, opacity: 1 }, { transform: `scale(${4.2 * k})`, opacity: .95, offset: .22 }, { transform: `scale(${5.5 * k})`, opacity: 0 }], { duration: 1100, easing: 'ease-out' }, 40);
     fx('reedu-beam', x, y, [{ transform: `scale(${.6 * k}, .05)`, opacity: 0 }, { transform: `scale(${k}, ${k})`, opacity: .95, offset: .18 },
       { transform: `scale(${2.4 * k}, ${.9 * k})`, opacity: .6, offset: .52 }, { transform: `scale(${.2 * k}, ${.25 * k})`, opacity: 0 }], { duration: 1500, easing: 'ease-out' });
@@ -98,6 +101,7 @@ export function reeduEffects(layer, stage) {
       fx('reedu-spark', x, y, [{ transform: 'translate(0px, 0px) scale(0)', opacity: 0 }, { transform: `translate(${Math.cos(a) * d * .25}px, ${Math.sin(a) * d * .25}px) scale(1.3)`, opacity: 1, offset: .2 },
         { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) scale(.2)`, opacity: 0 }], { duration: rand(600, 1000), delay: rand(0, 200), easing: 'ease-out' }, 4);
     }
+    if (!R) return;
     // the jolt: the whole picture shakes for a moment
     stage?.animate([{ translate: '0 0' }, { translate: '-9px 5px' }, { translate: '8px -6px' }, { translate: '-6px -4px' }, { translate: '5px 4px' }, { translate: '-3px 2px' }, { translate: '2px -1px' }, { translate: '0 0' }],
       { duration: 520, easing: 'ease-out' });
@@ -107,7 +111,7 @@ export function reeduEffects(layer, stage) {
       { duration: 2600, delay: 120, easing: 'cubic-bezier(.12,.5,.22,1)' }, R / 3);
     fx('reedu-wash', x, y, [{ transform: 'scale(.3)', opacity: .7 }, { transform: 'scale(2.1)', opacity: 1, offset: .26 }, { transform: 'scale(4.5)', opacity: .5, offset: .65 }, { transform: 'scale(6.3)', opacity: 0 }],
       { duration: 2600, delay: 120, easing: 'ease-out' }, R / 3);
-    fx('reedu-aura', x, y, [{ transform: `scale(${.7 * k})`, opacity: 0 }, { transform: `scale(${1.3 * k})`, opacity: .85, offset: .14 }, { transform: `scale(${1.05 * k})`, opacity: .5, offset: .3 },
+    if (aura) fx('reedu-aura', x, y, [{ transform: `scale(${.7 * k})`, opacity: 0 }, { transform: `scale(${1.3 * k})`, opacity: .85, offset: .14 }, { transform: `scale(${1.05 * k})`, opacity: .5, offset: .3 },
       { transform: `scale(${1.5 * k})`, opacity: .9, offset: .46 }, { transform: `scale(${1.15 * k})`, opacity: .5, offset: .63 }, { transform: `scale(${1.35 * k})`, opacity: .75, offset: .78 }, { transform: `scale(${1.6 * k})`, opacity: 0 }],
     { duration: 4800, delay: 250, easing: 'ease-in-out' }, 120);
   }

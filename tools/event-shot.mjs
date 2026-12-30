@@ -1,7 +1,7 @@
 // Runs one show (or just watches) on a private test server with real chat and takes pictures (30 Dec 2026).
 //   node tools/event-shot.mjs <port> <out dir> '<json options>'
 // options: { place: 'club'|'beach', event: 'glorp', warm: 25, at: [1, 4, 8], watch: 0, query: 'hint=0', px: [1920, 1080],
-//            settings: {…}, before: 'js run in the page after warm', say: [[seconds, nick, text, 'd'|'k'], …], eval: 'js read at the end', log: true }
+//            settings: {…}, before: 'js run in the page after warm', say: [[seconds, nick, text, 'd'|'k'], …], eval: 'js read at the end', init: 'js before the page loads', log: true }
 //   at = seconds after the event starts (after warm without an event); watch = seconds to log the camera (1 line per change).
 // Serves THIS checkout, state in a temp folder. One headless Edge at a time on this PC: it waits for standby/cache/gpu.lock.
 // Prints page errors, the event status and the log; saves t<seconds>.png and result.json. Keep a run under 4 minutes.
@@ -48,6 +48,7 @@ const js = async (x) => { const r = (await send('Runtime.evaluate', { expression
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: o.px[0], height: o.px[1], deviceScaleFactor: 1, mobile: false });
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('club.beach', JSON.stringify({ mode: '${o.place}', at: Date.now() })); } catch {}` });
+if (o.init) await send('Page.addScriptToEvaluateOnNewDocument', { source: o.init });
 await send('Page.navigate', { url: `${BASE}/?${o.query}` });
 for (let i = 0; i < 240; i++) { await sleep(250); if (await js('!!(window.READY && window.__club && window.clubDebug)') === true) break; }
 await sleep(o.warm * 1000);

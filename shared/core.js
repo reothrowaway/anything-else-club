@@ -744,6 +744,13 @@
         emit('modAction', { kind: type, nick: String(d.data || ''), by: String(d.nick || '') });
         emit('purge', String(d.data || ''));
         break;
+      case 'DEATH': {   // (30 Dec 2026) someone typed /die: DGG mutes them for a while and prints a death line (data)
+        const nick = String(d.nick || '');
+        if (!nick) break;
+        stats.chatters.delete(nick);   // gone: no show picks them as a stand-in
+        emit('death', { ...parseMessage(d), nick });
+        break;
+      }
       case 'BROADCAST': emit('broadcast', { text: String(d.data || '') }); break;
       case 'SUBSCRIPTION': case 'GIFTSUB': case 'MASSGIFT': case 'DONATION':
         // (10 Dec 2026, owner: supporters grow by how much they gave) how much: a mass gift's quantity, the sub tier

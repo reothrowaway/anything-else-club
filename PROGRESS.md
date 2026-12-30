@@ -2087,3 +2087,14 @@ Live on all three clubs before the last tests, on the owner's word ("you skip th
 - **KICKs** (owner: "1 kick gets them spotlighted, which is just 1 penny"): new panel number for growing and the thank-you, default 500 like the camera's; smaller gifts show a line and add up for 10 minutes.
 - `tools/event-shot.mjs`: runs one show on a private server with real chat and takes pictures.
 - **After going live** (same day): the skipped page tests plus a code review by agents that didn't write it; 14 separate faults found, confirmed and fixed. The notable ones: Kiss Cam at the beach lost its pair and stopped with fewer than ten people there; the bouncer threw his chatter twice; a beaten Yee stayed upright in the wheelchair; gifts and the Wide button had to wait for the coconut cart; a show cut short left its text on the board; small KICKs from a supporter never added up to a thank-you. Rechecked in the page: fight, bouncer, Kiss Cam at the beach, a gift during the cart's stop; 0 page errors. The dance battle's floor light works in both places. `node --check` misses syntax errors in the page's modules: use `node --input-type=module --check < file`. No independent look review (Astra) yet; Firefox not tested here.
+
+## 30 Dec 2026: /die plays the reeducation explosion (Claude)
+- Owner: "when people type /die in chat ... that user's emote should do the same reeducation animation but instead of saying oh no, it just
+  shows them typing /die and then they do the reeducation explosion but with no switch to a pepe emote"; "gone until they chat again".
+- `shared/core.js` passes on DGG's `DEATH` event (nick, features, duration, the death line) and forgets the chatter as "active", so no show
+  picks them as a stand-in. `3d-crowd.js`: new show `die` (up to four at once, the camera on the first), started by chat only. It waits for
+  a running show and for a gifter's close-up; someone who can't be shown for 45 s just goes. Cut short, they are gone too. The camera stays
+  where it is with the director off or a held shot. Moderators stay jannies. DGG only (Kick has no such event).
+- Checked with real chat and a made-up DEATH frame in the shape of a real one from the chat history: club, beach (three at once), during another show, cut
+  short, on a paddle board, someone not in the club, a moderator, and coming back with a new line; no page errors.
+- `tools/event-shot.mjs`: `init` runs JavaScript before the page loads.
