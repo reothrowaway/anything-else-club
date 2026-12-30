@@ -2942,7 +2942,7 @@ export function makeCrowd(E) {
       const pull = E.wallPull(sp.position, w.x + dx - wPx / 2, w.y - bob - hPx, w.x + dx + wPx / 2, w.y - bob);
       if (pull > 0) sp.position.addScaledVector(E.viewDir, -pull);
     }
-    if (gifts.now?.w === w && !over && E.pageMode()) {   // the gifter's close-up: just in front of the chatters who would cover them (same place in the picture)
+    if ((gifts.now?.w === w || w.upFront) && !over && E.pageMode()) {   // the gifter's close-up (and the one the UFO takes): just in front of the chatters who would cover them (same place in the picture)
       let pull = 0;
       for (const o of walkers.values()) {
         if (o === w || !o.sprite.visible || o.y <= w.y || o.y - w.y > hPx * 1.4 || Math.abs(o.x - w.x) > (wPx + Math.abs(o.sprite.scale.x) / k) / 2) continue;
@@ -3388,7 +3388,7 @@ export function makeCrowd(E) {
   // the owner's four events of 30 Dec 2026, one file each (club/3d-ev-*.js)
   const evHelpers = Object.defineProperties({ showCast, showRelease, fillRole, wear, unwear, evEl, evLayer, beachShows, showCandidates, gatherBeach,
     openPoint, closest, onFloor, ctl, bigText }, Object.getOwnPropertyDescriptors(showHelpers));
-  SHOWS.glorp = makeGlorp(clubApi, evHelpers); EVENT_NAMES.glorp = 'Glorp abduction';
+  SHOWS.glorp = makeGlorp(clubApi, evHelpers, E); EVENT_NAMES.glorp = 'Glorp abduction';
   SHOWS.kisscam = makeKissCam(clubApi, evHelpers); EVENT_NAMES.kisscam = 'Kiss Cam';
   SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers); EVENT_NAMES.dancebattle = 'Dance battle';
   SHOWS.bouncer = makeBouncer(clubApi, evHelpers); EVENT_NAMES.bouncer = 'The bouncer';

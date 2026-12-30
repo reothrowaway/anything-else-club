@@ -2584,7 +2584,7 @@ function settleRoom() {
   // M43: the club page's crowd (club/3d-crowd.js)
   crowd = makeCrowd({ q, fireworks, SB, sceneJson, art, room: scene, scene3: people, labels, bubbleLayer: bubbles, evLayer, quickdraw,
     floorPools, floorPoolColors, emitters: lightsJson?.mesh_emitters,
-    life: () => life, screen: () => screen, pageMode: () => mode === 'page',
+    renderer, life: () => life, screen: () => screen, pageMode: () => mode === 'page',
     occl, occlOn: () => occlNow,   // M47c
     posAt, heightAt: hAt, k: SR.k, stageUp: SR.up, stageRight: SR.right, stageRightFlat: SR.rightFlat, towardViewer: SR.toward, viewDir: SR.d, sinElev: SR.sinElev,
     basis, project, zoomOf, resetCamera, directorKeys: () => mode === 'page' || mode === 'qd',
