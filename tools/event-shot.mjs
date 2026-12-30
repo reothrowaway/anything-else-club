@@ -6,7 +6,7 @@
 // Serves THIS checkout, state in a temp folder. One headless Edge at a time on this PC: it waits for standby/cache/gpu.lock.
 // Prints page errors, the event status and the log; saves t<seconds>.png and result.json. Keep a run under 4 minutes.
 import { spawn } from 'node:child_process';
-import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,9 +15,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [PORT, out, optArg = '{}'] = process.argv.slice(2);
 if (!PORT || !out) { console.error('usage: event-shot.mjs <port> <out dir> <json options>'); process.exit(1); }
 const o = { place: 'club', warm: 25, at: [2], watch: 0, query: 'hint=0', px: [1920, 1080], say: [], ...JSON.parse(optArg) };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), LOCK = process.env.GPU_LOCK || 'C:/Users/maxsp/Desktop/Angelthump_H264_4K/standby/cache/gpu.lock';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), MAIN = process.env.GPU_LOCK || 'C:/Users/maxsp/Desktop/Angelthump_H264_4K/standby/cache/gpu.lock';
+let LOCK = MAIN;
+// two of these runs fit side by side (about 40 % of the GPU each, 30 Dec 2026): the second slot opens only while the lock is held by another event-shot
+const takeLock = () => { for (const l of [MAIN, MAIN + '-2']) { if (l !== MAIN) { try { if (!readFileSync(join(MAIN, 'who'), 'utf8').startsWith('event-shot')) return false; } catch { return false; } } try { mkdirSync(l); LOCK = l; return true; } catch (e) { if (e.code !== 'EEXIST') throw e; } } return false; };
 mkdirSync(out, { recursive: true });
-for (let i = 0; ; i++) { try { mkdirSync(LOCK); break; } catch (e) { if (e.code !== 'EEXIST') throw e; if (i === 0) console.log('waiting for the GPU lock'); if (i > 400) { console.error('no GPU lock after 20 min'); process.exit(3); } await sleep(3000); } }
+for (let i = 0; ; i++) { { if (takeLock()) break; if (i === 0) console.log('waiting for the GPU lock'); if (i > 400) { console.error('no GPU lock after 20 min'); process.exit(3); } await sleep(3000); } }
 writeFileSync(join(LOCK, 'who'), `event-shot ${PORT} pid ${process.pid}`);
 const freeLock = () => { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* gone */ } };
 process.on('exit', freeLock);
