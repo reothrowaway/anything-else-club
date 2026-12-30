@@ -317,11 +317,43 @@ export function makeClubShows(C, H) {
   const CONGA_LOOP = [[1190, 572], [1290, 590], [1345, 628], [1322, 664], [1236, 674], [1150, 712], [1060, 708], [1000, 672], [1000, 626], [1080, 588]];
   const CONGA_CUT = [[1190, 572], [1290, 590], [1345, 628], [1322, 664], [1170, 650]];   // the third time round: up to the east bend, then across to END
   const CONGA_GAP = 44, CONGA_BAR = 80, CONGA_MAX = 10, CONGA_MID = [1172, 645];
-  // (L5b) the show's camera holds the marquee (398-710, 317-461) and the whole loop (1000-1345, 572-712, emotes ~70 px
-  // tall) in one shot; the kick fans the line out on the medallion around CONGA_KICK (sorted by x: nobody crosses)
-  // (L5c, re-review: the loop and the kick hugged the right edge) centred further right and a little wider: the view is
-  // stage x 400-1600, so the whole loop, the kick row (kept within 1030-1380) and the marquee's CONGA cue are in frame
-  const CONGA_CAM = { x: 1000, y: 540, z: 1.6 }, CONGA_KICK = [1185, 645];   // (L5c: rows a little higher and further west, clear of high table 3's stools)
+  // (L5b) the kick fans the line out on the medallion around CONGA_KICK (sorted by x: nobody crosses)
+  const CONGA_KICK = [1185, 645];   // (L5c: rows a little higher and further west, clear of high table 3's stools)
+  // The camera (owner, 30 Dec 2026: "The conga line event should also make the director zoom in to it"; until then one fixed
+  // 1.6x shot with the marquee in it, no closer than the club's resting view): moves in on the line's start while they
+  // gather, follows the line, and has the whole row in frame for the kick. It aims at the box round the line, a little
+  // toward the leader, as close as the line's length lets it fit into the middle 1000x700 px (all that the streamer's
+  // small window shows). The line is taken from the route at its average speed, not from the walkers: they stop on every
+  // 4th beat. stepCamera trails a moving target by its smoothing time, so it aims where the line will be CONGA_LAG later.
+  const CONGA_LAG = 1400, CONGA_HEAD = 72;   // ms; an emote's height on the loop with its name (stage px)
+  function congaCam(s, t) {
+    const R = s.R, dt = clamp((t - (s.camT || t)) / 1000, 0, 0.1), slow = (sec) => 1 - Math.exp(-dt / sec); s.camT = t;
+    // the closest and the widest of the follow, from "How close shots get", and always closer than the resting view
+    const lo = Math.min(Math.max(3, director.zoom), Math.max(clamp(director.zoom * 0.6, 2.2, 2.8) * 0.8, C.WIDE_Z * 1.3)), hi = Math.max(lo, clamp(director.zoom * 0.6, 2.2, 2.8));
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, hx = null, hy = 0;
+    const add = (p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
+    if (s.spread) for (const m of s.spread) add(m.to);
+    else {
+      // someone who joins or leaves makes the line grow or shrink over a second, not at once
+      let n = s.line.length; if (s.phase === 'dance') { n = 0; for (const f of s.line) if (f.in) n++; }
+      s.camN = s.camN == null ? n : s.camN + (n - s.camN) * slow(1.2);
+      const b = s.phase === 'dance' ? beatAt(t + CONGA_LAG) - s.b0 : 0, sl = Math.min(R.end, R.s0 + (b > 0 ? CONGA_BAR / 4 * b + 10 * Math.min(1, b / 4) : 0));
+      const head = R.at(sl); add(head); hx = head[0]; hy = head[1];
+      for (let i = 1; i < s.camN; i++) add(R.at(sl - CONGA_GAP * i));
+      add(R.at(sl - CONGA_GAP * s.camN));
+      // the last seconds of the route: already on the way to the kick's row
+      const k = clamp(1 - (R.end - sl) / 130, 0, 1);
+      if (k > 0) { const e = k * k * (3 - 2 * k), to = (a, v) => a + (v - a) * e; x0 = to(x0, CONGA_KICK[0] - 160); x1 = to(x1, CONGA_KICK[0] + 185); y0 = to(y0, 614); y1 = to(y1, 664); hx = to(hx, CONGA_KICK[0]); hy = to(hy, 640); }
+    }
+    let x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+    if (hx != null) { x += (hx - x) * 0.2; y += (hy - y) * 0.2; }
+    y -= CONGA_HEAD / 2;
+    let z = clamp(Math.min(480 / (Math.max(x - x0, x1 - x) + 38), 335 / Math.max(y - y0 + CONGA_HEAD, y1 - y + 12)), lo, hi);
+    if (s.phase === 'gather') { const k = clamp((t - s.start) / 6000, 0, 1); z = lo * 0.85 + (z - lo * 0.85) * k * k * (3 - 2 * k); }
+    const c = s.cam || (s.cam = { x, y, z });
+    c.x += (x - c.x) * slow(0.35); c.y += (y - c.y) * slow(0.35); c.z += (z - c.z) * slow(0.8);
+    return c;
+  }
   function congaSpread(n) {
     const rows = n <= 4 ? [[n, 650, 0]] : [[Math.ceil(n / 2), 614, 0], [Math.floor(n / 2), 664, 39]], out = [];
     for (const [cnt, y, dx] of rows) { const step = cnt > 1 ? Math.min(78, 330 / (cnt - 1)) : 0; for (let i = 0; i < cnt; i++) out.push(nearestClear([CONGA_KICK[0] + Math.min(dx, step / 2) + (i - (cnt - 1) / 2) * step, y])); }
@@ -410,16 +442,16 @@ export function makeClubShows(C, H) {
       const s = { c, lead, R, phase: 'gather', line: [], kickSide: 1, nextLatch: t + 6000, nextCheer: t + 2000, why: c.why };
       for (const w of c.followers) congaJoin(s, w);
       lead.pose = congaPose(s);
-      // (L5b) the cue stays on the marquee until after the kick (end() takes it down)
+      // (L5b) the cue stays on the marquee until after the kick (end() takes it down); the close-up may leave it out of frame
       screenNote({ big: tx('conga1', 'CONGA!'), small: tx('conga2', 'GRAB A SHOULDER · 1 2 3 KICK'), ms: 180_000, cls: 'live', l5conga: true });
       l5note(`conga: ${c.why}${c.combo ? ` (${c.combo})` : ''}, ${s.line.length} in line: ${s.line.map((f) => f.w.nick).join(', ')}`);
       return s;
     },
     step(s, t) {
       const R = s.R, lead = s.lead;
-      events.camera = CONGA_CAM;   // (L5b) the marquee and the whole line in one shot
       if (walkers.get(lead.key) !== lead) return 'end';
       s.line = s.line.filter((f) => walkers.get(f.w.key) === f.w && f.w.l5conga && f.w.script && !f.w.leaving);
+      events.camera = congaCam(s, t);
       if (s.phase === 'gather') {
         const here = s.line.filter((f) => f.w.atMark).length, e = t - s.start;
         if (!((lead.atMark && (here >= Math.ceil(s.line.length * 0.6) || e > 12_000)) || e > 20_000)) return 'play';
