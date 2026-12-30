@@ -807,6 +807,21 @@ export function makeCrowd(E) {
     };
     return w;
   }
+  // (owner, 30 Dec 2026: "some rainbow names are not displayed correctly") DGG's tier 5 names are a moving rainbow, as in its
+  // chat; the port from the club page had left it out and showed the flair's plain pink. rainbows = the chatters it applies to
+  const rainbows = new Set();
+  function paintName(el, w) {
+    el.style.color = w.color;
+    if (!w.rainbow) { el.textContent = w.nick; return; }
+    const r = document.createElement('span'); r.className = 'rbt'; r.textContent = w.nick;
+    el.replaceChildren(r);
+  }
+  // someone who was here before their first line (a remembered gifter, a show's stand-in) gets their chat colour with it
+  function nameLook(w, color) {
+    const rainbow = rainbows.has(w.key);
+    if (w.gold || (w.color === color && !!w.rainbow === rainbow)) return;
+    w.color = color; w.rainbow = rainbow; paintName(w.tag.firstChild, w);
+  }
   function makeWalker(key, src, nick, color) {
     const [x, y] = entryPoint();
     const viaDoor = (scene.doors || []).some((d) => Math.hypot(d.cross[0] - x, d.cross[1] - y) < 4);
@@ -815,9 +830,9 @@ export function makeCrowd(E) {
     E.scene3.add(sprite);
     // (M46: the page's name box: the name in the chatter's chat/flair colour, index.html:749)
     const tag = document.createElement('div'); tag.className = `tag ${src}`; tag.style.display = 'none';
-    const tagIn = document.createElement('span'); tagIn.textContent = nick; tagIn.style.color = color; tag.append(tagIn);
+    const tagIn = document.createElement('span'); paintName(tagIn, { nick, color, rainbow: rainbows.has(key) }); tag.append(tagIn);
     E.labels.append(tag);
-    const w = { key, src, nick, color, sprite, tag, x, y, tx: x, ty: y, pause: 0, last: Date.now(), born: performance.now(), emote: null, emH: H0,
+    const w = { key, src, nick, color, rainbow: rainbows.has(key), sprite, tag, x, y, tx: x, ty: y, pause: 0, last: Date.now(), born: performance.now(), emote: null, emH: H0,
       phase: rnd(0, 6.3), path: [], at: { x, y }, to: null, lightTarget: new THREE.Vector3(), lightAt: 0 };
     if (viaDoor) w.hold = 0.45;
     go(w, newTarget(w));
@@ -1058,6 +1073,7 @@ export function makeCrowd(E) {
       if (act.length >= JAN_MAX) { const stand = act.find((j) => j.auto && !j.l5spill && !j.l3Call); if (stand) janLeave(stand); else return; } // Q5A: reserved jannies stay
       w = addJanny(src, nick, color, false);
     }
+    nameLook(w, color);
     w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
     vipArrival(w, nick, tokens);
     if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens);
@@ -1104,7 +1120,7 @@ export function makeCrowd(E) {
   function say(w, tokens) {
     const b = document.createElement('div');
     b.className = `bub ${w.src}`;
-    const bn = document.createElement('div'); bn.className = 'bn'; bn.style.color = w.color; bn.textContent = w.nick;
+    const bn = document.createElement('div'); bn.className = 'bn'; paintName(bn, w);
     b.style.setProperty('--nc', w.color);
     const bt = document.createElement('div'); bt.className = 'bt';
     renderTokens(bt, tokens, 24, 120);
@@ -2249,6 +2265,7 @@ export function makeCrowd(E) {
     if (w?.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
     if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
     if (!w) { w = makeWalker(key, src, nick, color); walkers.set(key, w); retire(); directorArrival(w); applySup(w); }
+    if (!panelAdd) nameLook(w, color);
     vipArrival(w, nick, tokens);
     w.last = Date.now();
     dressFromChat(w, tokens); // U1: chat and votes still go through during shows
@@ -3192,6 +3209,8 @@ export function makeCrowd(E) {
   async function start() {
     if (q.get('dgg') !== '0') SB.on('msg', (m) => {
       const meta = { ts: m.ts, bot: Array.isArray(m.features) && m.features.includes('bot') };   // OPUS-Q1
+      const rk = `d:${String(m.nick).toLowerCase()}`;
+      if (m.rainbow) rainbows.add(rk); else rainbows.delete(rk);
       if (isDggMod(m)) onModMessage('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens, meta);
       else onChat('d', m.nick, m.color || SB.nickColor(m.nick), m.text, m.tokens, false, meta);
     });

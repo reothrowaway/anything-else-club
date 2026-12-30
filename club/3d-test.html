@@ -129,6 +129,15 @@
     text-shadow: 0 0 .2em rgba(255, 42, 42, 1), 0 0 .52em rgba(225, 0, 0, .92), 0 0 .95em rgba(145, 0, 0, .8); }
   .tag.gold > span > b { position: absolute; inset: 0; padding: inherit; font: inherit; opacity: 0; will-change: opacity;
     text-shadow: 0 0 .3em rgba(255, 65, 65, 1), 0 0 .78em rgba(238, 0, 0, 1), 0 0 1.28em rgba(155, 0, 0, .94); }
+  /* DGG's tier 5 rainbow name, as in its chat (the club page's .rbt; back in the 3D club since 30 Dec 2026). In 30 steps, so the
+     letters are repainted ten times a second, not every frame; the dark outline is a drop-shadow behind the letters */
+  .rbt { background: repeating-linear-gradient(90deg, hsl(0, 100%, 65%), hsl(45, 100%, 65%), hsl(90, 100%, 65%),
+      hsl(135, 100%, 65%), hsl(180, 100%, 65%), hsl(225, 100%, 65%), hsl(270, 100%, 65%), hsl(315, 100%, 65%), hsl(360, 100%, 65%) 50%);
+    background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    -webkit-text-fill-color: transparent; animation: rbt 3s steps(30) infinite; text-shadow: none; }
+  @keyframes rbt { to { background-position-x: -100%; } }
+  .tag .rbt { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .95)) drop-shadow(0 0 1.5px rgba(0, 0, 0, .8)); }
+  .tag.gold .rbt { background: none; color: inherit; -webkit-text-fill-color: currentColor; animation: none; filter: none; text-shadow: inherit; }
   /* (owner, 13 Dec 2026) Dear Leader's title under his name box */
   .tag > .leadsub { display: block; margin-top: 3px; text-align: center; white-space: pre; transition: opacity .35s; font: italic 600 10px/1.25 Roboto, Helvetica, sans-serif;
     letter-spacing: .04em; text-transform: uppercase; color: #ffd75a; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 6px rgba(255, 200, 60, .7); }
