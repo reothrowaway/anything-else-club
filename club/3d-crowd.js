@@ -10,6 +10,10 @@ import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchai
 import { isYee as isYeeName } from './3d-beach.js';
 import { PEPE_OF, REEDU, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
 import { makeClubShows } from './3d-shows2.js'; // Q5A
+import { makeGlorp } from './3d-ev-glorp.js';
+import { makeKissCam } from './3d-ev-kisscam.js';
+import { makeDanceBattle } from './3d-ev-dancebattle.js';
+import { makeBouncer } from './3d-ev-bouncer.js';
 import { LIT } from './3d-light.js';
 import { wash, floorSampler, partyBounce, power as partyPower } from './3d-party.js'; // U1/U4
 import { makeCrowdLife } from './3d-crowd-life.js'; // L1
@@ -17,6 +21,7 @@ import * as THREE from 'three';
 import { emoteTexture as animatedEmote, release as releaseEmote } from './3d-emotes.js';
 
 import { dust, scuffle } from './3d-scuffle.js';
+import { bigText } from './3d-bigtext.js';
 
 export function makeCrowd(E) {
   const { q, SB } = E;
@@ -2235,6 +2240,8 @@ export function makeCrowd(E) {
     const qv = E.quickdraw?.vote(src, nick, text, tokens, panelAdd, meta);   // OPUS-Q1: the vote; quiet = only votes (no bubble during it)
     const key = `${src}:${nick.toLowerCase()}`;
     noteEmotes(key, tokens, !panelAdd && !meta.bot); // L1 (review: bot lines don't count toward combos)
+    // a running show that listens to chat (30 Dec 2026): Kiss Cam's kisses, the dance battle's votes
+    if (!meta.bot) try { events.running?.show.chat?.(events.running.s, { key, src, nick, text, tokens }); } catch (e) { console.warn('event chat', e); }
     rememberEmote(key, tokens);
     let w = walkers.get(key);
     if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens); return; }
@@ -3242,7 +3249,7 @@ export function makeCrowd(E) {
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
     get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint };
   // Q5A. Bind after buildNav so a spill blocks the same mask and grid go() uses.
-  const picks = makeClubShows(clubApi, {
+  const showHelpers = {
     q, rnd, clamp, frac, tx, screenNote, life, freeSeat, makeWalker, setEmote, entryPoint, isFree, poolEmote,
     slotOf, groupCenter, joinGroup, leaveGroup, groups, onDance, inClubFloor, personH, reachable, activeJannies,
     JAN_EMOTE, KICK_EMOTE, MOD_LIST, addJanny, janLeave, janTarget, floatAt, clearPx, cellAt, CELL, DIRS, mask, nav,
@@ -3250,7 +3257,15 @@ export function makeCrowd(E) {
     get serverMods() { return serverMods; }, get seven() { return seven; },
     isMod: (n) => seenMods.has('d:' + n.toLowerCase()) || [...serverMods.dgg || [], ...MOD_LIST].some((m) => m.toLowerCase() === n.toLowerCase()),
     clearCue: (ms) => screen()?.clearConga(ms),
-  });
+  };
+  const picks = makeClubShows(clubApi, showHelpers);
+  // the owner's four events of 30 Dec 2026, one file each (club/3d-ev-*.js)
+  const evHelpers = Object.defineProperties({ showCast, showRelease, fillRole, wear, unwear, evEl, evLayer, beachShows, showCandidates, gatherBeach,
+    openPoint, closest, onFloor, ctl, bigText }, Object.getOwnPropertyDescriptors(showHelpers));
+  SHOWS.glorp = makeGlorp(clubApi, evHelpers); EVENT_NAMES.glorp = 'Glorp abduction';
+  SHOWS.kisscam = makeKissCam(clubApi, evHelpers); EVENT_NAMES.kisscam = 'Kiss Cam';
+  SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers); EVENT_NAMES.dancebattle = 'Dance battle';
+  SHOWS.bouncer = makeBouncer(clubApi, evHelpers); EVENT_NAMES.bouncer = 'The bouncer';
   const reactions = clubApi.reactions = makeCrowdLife(clubApi, { q, ctl, onDance, life, floatAt, picks, art, zoom: E.zoomOf }); // L1
   window.__club = clubApi;
   return {
