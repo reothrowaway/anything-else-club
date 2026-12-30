@@ -25,6 +25,7 @@ const port = 9600 + (Number(PORT) % 100), prof = join(tmpdir(), `edge-mrmev-${po
 mkdirSync(prof, { recursive: true });
 const done = guard(prof, 8);
 const state = join(tmpdir(), `mrmev-state-${PORT}`); rmSync(state, { recursive: true, force: true }); mkdirSync(state, { recursive: true });
+if (o.place === 'beach') writeFileSync(join(state, 'scene.json'), JSON.stringify({ want: 'beach', rev: 1, at: Date.now() }));   // the server says where the club is
 const server = spawn(process.execPath, [join(ROOT, 'club/server.mjs'), PORT], { cwd: ROOT, env: { ...process.env, CLUB_STATE: state }, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
 const BASE = `http://127.0.0.1:${PORT}`;
