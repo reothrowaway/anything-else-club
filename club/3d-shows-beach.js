@@ -514,12 +514,15 @@ export function makeBeachShows(H) {
     l5.blocked.delete(key);
     l5note(`coconut cart: ${w.nick} steps aside`);
   }
+  // (owner, 30 Dec 2026: "the director zooms out way too soon") the look lasts until the cart moves on: at 10 s it left before
+  // the first coconut. A gift or a long message goes first; the cart then gets the camera when they are done (stepCart asks again)
+  const cartLook = (c) => l5Peek(c, 'coconut cart', c.pin[0] + 10, c.pin[1] - 42, clamp(C.director.zoom * 0.72, 1.6, 2.4), 120_000);
   function cartStop(c, which, t) {
     c.stop = which; c.moving = false; c.face = 'east'; c.stopAt = t; c.lastAct = t; c.callUntil = t + 30_000; c.fillAt = t + 8_000; c.servedHere = 0; c.showSeen = false;
     cartBlock(c, true);
     C.l5Float(c.vendor, '{coco}', '#9dff7a');   // (no words over the shows in 3D: owner, 12 Dec 2026)
     const d = C.director;
-    l5Peek(c, 'coconut cart', c.pin[0] + 10, c.pin[1] - 42, clamp(d.zoom * 0.72, 1.6, 2.4), 120_000);   // (owner, 30 Dec 2026: "the director zooms out way too soon") the look lasts until the cart moves on: at 10 s it left before the first coconut
+    cartLook(c);
     l5note(`coconut cart: stop ${which} (${Math.round(c.pin[0])}, ${Math.round(c.pin[1])}): COCO FRÍO!`);
   }
   const cartSlots = (c) => (c.stop === 'A' ? c.S.stop_a.queue : c.B.queue);
@@ -583,7 +586,7 @@ export function makeBeachShows(H) {
     // parked: shows, the party and limbo come first
     const run = C.events.running;
     if (run && !c.showSeen) { c.showSeen = true; for (const w of c.queue) cartLeave(c, w); c.queue = []; c.serving = null; c.callUntil = 0; l5note(`coconut cart: a show (${run.kind}) started, the queue goes`); }
-    if (t > (c.clearAt || 0)) { c.clearAt = t + 1000; cartClear(c); }   // (L5c) and anyone who has picked a spot there since
+    if (t > (c.clearAt || 0)) { c.clearAt = t + 1000; cartClear(c); if (!c.peek && !C.director.spot && !C.director.follow) cartLook(c); }   // (L5c) and anyone who has picked a spot there since
     const hold = c.stop === 'A' ? S.stop_a.hold_s : c.B.hold_s;
     let leave = t - c.stopAt > hold * 1000 && !c.serving;
     // (L5b) nobody has queued for 20 s (after the call and the fill): on to the next stop
