@@ -2221,7 +2221,7 @@ export function makeCrowd(E) {
   // one place for a real event and the panel's test: the celebration, the bigger chatter and the gifter's close-up
   // (owner, 30 Dec 2026: "1 kick gets them spotlighted, which is just 1 penny") KICKs below the panel's number (100 = $1) only
   // get a line over the chatter; they add up for 10 minutes, and reaching the number counts as one gift of the sum
-  const smallKicks = new Map(), kicksMin = () => ctl.supKicks ?? 100;
+  const smallKicks = new Map(), kicksMin = () => ctl.supKicks ?? 500;
   function kicksCount(src, d) {
     const key = `${src}:${String(d.nick).toLowerCase()}`, now = Date.now(), o = smallKicks.get(key);
     const kicks = (Number(d.kicks) || 0) + (o && now - o.at < 600_000 ? o.kicks : 0);
@@ -2241,7 +2241,7 @@ export function makeCrowd(E) {
     const units = supportUnits(d, src);
     celebrate(d.kind, d.nick, n, src, d.kicks);
     const gave = gaveOf(d, src), w = addSupport(src, d.nick, units, null, test, gave) || walkers.get(`${src}:${String(d.nick).toLowerCase()}`);
-    if (gift || (d.kind === 'KICKS' && d.kicks >= (ctl.giftZoomKicks || 100))) giftZoom(w, gave);
+    if (gift || (d.kind === 'KICKS' && d.kicks >= (ctl.giftZoomKicks || 500))) giftZoom(w, gave);
   }
   // the server's list of the last hours' Kick supporters, on connecting: whoever this page doesn't know yet walks in at
   // their size, without confetti or a close-up. A gift this page already counted isn't added again (the larger of the two).
