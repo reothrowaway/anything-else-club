@@ -630,7 +630,8 @@ export function makeBeachShows(H) {
     if (l5.cart) stepCart(l5.cart, t);
     if (B.mode !== 'beach' || !l5.art || t < (l5.tryAt || 0)) return;
     l5.tryAt = t + 1000;
-    if (l5.yachtOn && !l5.yacht && t > l5.yachtNext) { yachtRun(false); if (!l5.yacht) l5.yachtNext = t + 15_000; }
+    // (30 Dec 2026) the yacht on its own timer waits until the coconut cart is gone: it took the camera from the cart's second stop
+    if (l5.yachtOn && !l5.yacht && !l5.cart && t > l5.yachtNext) { yachtRun(false); if (!l5.yacht) l5.yachtNext = t + 15_000; }
     if (l5.cartOn && !l5.cart && t > l5.cartNext) { cartRun(false); if (!l5.cart) l5.cartNext = t + 15_000; }
     const W = l5.cartWant;   // the panel asked during a show: up to 90 s
     if (W && !l5.cart) { const r = cartRun(true); if (l5.cart || t - W.at > 150_000 || !/comes after/.test(r)) { l5.cartWant = null; if (!l5.cart) l5note(`coconut cart (panel): ${r}`); } }
