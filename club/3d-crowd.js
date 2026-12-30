@@ -848,6 +848,7 @@ export function makeCrowd(E) {
     if (!w.beach?.paddling || !window.Beach?.sup?.retire(w, disposeCutout)) disposeCutout();
     if (w.beach || w.couple || w.upAt) { try { window.Beach?.forgetWalker?.(w); } catch { /* the beach's own bookkeeping */ } }   // M44
     if (w.hat) { w.hat.removeFromParent(); w.hat.material.dispose(); }
+    w.stache?.drop();
     if (w.duelRing) { w.duelRing.removeFromParent(); w.duelRing = null; }
     w.duelMat?.dispose(); w.duelMat = null;   // (M47d)
     for (const o of [w.drink, w.seatDrink, w.glow, w.reflMesh, w.seaMesh, w.aura]) if (o) { o.removeFromParent(); o.material.dispose(); }   // (M47c: drink materials are per sprite now)
@@ -2888,7 +2889,7 @@ export function makeCrowd(E) {
     w.seq ??= walkerSeq++;
     // (owner, 13 Dec 2026: supporters' "name tags are always visible"; Dear Leader's too, with his title under it)
     const named = NAMES === 'always' || w.sup || w.gold || (NAMES === 'auto' && (w.jan || t - w.born < 6000 || director.follow?.w === w ||
-      w.sunsetName));   // (set at the Sunset press, cleared when it stops)
+      w.sunsetName || (w.front && !w.performer)));   // (set at the Sunset press, cleared when it stops)
     // 3D: where the chatter stands, and the cutout
     w.fy = fy(w, E.heightAt(w.x, depthY(w)), dt);
     feetOf(w, feet);
@@ -2950,10 +2951,10 @@ export function makeCrowd(E) {
       const pull = E.wallPull(sp.position, w.x + dx - wPx / 2, w.y - bob - hPx, w.x + dx + wPx / 2, w.y - bob);
       if (pull > 0) sp.position.addScaledVector(E.viewDir, -pull);
     }
-    if ((gifts.now?.w === w || w.upFront) && !over && E.pageMode()) {   // the gifter's close-up (and the one the UFO takes): just in front of the chatters who would cover them (same place in the picture)
+    if ((gifts.now?.w === w || w.upFront || w.front) && !over && E.pageMode()) {   // the gifter's close-up (the one the UFO takes, the bouncer with his chatter): just in front of the chatters who would cover them (same place in the picture)
       let pull = 0;
       for (const o of walkers.values()) {
-        if (o === w || !o.sprite.visible || o.y <= w.y || o.y - w.y > hPx * 1.4 || Math.abs(o.x - w.x) > (wPx + Math.abs(o.sprite.scale.x) / k) / 2) continue;
+        if (o === w || (w.front && o.front) || !o.sprite.visible || o.y <= w.y || o.y - w.y > hPx * 1.4 || Math.abs(o.x - w.x) > (wPx + Math.abs(o.sprite.scale.x) / k) / 2) continue;
         pull = Math.max(pull, (sp.position.x - o.sprite.position.x) * camFwd.x + (sp.position.y - o.sprite.position.y) * camFwd.y + (sp.position.z - o.sprite.position.z) * camFwd.z + 0.08);
       }
       if (pull > 0) sp.position.addScaledVector(camFwd, -pull);
@@ -3002,6 +3003,7 @@ export function makeCrowd(E) {
         w.aura.material.userData.cut.value = wc > 0 ? Math.min(1, Math.max(0, 0.5 + (wc * sp.scale.y - 30 * s * k) / A)) : 0;
       }
     }
+    w.stache?.place(w, t, k, camRight, camUp, camFwd, show);   // the bouncer's fake mustache (3d-ev-bouncer.js)
     if (WEAR_HAT && show && !w.hat) { w.hat = new THREE.Sprite(hatMaterial(w.src)); w.hat.layers.set(2); w.hat.center.set(0.5, 0.5); E.scene3.add(w.hat); }
     if (w.hat) {
       w.hat.visible = WEAR_HAT && show;
@@ -3399,7 +3401,7 @@ export function makeCrowd(E) {
   SHOWS.glorp = makeGlorp(clubApi, evHelpers, E); EVENT_NAMES.glorp = 'Glorp abduction';
   SHOWS.kisscam = makeKissCam(clubApi, evHelpers); EVENT_NAMES.kisscam = 'Kiss Cam';
   SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers, E); EVENT_NAMES.dancebattle = 'Dance battle';
-  SHOWS.bouncer = makeBouncer(clubApi, evHelpers); EVENT_NAMES.bouncer = 'The bouncer';
+  SHOWS.bouncer = makeBouncer(clubApi, Object.assign(evHelpers, { E })); EVENT_NAMES.bouncer = 'The bouncer';
   const reactions = clubApi.reactions = makeCrowdLife(clubApi, { q, ctl, onDance, life, floatAt, picks, art, zoom: E.zoomOf }); // L1
   window.__club = clubApi;
   return {
