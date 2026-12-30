@@ -56,11 +56,11 @@ export function showoff(u, h, o) {
   } else if (u < 8) {   // star jumps: crouch, up with a full turn, land
     const g = frac(u / 2), air = clamp((g - 0.2) / 0.6, 0, 1);
     if (g < 0.2) squash(o, 1.25 * hop(g / 0.24)); else if (g > 0.8) squash(o, 1.1 * hop((g - 0.8) / 0.2));
-    if (air > 0 && air < 1) { const c = Math.cos(Math.PI * 2 * air); o.bob = 52 * hop(air); o.k = 1 + 0.18 * hop(air); o.sx = Math.sign(c || 1) * Math.max(0.16, Math.abs(c)); o.tilt = (u < 6 ? 12 : -12) * hop(air); }
+    if (air > 0 && air < 1) { const c = Math.cos(Math.PI * 2 * air); o.bob = 22 * hop(air); o.k = 1 + 0.18 * hop(air); o.sx = Math.sign(c || 1) * Math.max(0.16, Math.abs(c)); o.tilt = (u < 6 ? 12 : -12) * hop(air); }
   } else if (u < 12) {   // the moonwalk: gliding one way while leaning the other
     const v = (u - 8) / 4, way = v < 0.5 ? 1 : -1, p = v < 0.5 ? v * 2 : 2 - v * 2;
     o.dx = lerp(-34, 34, ease(p)) * ease((u - 8) * 3) * ease((12 - u) * 3) ; o.tilt = -way * 17 * hop(v < 0.5 ? v * 2 : v * 2 - 1) ** 0.4; o.bob = 3.5 * Math.abs(Math.sin(Math.PI * u * 2)); o.sx = way;
-  } else if (u < 14) about(o, -360 * ease(f), h, 0.5, 46 * hop(f));   // two backflips
+  } else if (u < 14) about(o, -360 * ease(f), h, 0.5, 22 * hop(f));   // two backflips (22 here and in the star jumps: higher, and the head goes behind the score bar)
   else {   // down into the splits, then up big and held
     const v = u - 14;
     if (v < 0.7) squash(o, 1.9 * hop(v / 0.7)); else { const up = ease((v - 0.7) / 0.2) * (1 - ease((v - 1.6) / 0.4)); o.k = 1 + 0.32 * up; o.tilt = -13 * up; o.bob = 10 * hop((v - 0.7) / 0.35) + 1.2 * Math.sin(v * 30) * up; }
@@ -203,11 +203,13 @@ export function makeDanceBattle(C, H, E) {
     I.g.clearRect(0, 0, I.c.width, I.c.height); I.g.drawImage(T.cv, x, y, bw, bh, (I.c.width - bw * k) / 2, (I.c.height - bh * k) / 2, bw * k, bh * k);
   }
   // while the two walk to the ring the meter is drawn once, nearly invisible (shown all at once it was a 120 ms frame)
+  // what counts as a vote, as short as it can be said (both in the same emote: only the numbers tell them apart)
+  const howTo = (s) => `TYPE <b>1</b>${s.sides[0].emote && s.sides[1].emote ? ', <b>2</b> OR THEIR EMOTE' : ' OR <b>2</b> TO VOTE'}`;
   function meterReady(s) {
     clearTimeout(M.rest); M.rest = 0; M.k.clear();
     s.cast.forEach((w, i) => { const I = icons[i]; I.tex = I.box = I.drawn = null; I.g.clearRect(0, 0, I.c.width, I.c.height); put(M.w[i], w.nick); });
     for (const v of M.s) v.classList.remove('off');
-    put(M.c[0], '0'); put(M.c[1], '0'); put(M.t, '30'); put(M.h, 'TYPE <b>1</b> OR <b>2</b> TO VOTE', true); M.f.style.transform = 'scaleX(0.5)';
+    put(M.c[0], '0'); put(M.c[1], '0'); put(M.t, '30'); put(M.h, howTo(s), true); M.f.style.transform = 'scaleX(0.5)';
     for (const d of [M.dark, M.box]) d.style.display = '';
   }
   function meterOn() { M.box.classList.add('on'); M.dark.style.opacity = '1'; E.bubbleLayer.style.transition = 'opacity .5s'; E.bubbleLayer.style.opacity = '.55'; }   // (the crowd's bubbles stand right over the dancers: see-through until the end)
@@ -340,6 +342,13 @@ export function makeDanceBattle(C, H, E) {
     }
   }
 
+  function later(w, was, next, tries = 0) {
+    setTimeout(() => {
+      if (!alive(w) || w.emote !== was || w.costume) return;   // gone, or dressed anew meanwhile
+      if (w.reeducating || w.beach?.show || (w.script && !w.beach)) { if (tries < 20) later(w, was, next, tries + 1); return; }   // in the next show already
+      H.setEmote(w, next);
+    }, 3200);
+  }
   const pct = (s) => `${Math.max(...s.votes)} TO ${Math.min(...s.votes)} VOTES`;
   function decide(s, t) {
     const [a, b] = s.votes, tie = a === b;
@@ -362,10 +371,10 @@ export function makeDanceBattle(C, H, E) {
       const h = w.emH || 60, b = beatAt(t), u = b - s.b0;
       s.grow[i] = clamp(s.grow[i] + (s.closing ? -1 : 1) * Math.min(0.1, (t - (s.poseAt[i] || t)) / 1000) * 2.2, 0, 1); s.poseAt[i] = t;
       if (s.wonAt) {
-        const e = (t - s.wonAt) / 1000;
-        if (i === s.win) { showoff(4 + (b % 4), h, o); o.bob *= 0.7; if (s.closing) groove(b, o); }
-        else if (s.knees) { groove(b, o, 0); const d = ease(e / 0.5); o.bob = 0; o.tilt = (s.win ? 1 : -1) * 13 * d; o.k = 1 - 0.3 * d; o.sx = 1 + 0.32 * d; }   // (down on their knees)
-        else { groove(b, o, 0.7); }
+        const e = (t - s.wonAt) / 1000, up = s.closing ? 1 - ease((t - s.closing) / 700) : 1;   // (back on their feet before the camera lets go)
+        if (i === s.win) { showoff(4 + (b % 4), h, o); o.bob *= 0.7; if (s.closing) groove(b, o, up); }
+        else if (s.knees) { groove(b, o, 0); const d = ease(e / 0.5) * up; o.bob = 0; o.tilt = (s.win ? 1 : -1) * 13 * d; o.k = 1 - 0.3 * d; o.sx = 1 + 0.32 * d; }   // (down on their knees)
+        else { groove(b, o, 0.7 * up); }
       } else if (u >= 0 && u < ROUND * 3) {
         const r = Math.floor(u / ROUND), v = u - r * ROUND;
         if (r === 2) together(v, h, o, s.style[i], i); else if (r === i) s.style[i](v, h, o); else groove(b, o, 0.6);
@@ -418,6 +427,9 @@ export function makeDanceBattle(C, H, E) {
         s.cast.forEach((w, i) => { w.slow = 1; face(w, i ? -1 : 1); s.poseAt[i] = t; w.pose = poseFor(s, i);
           const d = H.evEl(`dbcoin ${i ? 'r' : 'l'}`, i ? '2' : '1', w.x, y + 24, Math.round(y) + 4); s.coins.push(d); });
         meterOn();
+        // no line over the dancers, their own included: the middle of the ring up to the top of a jump
+        const c = C.cam, way = [0, 0, 0, 0];
+        H.bubbleFocus([], () => { way[0] = (x - 105 - c.x) * c.z + 960; way[1] = (y - 168 - c.y) * c.z + 540; way[2] = (x + 105 - c.x) * c.z + 960; way[3] = (y + 4 - c.y) * c.z + 540; return way; });
       }
       const u = beatAt(t) - s.b0, r = u < 0 ? -1 : Math.min(3, Math.floor(u / ROUND));
       if (r !== s.round) {
@@ -437,9 +449,9 @@ export function makeDanceBattle(C, H, E) {
       lights(s, t);
       if (!s.wonAt) {
         const left = (s.endAt - t) / 1000;
-        cam(0, r === 0 || r === 1 ? 3 : 2.6, r === 0 || r === 1 ? 830 : 800);
+        cam(0, r === 0 || r === 1 ? 2.7 : 2.6, r === 0 || r === 1 ? 805 : 800);
         if (t > (s.shout || 0) && s.audience?.length) { s.shout = t + rnd(700, 1300); const w = s.audience[Math.floor(Math.random() * s.audience.length)]; if (w.atMark) floatAt(w, ['🔥', '👏', '🙌', '😮'][Math.floor(Math.random() * 4)], '#ffe9a8'); }
-        meter(s, Math.ceil(left), u < -1.5 ? 'DANCE BATTLE!' : left > 5.2 ? 'TYPE <b>1</b> OR <b>2</b> TO VOTE' : left > 0 ? 'LAST VOTES! <b>1</b> OR <b>2</b>' : 'AND THE WINNER IS...');
+        meter(s, Math.ceil(left), u < -1.5 ? 'DANCE BATTLE!' : left > 5.2 ? howTo(s) : left > 0 ? 'LAST VOTES! <b>1</b> OR <b>2</b>' : 'AND THE WINNER IS...');
         if (left < -0.9) decide(s, t);
         return 'play';
       }
@@ -447,20 +459,25 @@ export function makeDanceBattle(C, H, E) {
       cam(0, 3, 868);
       if (e > 900 * (s.bursts ||= 1) && s.bursts < 3) { s.bursts++; burst(s.win); }
       if (!s.knees && e > (s.clapAt || 500) && e < 5000) { s.clapAt = e + 900; if (alive(s.cast[1 - s.win])) floatAt(s.cast[1 - s.win], '👏', '#ffe9a8'); }
-      if (e > AFTER_MS - 900 && !s.closing) { s.closing = true; M.dark.style.opacity = ''; }
+      if (e > AFTER_MS - 900 && !s.closing) { s.closing = t; M.dark.style.opacity = ''; }
       if (s.closing) { s.fade = (s.fade ?? 1) * Math.exp(-5 * dt); for (const d of s.coins) d.style.opacity = s.fade.toFixed(2); }
       return e > AFTER_MS ? 'end' : 'play';
     },
     // finished or cut short: everything back
     end(s) {
-      screenNote({ drop: s.note });
+      screenNote({ drop: s.note }); H.bubbleFocus(null);
       floor.visible = beams.visible = false; U.lv.value.set(0, 0); U.ring.value = 0;
       if (s.wonAt && !s.closing) s.big?.remove();
       meterOff(); noBits();
       for (const d of s.coins) d.remove();
       for (const w of s.audience || []) if (w.dbWatch) { delete w.dbWatch; w.pose = null; }
       for (const w of s.moved) showRelease(w);
-      for (const w of s.cast) { w.pose = null; w.partyDance = false; w.slow = 0; showRelease(w); }
+      for (const w of s.cast) {
+        const next = w.costume, now = w.emote;   // (another emote posted during the battle: put on once the camera is out, not in its face)
+        w.pose = null; w.partyDance = false; w.slow = 0;
+        if (next && now && next.name !== now.name) { w.costume = null; later(w, now, next); }
+        showRelease(w);
+      }
     },
     // every live chat line while it runs (3d-crowd.js onChat; the moderators' too)
     chat(s, m) {

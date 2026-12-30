@@ -702,7 +702,7 @@ export function makeBeach(E) {
   const wantsDance = (w) => free(w) && !w.jan && !w.performer && !w.couple && C.isDancer(w);
   function spotAvailable(key, x, y, not, moving) {
     if (B.sup?.reserved(x, y)) return false; // R2: leave the launch gap open
-    if (key === not || key === 'overflow-62' || held(key) || atParty(x, y)) return false;
+    if (key === not || key === 'overflow-62' || held(key) || atParty(x, y) || C.noGoAt?.(x, y, moving)) return false;   // (noGoAt: the spot a /die leaves empty)
     for (const w of spotsTaken.values()) { const s = w.beach?.spot; if ((s?.loose || s?.kind === 'wading') && w !== moving && overlap(x, y, s.x, s.y)) return false; }   // (30 Dec 2026: someone out for a stroll stopped here, or a wader drifted here)
     if (!key.startsWith('music-')) {
       return !danceSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key)) &&
@@ -722,7 +722,8 @@ export function makeBeach(E) {
     if (ringOn()) {
       let mark = ringSpots.find(s => spotAvailable(s.key, s.x, s.y, null, w));
       if (!mark) {
-        const s = ringSpots[ringCursor++ % ringSpots.length];
+        let s = ringSpots[ringCursor++ % ringSpots.length];
+        for (let i = 0; i < ringSpots.length && C.noGoAt?.(s.x, s.y, w); i++) s = ringSpots[ringCursor++ % ringSpots.length];
         const x = s.x + rnd(-6, 6), y = s.y + rnd(-3, 3);
         mark = { ...s, key: 'ring-' + w.key };
         if (dryMark([x, y])) { mark.x = x; mark.y = y; }
@@ -1052,6 +1053,20 @@ export function makeBeach(E) {
     release(from.key, w);
     setOff(w, to.spot, to.speed, to.via);
   }
+  // a wader makes room (30 Dec 2026, the spot of a /die): some steps along the shallows, still in the water, and stays there
+  function wadeAside(w, x) {
+    const from = w.beach?.spot; if (!from || !(w.wade > 0) || w.jan) return;
+    const side = Math.sign(w.x - x) || (Math.random() < 0.5 ? -1 : 1);
+    const near = (p, x1, y1) => p && Math.hypot(p.x - x1, p.y - y1) < 34;   // (someone stands there, or is on the way there)
+    for (const d of [84, 112, 140, 170, 200]) for (const sg of [side, -side]) {
+      const nx = x + sg * d, ny = toShallows(nx, w.y);
+      if (nx < 215 || nx > 1705 || !isWater(nx, ny) || C.noGoAt(nx, ny, w) || B.sup?.reserved(nx, ny)) continue;
+      if ([...C.walkers.values()].some((o) => o !== w && (near(o, nx, ny) || near(o.beach?.spot, nx, ny)))) continue;
+      release(from.key, w);
+      setOff(w, looseSpot(w, nx, ny, { kind: 'wading' }), 1.1);
+      return;
+    }
+  }
   function walkToSpot(w, spot, speed, via = []) {
     const from = via.at(-1) || [w.x, w.y];
     if ((spot.kind === 'dance' || limboLane) && inSand(...from)) stageWalk(w, [spot.x, spot.y], speed, via);
@@ -1267,7 +1282,7 @@ export function makeBeach(E) {
   B.show = {
     candidates: () => [...C.walkers.values()].filter(canCast),
     hold: holdForShow, release: releaseFromShow, point: showPoint, center: showCenter,
-    move: stageWalk, beginLimbo, limboReady, endLimbo,
+    move: stageWalk, aside: wadeAside, beginLimbo, limboReady, endLimbo,
     beginParty: (marks) => { partyMarks = marks; },
     endParty: () => { partyMarks = null; },
     entry: () => P.s.route.slice(-4),

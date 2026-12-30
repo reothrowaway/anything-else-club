@@ -192,7 +192,7 @@ export function makeKissCam(C, H) {
     const o = { tilt: 0, bob: 0, dx: 0, sx: 1 }, dir = i ? -1 : 1, w = s.pair[i], other = s.pair[1 - i];
     const turn = (p) => { const c = 1 - 2 * p; o.sx = Math.abs(c) < 0.15 ? 0.15 * (c < 0 ? -1 : 1) : c; };
     return (t) => {
-      const e = t - s.at, reach = (w.riding ? 0 : other.riding ? GAP : GAP / 2) + 0.1 * C.H0 * Math.min(1.5, w.tex?.aspect || 1);   // (a little past touching: pictures have empty edges)
+      const e = t - s.at, reach = (w.riding ? 0 : other.riding ? GAP : GAP / 2) + 0.05 * C.H0 * Math.min(1.5, w.tex?.aspect || 1);   // (a little past touching: pictures have empty edges)
       o.tilt = 2.5 * Math.sin(t / 620 + i * 2); o.bob = 0; o.dx = 0; o.sx = 1;
       if (s.phase === 'kiss') {
         const p = ease(200, 900, e) * (1 - ease(3300, 4200, e)), peck = Math.max(0, Math.sin((e - 900) / 210)) * (e > 900 && e < 3300 ? 1 : 0);
@@ -224,6 +224,14 @@ export function makeKissCam(C, H) {
     d.animate([{ transform: 'translateY(-90px) scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.2, 1.4, .4, 1)' });
     d.animate([{ transform: 'translateY(-3px) rotate(-.7deg)' }, { transform: 'translateY(3px) rotate(.7deg)' }], { duration: 1700, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out', delay: 600 });
     s.sign = cv.getContext('2d');
+  }
+  // the kiss at the beach: the camera comes in close and would lose the sign over the top edge. It shrinks and comes down with it
+  // (y - 48 = where the camera looks, z = how close): 180 px of the picture's 1080, just under its top
+  function signIn(s, z) {
+    const d = s.root.querySelector('.kc-sign'), top = 540 / z + 48;   // the picture's top edge above the couple's feet
+    if (!d || top > 232) return;   // (it fits as it is)
+    d.style.transition = 'scale .9s ease-in-out, translate .9s ease-in-out';
+    d.style.scale = Math.min(1, 180 / z / 104).toFixed(3); d.style.translate = `0 ${(175 - top + 95 / z).toFixed(1)}px`;
   }
   function askPlate(s) {
     const d = document.createElement('div'), row = document.createElement('div'), b = document.createElement('b'), hint = document.createElement('small'), bar = document.createElement('u');
@@ -346,6 +354,7 @@ export function makeKissCam(C, H) {
         }
         case 'kiss':
           events.camera = { x, y: y - 48, z: clamp(2.9 * top, 2, C.director.zoom > 3 ? C.director.zoom : 3) };
+          if (!s.close) { s.close = true; H.bubbleFocus(s.pair); if (s.beach) signIn(s, events.camera.z); }
           if (e > 900 && !s.burst) {
             s.burst = true;
             heartUp(s, x, y - 62, 46, 0, -64, 2600);
@@ -358,6 +367,7 @@ export function makeKissCam(C, H) {
           return e > AFTER ? 'end' : 'play';
         case 'gag':
           events.camera = { x, y: y - 62, z: clamp(2.5 * top, 1.8, 2.8) };
+          if (!s.close) { s.close = true; H.bubbleFocus(s.pair); }
           if (e > 1300 && !s.horn) {
             const c = document.createElement('canvas'); c.width = 52; c.height = 20; c.style.cssText = 'width:104px;height:40px;margin:-20px 0 0 -52px';
             s.horn = put(s, c, x, y - (s.beach ? 104 : 112)); s.hornG = c.getContext('2d'); s.hornAt = t; s.k = 0;
@@ -370,7 +380,7 @@ export function makeKissCam(C, H) {
             if (i < 3 && s.k <= i) {
               s.k = i + 1;
               const d = document.createElement('div'); d.className = 'kc-womp'; d.textContent = ['WOMP', 'WOMP', 'WOOOMP'][i]; d.style.fontSize = `${20 + i * 3}px`;
-              put(s, d, x - 4 + (i - 1) * 92, y - (s.beach ? 84 : 96) + i * 13);
+              put(s, d, x - 4 + [-92, 0, 116][i], y - (s.beach ? 84 : 96) + i * 13);
               d.animate([{ transform: 'translate(-50%, -90%) scale(.4)', opacity: 0 }, { transform: 'translate(-50%, -50%) scale(1.15)', opacity: 1, offset: 0.18 }, { transform: 'translate(-50%, -40%)', opacity: 1, offset: 0.75 }, { transform: 'translate(-50%, 10%)', opacity: 0 }], { duration: 2300, fill: 'forwards' });
             }
           }
@@ -386,7 +396,7 @@ export function makeKissCam(C, H) {
       if (k > 0 && !s.yes[i]) { s.yes[i] = true; s.yesAt = performance.now(); } else if (k < 0) { s.yes[i] = false; s.no = i; }
     },
     end(s) {
-      s.root.remove(); s.big?.remove(); H.evLayer.style.zIndex = '';
+      s.root.remove(); s.big?.remove(); H.evLayer.style.zIndex = ''; H.bubbleFocus(null);
       if (!s.beach) screenNote({ picture: null });
       s.pair.forEach((w, i) => { w.pose = null; w.reeducating = false; w.partyDance = false; if (s.phase !== 'search' || w.beach?.show) { w.slow = s.slow[i]; showRelease(w); } });
       for (const w of s.audience) { delete w.kcSide; if (!s.beach) w.partyDance = false; }   // (they are released by the event director)

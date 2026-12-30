@@ -246,7 +246,8 @@ export function makeGlorp(C, H, E) {
       w.reeducating = true;   // (what they type meanwhile shows in a bubble, their look waits)
       w.upFront = true;   // (and nobody passing by covers them, 3d-crowd.js pose)
       w.sunsetName = true;   // (their name shows, 3d-crowd.js pose)
-      const note = H.screenNote({ big: H.tx('glorp1', 'UNIDENTIFIED GUEST'), small: H.tx('glorp2', 'NOT ON THE LIST'), ms: 14_000 });
+      const note = H.screenNote({ big: H.tx('glorp1', 'UNIDENTIFIED GUEST'), small: H.tx('glorp2', 'NOT ON THE LIST'), ms: 65_000 });   // (until the landing's own note)
+      H.evLayer.style.zIndex = '1';   // (the words over the chat bubbles)
       return { c, note, t0: 0, phase: 'walk', step: 0, eyes: [], moved: [], dom: new Set(), side: Math.random() < .5 ? -1 : 1, lift: 0, k: 1, spin: 0, drop: 0 };
     },
     step(s, t) {
@@ -254,7 +255,14 @@ export function makeGlorp(C, H, E) {
       if (walkers.get(w.key) !== w || w.leaving) return 'end';
       if (!s.t0) {
         events.camera = { x: nx, y: ny - 70, z: clamp(1.6 * z, 1.3, H.closest()) };
-        if (!w.atMark || !w.feet) return t - s.start < 45_000 ? 'wait' : 'end';
+        if (!w.atMark || !w.feet) {   // on the way there: the room is already a little darker and a green ring waits for them (30 Dec 2026)
+          const on = ramp(t - s.start, 400, 2200); s.wait = on * .6; s.ring = on * (.66 + .14 * Math.sin(t / 260));
+          time.value = t / 1000; power.value = 0;
+          rig.place(E.posAt(nx, ny, E.heightAt(nx, ny) ?? 0.008, s.at ||= new THREE.Vector3()), 1e9, beachShows() ? 0 : 1);
+          rig.dim.visible = on > .01; rig.dim.material.uniforms.a.value = s.wait; rig.pool.visible = on > .01; rig.pool.material.uniforms.a.value = s.ring;
+          crowdLight(s, s.wait, 0);
+          return t - s.start < 45_000 ? 'wait' : 'end';
+        }
         s.t0 = t; w.pose = (tt) => ({ bob: s.bob || 0, tilt: s.tilt || 0, sx: s.sx ?? 1, k: s.k, dx: s.dx || 0 });
       }
       const e = t - s.t0, sec = e / 1000, sc = w.s || 1, once = (n, at) => s.step === n && e >= at && (s.step = n + 1);
@@ -262,12 +270,12 @@ export function makeGlorp(C, H, E) {
 
       // the lights: three flickers, then down until the saucer has left
       const flick = e < 1900 ? ([[150, 300], [520, 610], [700, 980], [1300, 1400], [1480, 1900]].some(([a, b]) => e > a && e < b) ? .75 : .12) : 1;
-      const dark = flick * (1 - ramp(e, T.zip + 200, T.zip + 1500)), leave = clamp((e - T.zip) / 620);
+      const dark = Math.max(flick, s.wait || 0) * (1 - ramp(e, T.zip + 200, T.zip + 1500)), leave = clamp((e - T.zip) / 620);
       const lit = Math.max(ramp(e, T.beam, T.beam + 500) * (1 - ramp(e, T.gone, T.gone + 350)), ramp(e, T.back, T.back + 350) * (1 - ramp(e, T.off, T.off + 500)));
       time.value = sec; power.value = lit;
       rig.place(w.feet, w.wz8 ?? 1e9, beachShows() ? 0 : 1);
       rig.dim.visible = dark > .01; rig.dim.material.uniforms.a.value = dark;
-      const glow = ramp(e, 500, 3200) * (.55 + .12 * Math.sin(sec * 7)) * (1 - ramp(e, T.zip, T.zip + 700)) + .5 * lit;
+      const glow = Math.max(ramp(e, 500, 3200) * (.55 + .12 * Math.sin(sec * 7)), (s.ring || 0) * (1 - ramp(e, 2400, 3200))) * (1 - ramp(e, T.zip, T.zip + 700)) + .5 * lit;
       rig.pool.visible = glow > .01; rig.pool.material.uniforms.a.value = glow;
       rig.beam.visible = lit > .01; rig.beam.material.uniforms.a.value = lit; rig.beam.material.uniforms.dir.value = e < T.shake ? 1 : -1;
       crowdLight(s, dark, lit);
@@ -293,6 +301,8 @@ export function makeGlorp(C, H, E) {
         const u = (e - T.down) / (T.land - T.down), v = 1 - u * u * (3 - 2 * u); s.lift = v; s.k = 1 - .58 * v; s.bob = v * roof / sc; s.dx = v * sx / sc;
         const a = 2 * Math.PI * (2 * (1 - u) ** 2); s.sx = Math.sign(Math.cos(a) || 1) * Math.max(.16, Math.abs(Math.cos(a))); s.tilt = Math.sin(u * 8) * 9 * (1 - u);
       } else if (e >= T.land) { const q = (e - T.land) / 1000, b = Math.exp(-q * 4) * Math.abs(Math.sin(q * 9)); s.lift = 0; s.k = 1; s.dx = 0; s.sx = 1 + .3 * Math.exp(-q * 5) * Math.cos(q * 18); s.bob = b * 26 + (e > T.off ? Math.abs(Math.sin(e / 330)) * 4 : 0); s.tilt = Math.sin(e / 480) * 5; }
+      w.hushed = e >= T.up && e < T.land + 3200;   // (what they write meanwhile: Glorp's first words)
+      const drop = e >= T.down && e < T.land + 900; if (drop !== !!s.focus) { s.focus = drop; H.bubbleFocus(drop ? [w] : null); }   // (nobody's line over the way down)
       w.hidden = e >= T.gone && e < T.down; w.hideForMop = s.lift > .06 || w.hidden;   // (no name on the empty floor)
 
       // the crowd and the words
@@ -327,6 +337,7 @@ export function makeGlorp(C, H, E) {
     end(s) {
       H.screenNote({ drop: s.note });
       const { w } = s.c;
+      H.evLayer.style.zIndex = ''; H.bubbleFocus(null); w.hushed = false;
       rig?.hide(); eyesDown(s); for (const d of s.dom) d.remove(); s.dom.clear();
       for (const o of walkers.values()) o.sprite?.material?.color.setRGB(1, 1, 1);
       w.reeducating = false; w.sunsetName = w.upFront = false; w.hideForMop = false; w.hidden = false; w.pose = null;

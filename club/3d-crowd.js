@@ -80,7 +80,7 @@ export function makeCrowd(E) {
   function smallView(v = {}) {
     smallOn = SMALL_Q === null ? v.smallView === true : SMALL_Q > 0;
     setText(smallOn, SMALL_Q >= 100 ? SMALL_Q : v.smallText);
-    while (bubbles.length > maxBubbles()) dropBubble(lowestBubble());
+    trimBubbles();
   }
   const maxBubbles = () => (smallOn ? Math.min(4, MAX_BUBBLES) : MAX_BUBBLES);
   let pool = [], counts = { d: 0, k: 0 }, seven = {};
@@ -376,7 +376,49 @@ export function makeCrowd(E) {
     }
     return p;
   }
+  // a place nobody else may stand (30 Dec 2026, /die: the spot stays empty after the blast). Further toward the viewer than
+  // away from them: who stands in front covers it with their whole height
+  const noGo = new Set();   // { x, y, w: whose place it is }
+  const inNoGo = (z, x, y, grow = 1) => { const dx = (x - z.x) / (60 * grow), dy = (y - z.y) / ((y > z.y ? 54 : 34) * grow); return dx * dx + dy * dy < 1; };
+  const noGoAt = (x, y, w = null) => { for (const z of noGo) if (z.w !== w && inNoGo(z, x, y)) return z; return null; };
+  // the nearest place just outside it, on the side they are on; ok = where they can stand
+  function outOfNoGo(z, x, y, ok) {
+    const a0 = Math.hypot(x - z.x, y - z.y) < 3 ? (Math.random() < 0.5 ? 0 : Math.PI) : Math.atan2((y - z.y) * 1.5, x - z.x);
+    for (let i = 0; i < 16; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4, dy = Math.sin(a), p = [z.x + Math.cos(a) * 74, z.y + dy * (dy > 0 ? 66 : 42)];
+      if (!noGoAt(...p) && ok(p)) return p;
+    }
+    return null;
+  }
+  // every moment while there is one: whoever is in it steps out, whoever would walk through it waits at its edge
+  function keepNoGo(moved) {
+    const beach = beachShows();
+    for (const w of beach ? beach.candidates() : walkers.values()) {
+      if (w.script && !beach || w.reeducating || w.leaving || w.seat || w.queued || w.hold > 0 || w.hidden || w.performer || w.held || w.l3Held || w.l3Call || w.l5spill) continue;
+      const [nx, ny] = w.path?.[0] || [w.tx, w.ty], moving = beach ? Math.hypot(nx - w.x, ny - w.y) > 2 : w.pause <= 0;
+      for (const z of noGo) {
+        if (z.w === w) continue;
+        const inside = inNoGo(z, w.x, w.y);
+        if (w.wade > 0) { if (inside && w.noGoOut !== z) { w.noGoOut = z; beach?.aside?.(w, z.x); } continue; }   // (bathers stay in the water)
+        if (!inside) {   // the next leg of their way, looked at a little ahead
+          if (!moving) continue;
+          const l = Math.hypot(nx - w.x, ny - w.y) || 1, ahead = Math.min(l, 46);
+          if (!inNoGo(z, w.x + (nx - w.x) / l * ahead, w.y + (ny - w.y) / l * ahead) && !inNoGo(z, w.x + (nx - w.x) / l * ahead / 2, w.y + (ny - w.y) / l * ahead / 2)) continue;
+        } else if (moving && noGo.has(w.noGoOut) && !noGoAt(w.tx, w.ty, w)) break;   // (on the way out)
+        const out = inside ? outOfNoGo(z, w.x, w.y, beach ? (p) => beach.point(p) === p : (p) => (onFloor(...p) || onDance(...p)) && reachable(w, p)) : [w.x, w.y];
+        if (!out || (beach && beach.point(out) !== out)) continue;   // (point: the same place back when they can stand there)
+        if (beach) { showCast(w, out); moved.push(w); }
+        else {
+          if (w.group) leaveGroup(w);
+          if (w.goSeat) freeSeat(w);
+          if (inside) { w.noGoOut = z; w.pause = 0; go(w, out); } else { w.path = []; w.tx = w.x; w.ty = w.y; w.pause = rnd(1, 2); if (w.emote?.name) face(w, z.x - w.x); }
+        }
+        break;
+      }
+    }
+  }
   function go(w, p) {
+    if (noGo.size && !w.script && !w.leaving) { const z = noGoAt(p[0], p[1], w), o = z && outOfNoGo(z, p[0], p[1], (v) => onFloor(...v) || onDance(...v)); if (o) p = o; }
     if (E.quickdraw) { const r = E.quickdraw.redirect(w, p); if (r) p = r; }   // OPUS-Q1: never into the Quickdraw's cleared floor
     if (w.seat) { const s0 = w.seat; if (s0.taken === w) s0.taken = null; w.x = s0.x; w.y = s0.y; w.seat = null; w.zy = undefined; }
     if (w.goSeat && !(w.goSeat.x === p[0] && w.goSeat.y === p[1])) { if (w.goSeat.taken === w) w.goSeat.taken = null; w.goSeat = null; }
@@ -1115,12 +1157,18 @@ export function makeCrowd(E) {
     return { tier, chars, ms: tier === 0 ? 5000 : tier === 1 ? BUBBLE_MS : Math.min(12_000, BUBBLE_MS + (chars - 40) * 60) };
   }
   function lowestBubble() {
-    const list = bubbles.filter((e) => e !== director.follow?.bub);
+    const list = bubbles.filter((e) => e !== director.follow?.bub && !e.keep && !bubFocus?.has(e.w));
     let low = list[0];
     for (const e of list) if (e.tier < low.tier || (e.tier === low.tier && e.at < low.at)) low = e;
     return low;
   }
-  function say(w, tokens) {
+  function trimBubbles() { while (bubbles.length > maxBubbles()) { const low = lowestBubble(); if (!low) break; dropBubble(low); } }   // (low: none when only kept ones are left)
+  // a show's high point (30 Dec 2026): everybody's bubbles but theirs go faint, and nobody's new line takes theirs down
+  // where (picture px, [left, top, right, bottom], asked every frame): only the bubbles over that part go faint (the dance battle)
+  let bubFocus = null, bubWhere = null;
+  const bubbleFocus = (list, where = null) => { bubFocus = list ? new Set(list) : null; bubWhere = list ? where : null; };
+  const inWay = (e) => { if (!bubWhere) return true; if (e.px === undefined) return false; const [l, t, r, b] = bubWhere(); return e.px < r && e.px + e.bw > l && e.py < b && e.py + e.bh > t; };
+  function say(w, tokens, keep = false) {   // keep: only its own show takes it down
     const b = document.createElement('div');
     b.className = `bub ${w.src}`;
     const bn = document.createElement('div'); bn.className = 'bn'; paintName(bn, w);
@@ -1129,34 +1177,40 @@ export function makeCrowd(E) {
     renderTokens(bt, tokens, 24, 120);
     b.append(bn, bt);
     E.bubbleLayer.append(b);
-    const entry = { w, el: b, tokens, at: Date.now(), ...bubbleRank(tokens) };
+    const entry = { w, el: b, tokens, keep, at: Date.now(), ...bubbleRank(tokens) };
+    if (keep) b.style.zIndex = '1';   // (over the others)
+    if (bubFocus && !bubWhere && !bubFocus.has(w)) entry.op = b.style.opacity = '.12';   // (faint from the start, no flash)
     w.bubAt = entry.at;
     bubbles.push(entry);
     placeBubble(entry);
     const r = b.getBoundingClientRect();
     for (const o of bubbles.slice(0, -1)) {
-      if (o === director.follow?.bub) continue;
+      if (o === director.follow?.bub || o.keep || (bubFocus?.has(o.w) && !bubFocus.has(w))) continue;
       const s = o.el.getBoundingClientRect();
       if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom && o.tier <= entry.tier) dropBubble(o);
     }
-    while (bubbles.length > maxBubbles()) dropBubble(lowestBubble());
+    trimBubbles();
   }
   // 3D: the head is the cutout's top projected through the camera that draws the picture (page camera or free fly)
   const headOf = (w) => w.head || [-999, -999];
   // (M45: the page's rule, index.html:1201: over the ending's video the bubble layer is hidden, but the couple's bubbles show)
-  const bubVis = (e, off) => { const v = off ? 'hidden' : (e.w.headOn || e.w.couple) ? 'visible' : ''; if (e.vis !== v) { e.vis = v; e.el.style.visibility = v; } };
+  const bubVis = (e, off) => {
+    const op = bubFocus && !bubFocus.has(e.w) && inWay(e) ? '.12' : '';
+    if ((e.op || '') !== op) { e.op = op; e.el.style.transition = 'opacity .25s'; e.el.style.opacity = op; }
+    const v = off ? 'hidden' : (e.w.headOn || e.w.couple) ? 'visible' : ''; if (e.vis !== v) { e.vis = v; e.el.style.visibility = v; } };
   function placeBubble(e) {
     const { w, el } = e;
     const [hx, head] = headOf(w);
     if (e.bw === undefined) { e.bw = el.offsetWidth * TEXT; e.bh = el.offsetHeight * TEXT; }
     const bw = e.bw, bh = e.bh;
-    const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen;
+    const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen || w.hushed;
     bubVis(e, off);
     if (off) return;
     // small view: MrMouton's window shows about the middle 1000 x 700 px (his stream, 29 Dec 2026): who stands there keeps their bubble in it
     const mid = smallOn && hx > 460 && hx < 1460 && head > 190 && head < 890 && bw < 1000, [L, R, U] = mid ? [466, 1454, 196] : [6, 1914, 6];
     const x = clamp(hx - bw / 2, L, R - bw);
     const y = clamp(head - bh - 8 * TEXT, U, 1080 - bh - 6);
+    e.px = x; e.py = y;
     const tail = Math.round(clamp(hx - (x + bw / 2), -bw / 2 + 12 * TEXT, bw / 2 - 12 * TEXT) / TEXT);
     if (e.tail !== tail) { e.tail = tail; el.style.setProperty('--tail', `${tail}px`); }
     const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${TEXT > 1 ? ` scale(${TEXT})` : ''}`;
@@ -1177,7 +1231,7 @@ export function makeCrowd(E) {
       const { w, el } = e;
       const [hx, head] = headOf(w);
       if (e.bw === undefined) { e.bw = el.offsetWidth * TEXT; e.bh = el.offsetHeight * TEXT; }
-      const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen;
+      const off = hx < -40 || hx > 1960 || head < -20 || head > 1120 || !w.onScreen || w.hushed;
       bubVis(e, off); if (off && e.teth) { e.teth.remove(); e.teth = null; }
       if (off) continue;
       const fitX = (x) => clamp(x, 6, 1920 - e.bw - 6);
@@ -1198,6 +1252,7 @@ export function makeCrowd(E) {
       if (e.ox === undefined) { e.ox = dx; e.oy = dy; e.vx = 0; e.vy = 0; }
       else { [e.ox, e.vx] = damp(e.ox, e.vx, dx, 0.32, dt); [e.oy, e.vy] = damp(e.oy, e.vy, dy, 0.32, dt); }
       const x = fitX(x0 + e.ox), by = clamp(low + e.oy, 6 + e.bh, 1074), y = by - e.bh;
+      e.px = x; e.py = y;
       const tail = Math.round(clamp(hx - (x + e.bw / 2), -e.bw / 2 + 12 * TEXT, e.bw / 2 - 12 * TEXT) / TEXT);
       if (e.tail !== tail) { e.tail = tail; el.style.setProperty('--tail', `${tail}px`); }
       const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${TEXT > 1 ? ` scale(${TEXT})` : ''}`;
@@ -1206,6 +1261,7 @@ export function makeCrowd(E) {
       if (leash && (Math.abs(hx - tipX) > 4 || head - tipY > 40)) {
         if (!e.teth) { e.teth = document.createElement('div'); e.teth.className = 'teth'; E.bubbleLayer.prepend(e.teth); }
         const len = Math.hypot(hx - tipX, head - tipY), ang = Math.atan2(head - tipY, hx - tipX);
+        e.teth.style.opacity = e.op || '';
         e.teth.style.width = `${len.toFixed(0)}px`;
         e.teth.style.transform = `translate(${tipX.toFixed(1)}px, ${tipY.toFixed(1)}px) rotate(${ang.toFixed(3)}rad)`;
       } else if (e.teth) { e.teth.remove(); e.teth = null; }
@@ -1535,10 +1591,10 @@ export function makeCrowd(E) {
   function queueLine(w, tokens) {
     if (!tokens?.length) return;
     (w.lines ||= []).push({ tokens, at: Date.now() });
-    if (w.lines.length > 4) say(w, w.lines.shift().tokens);
+    if (w.lines.length > 4) { const l = w.lines.shift(); if (!w.hushed) say(w, l.tokens); }
   }
   function soloSpeech(w, dt) {
-    if (!w.lines?.length || w.hold > 0) { w.soloT = 0; return; }
+    if (!w.lines?.length || w.hold > 0 || w.hushed || w.headGrows) { w.soloT = 0; return; }   // (hushed: Glorp, who says it once he has landed)
     const old = Date.now() - w.lines[0].at > LINE_WAIT;
     if (w.group && !old) { w.soloT = 0; return; }
     if (w.bubAt && Date.now() - w.bubAt < 1500 && !old) return;
@@ -1718,7 +1774,7 @@ export function makeCrowd(E) {
   function dieGone(w) {
     if (!w || walkers.get(w.key) !== w) return;
     for (const b of bubbles.filter((o) => o.w === w)) dropBubble(b);
-    w.reeducating = false; w.pose = null; w.lines && (w.lines.length = 0);
+    w.reeducating = w.upFront = w.sunsetName = w.headGrows = false; w.pose = null; w.lines && (w.lines.length = 0);
     freeSeat(w); if (w.group) leaveGroup(w); removeWalker(w);
   }
   function onDeath(d) {
@@ -1914,12 +1970,14 @@ export function makeCrowd(E) {
       },
       start(c) {
         const beach = beachShows(), now = performance.now();
-        const s = { c, camera: director.on && !director.follow && !director.spot, all: c.list.map((w, i) => ({ w, at: now + i * 450, step: 0 })) };
+        const s = { c, camera: director.on && !director.follow && !director.spot, moved: [], clearAt: 0, all: c.list.map((w, i) => ({ w, at: now + i * 450, step: 0 })) };
         for (const o of s.all) {
           const w = o.w;
           deaths.delete(w.key);
+          noGo.add(o.zone = { x: w.x, y: w.y, w });   // (before their place on the sand is given back: nobody else gets it)
           if (beach) beach.hold(w); else { cast(w, [w.x, w.y]); w.pause = 9999; w.path = []; }
-          w.reeducating = true;
+          o.zone.x = w.x; o.zone.y = w.y;   // (off a stool: where they stand now)
+          w.reeducating = w.upFront = w.sunsetName = w.headGrows = true;   // (nobody covers them, their name shows)
           w.pose = () => reeduPose(Math.min(performance.now() - o.at, REEDU.burst - 1));
         }
         return s;
@@ -1930,19 +1988,21 @@ export function makeCrowd(E) {
           if (beachShows()) events.camera = { x: first.x, y: first.y - 66, z };
           else if (director.follow?.w !== first) startFollow(first, z, false, 'die');
         }
+        if (t >= s.clearAt) { s.clearAt = t + 120; keepNoGo(s.moved); }
         let busy = false;
         for (const o of s.all) {
           const w = o.w, e = t - o.at;
           if (o.step === 3 || walkers.get(w.key) !== w) continue;
           busy = true;
           const hh = emHOf(w) * (w.s || 1), k = Math.max(0.6, hh / 50), seat = w.riding ? seatHeight * (w.s || 1) * 0.9 : 0, mine = () => { for (const b of bubbles.filter((b) => b.w === w)) dropBubble(b); };
-          if (o.step === 0 && e >= REEDU.arrive) { o.step = 1; reeduFx.rot(w.x, w.y - seat - hh * 0.55, k); mine(); say(w, [{ t: 'text', v: '/die' }]); }
+          if (o.step === 0 && e >= REEDU.arrive) { o.step = 1; reeduFx.rot(w.x, w.y - seat - hh * 0.55, k); mine(); say(w, [{ t: 'text', v: '/die' }], true); }
           if (o.step === 1 && e >= REEDU.burst) {
             o.step = 2; mine();
             const top = w.y > 1080 ? 1080 : 0;
             const R = w !== first ? 0 : Math.max(...[[0, top], [1920, top], [0, top + 1080], [1920, top + 1080]].map(([x, y]) => Math.hypot(x - w.x, y - w.y))) + 60;
             reeduFx.burst(w.x, w.y - seat - hh * 0.55, k, R, false);
             w.hidden = true; w.lines && (w.lines.length = 0);
+            w.shown = w.tagOn = false; w.tag.style.display = 'none';   // (the name goes in the same frame)
           }
           if (o.step === 2 && e >= DIE_TOTAL) o.step = 3;
         }
@@ -1951,7 +2011,8 @@ export function makeCrowd(E) {
       end(s) {
         reeduFx.clear();
         if (s.camera && director.follow?.w === s.all[0].w) endFollow();
-        for (const { w } of s.all) dieGone(w);
+        for (const o of s.all) { noGo.delete(o.zone); dieGone(o.w); }
+        for (const w of s.moved) if (w.beach?.show) showRelease(w);
       },
     },
     party: {
@@ -2519,7 +2580,7 @@ export function makeCrowd(E) {
     if (typeof v.timedEvents === 'boolean') events.enabled = v.timedEvents;
     if (!q.has('bubstyle') && Number.isInteger(v.bubstyle)) setBubStyle(v.bubstyle);
     if (!q.has('bubmode') && BUB_MODES.includes(v.bubmode)) BUB_MODE = v.bubmode;
-    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); while (bubbles.length > maxBubbles()) dropBubble(lowestBubble()); }
+    if (!q.has('bubbles') && Number.isInteger(v.bubbles)) { MAX_BUBBLES = clamp(v.bubbles, 2, 14); trimBubbles(); }
     smallView(ctl);
     if (!q.has('widezoom') && Number.isFinite(v.widezoom)) WIDE_Z = clamp(v.widezoom, 1, 4);
     if (!q.has('janidle') && Number.isInteger(v.janidle)) JAN_IDLE = clamp(v.janidle, 20, 3600) * 1000;
@@ -2700,6 +2761,7 @@ export function makeCrowd(E) {
     }
     if (!stepQueue.next || stepQueue.next < t - 20_000) stepQueue.next = t + rnd(1500, 4000);
     if (t < stepQueue.next) return;
+    for (const z of noGo) if (Math.hypot(z.x - head.x, z.y - head.y) < 260) return;   // (nobody is let in across the spot of a /die; 9 s at most)
     stepQueue.next = t + rnd(2500, 6000);
     if (checkedHead !== head) life()?.wave?.();
     checkedHead = null;
@@ -2959,6 +3021,7 @@ export function makeCrowd(E) {
     if (w.pose) {
       const o = w.pose(t, s) || {}; tilt = o.tilt ?? 0; bob = (o.bob ?? 0) * s; sx = o.sx ?? 1; dx = (o.dx ?? 0) * s;
       poseK = o.k ?? 1;   // V3: Reeducate's swelling, rotting emote
+      w.headK = w.headGrows ? Math.max(1, poseK) : 1;   // (/die: the bubble stays over the growing face)
       if (o.look) { rotU.look.value.set(...o.look); rotU.edge.value.set(...o.glow); w.sprite.material.opacity = o.op; }
     }
     // L1: a temporary pose at the feet. Leave the walk, facing and dance clock alone.
@@ -3054,7 +3117,7 @@ export function makeCrowd(E) {
     if ((gifts.now?.w === w || w.upFront || w.front) && !over && E.pageMode()) {   // the gifter's close-up (the one the UFO takes, the bouncer with his chatter): just in front of the chatters who would cover them (same place in the picture)
       let pull = 0;
       for (const o of walkers.values()) {
-        if (o === w || (w.front && o.front) || !o.sprite.visible || o.y <= w.y || o.y - w.y > hPx * 1.4 || Math.abs(o.x - w.x) > (wPx + Math.abs(o.sprite.scale.x) / k) / 2) continue;
+        if (o === w || (w.front && o.front) || !o.sprite.visible || o.y <= w.y || o.y - w.y > hPx * 1.4 || Math.abs(o.x - w.x) > (wPx * Math.max(1, poseK) + Math.abs(o.sprite.scale.x) / k) / 2) continue;
         pull = Math.max(pull, (sp.position.x - o.sprite.position.x) * camFwd.x + (sp.position.y - o.sprite.position.y) * camFwd.y + (sp.position.z - o.sprite.position.z) * camFwd.z + 0.08);
       }
       if (pull > 0) sp.position.addScaledVector(camFwd, -pull);
@@ -3376,8 +3439,8 @@ export function makeCrowd(E) {
         w.duelEl.style.display = '';
         w.duelEl.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${zN.toFixed(3)})`;
       } else if (w.duelEl) { if (w.duel) w.duelEl.style.display = 'none'; else { w.duelEl.remove(); w.duelEl = null; } }
-      const head = ending?.active ? label?.head : E.project(v3.copy(w.riding ? w.sprite.position : w.feet).addScaledVector(camUp, (w.hPx + 10) * E.k));
-      w.head = head ? [head[0], head[1]] : null;
+      const head = ending?.active ? label?.head : E.project(v3.copy(w.riding ? w.sprite.position : w.feet).addScaledVector(camUp, (w.hPx * (w.headGrows && w.headK || 1) + 10) * E.k));
+      w.head = head ? [head[0], w.headGrows && p && p[1] > 0 ? Math.max(head[1], 0) : head[1]] : null;   // (a big supporter's /die stays in the picture at the top edge)
       if (w.floats?.length) {
         w.floats = w.floats.filter((f) => f.el.isConnected);
         const top = ending?.active ? label?.head : E.project(v3.copy(w.feet).addScaledVector(camUp, (w.hPx + 30) * E.k));
@@ -3483,7 +3546,7 @@ export function makeCrowd(E) {
   const clubApi = { rest, rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
-    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint, onDeath, deaths };
+    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint, onDeath, deaths, noGoAt };
   // Q5A. Bind after buildNav so a spill blocks the same mask and grid go() uses.
   const showHelpers = {
     q, rnd, clamp, frac, tx, screenNote, life, freeSeat, makeWalker, setEmote, entryPoint, isFree, poolEmote,
@@ -3497,7 +3560,7 @@ export function makeCrowd(E) {
   const picks = makeClubShows(clubApi, showHelpers);
   // the owner's four events of 30 Dec 2026, one file each (club/3d-ev-*.js)
   const evHelpers = Object.defineProperties({ showCast, showRelease, fillRole, wear, unwear, evEl, evLayer, beachShows, showCandidates, gatherBeach,
-    openPoint, closest, onFloor, ctl, bigText }, Object.getOwnPropertyDescriptors(showHelpers));
+    openPoint, closest, onFloor, ctl, bigText, bubbleFocus }, Object.getOwnPropertyDescriptors(showHelpers));
   SHOWS.glorp = makeGlorp(clubApi, evHelpers, E); EVENT_NAMES.glorp = 'Glorp abduction';
   SHOWS.kisscam = makeKissCam(clubApi, evHelpers); EVENT_NAMES.kisscam = 'Kiss Cam';
   SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers, E); EVENT_NAMES.dancebattle = 'Dance battle';

@@ -2101,3 +2101,18 @@ Live on all three clubs before the last tests, on the owner's word ("you skip th
 - `club/deploy/deploy.sh` now sends only the files that differ from the release on the server (4 of 2,460 this time: about 30 s instead of the
   317 MB upload, which was heading for half an hour); every file is still checked against SHA256SUMS before the switch. `FULL=1` sends everything.
 - LIVE on all three clubs 30 Dec 2026; a /die run on the hosted Test Club: started after 0.8 s, gone after 10.9 s, no errors.
+
+## 30 Dec 2026: looks review of the four events and /die, and the fixes (Claude; reviews by Astra)
+- Astra judged ten recordings of the live events (session 01a2c871-d135-78d2-9d33-d0734cc1e9d7): /die FIX, Glorp, Kiss Cam, dance battle and bouncer PASS WITH FIXES.
+  Every point was checked against the frames and the code; one was a misreading. Owner: "Fix all five".
+- **/die**: nobody else stands on the spot any more (`noGo` in `3d-crowd.js`, asked by `3d-beach.js` through `noGoAt`): who is there steps out, who would cross it waits,
+  bathers move along the shallows, the door lets nobody in close by. The "/die" bubble stays over the growing face and no other line takes it down; the name shows and goes with the emote.
+- **Kiss Cam**: everybody else's bubbles go faint for the kiss and the gag (`bubbleFocus`); at the beach the sign shrinks and comes down with the close camera; the third WOOOMP no longer covers the second.
+- **Glorp**: what the chatter writes in the saucer comes out after "glorp"; other bubbles go faint on the way down; the words are over the bubbles; at the beach the room darkens and a green ring waits while
+  they walk there; the board's note lasts until the landing.
+- **Dance battle**: an emote posted during the battle is put on about 3 s after it, with the camera out; both get back on their feet before the end; jumps stay below the score bar; "TYPE 1, 2 OR THEIR EMOTE".
+- **Bouncer**: "OUT!" was made again every frame (a flag that was never set), so it came late and covered the face; chatters behind a light rig are picked last.
+- Checked with real chat, no page errors: /die in the club, at the gate, on the sand and in the water with the spot measured from the blast to the end; four /die at once with a bubble limit of 2 and a settings change in the
+  middle; interrupted shows leave nothing behind; each event recorded in the club and at the beach with MrMouton's settings.
+- Second look (Astra, session in `reviews/lr2.log`, local): all ten points solved; new: the dancers' own long lines covered the solo and the winner. Lines that cross the two dancers go faint now (`bubbleFocus` with a place), the
+  others stay. The couple of the Kiss Cam overlaps a little less.

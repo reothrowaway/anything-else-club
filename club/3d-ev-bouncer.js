@@ -217,6 +217,8 @@ export function makeBouncer(C, H) {
   const ok = (w) => H.isFree(w) && !w.performer && !w.queued && !w.beach && !w.couple && !w.riding && !w.l3Held && w.placed && w.emote && !w.tex?.pending && !w.tex?.failed
     && H.inClubFloor(w.x, w.seat ? w.seat.y : w.y) && !spared(w);
   const floorOf = (w) => (w.seat ? [w.seat.x, w.seat.y] : [w.x, w.y]);
+  // behind a light rig the pickup can't be seen (30 Dec 2026): those are taken last. Stage px, round the feet of the two trusses and the mirror ball
+  const behindRig = (w) => { const [x, y] = floorOf(w); return (x > 800 && x < 1000 && y < 600) || (x > 240 && x < 410 && y > 590 && y < 720); };
   const from = { x: 0, y: 0, partyDance: true };
   function markBy(w) {   // beside them, on the side he comes from; null if he can't get there
     const [x, y] = floorOf(w), side = x < POST[0] ? 1 : -1;
@@ -231,9 +233,9 @@ export function makeBouncer(C, H) {
       if (!sheets() || !C.scene || window.Beach?.active) return null;   // (club only)
       if (!manual && performance.now() - lastAt < COOL) return null;
       const all = [...walkers.values()].filter(ok), nick = typeof who === 'string' ? who.toLowerCase() : '';
-      const list = nick ? all.filter((w) => w.nick.toLowerCase() === nick) : all.sort((a, b) => b.last - a.last);
+      const list = nick ? all.filter((w) => w.nick.toLowerCase() === nick) : all.sort((a, b) => behindRig(a) - behindRig(b) || b.last - a.last);
       // one of the five who chatted last
-      const first = list.splice(0, 5).sort(() => Math.random() - .5);
+      const first = list.splice(0, 5).sort(() => Math.random() - .5).sort((a, b) => behindRig(a) - behindRig(b));
       for (const w of [...first, ...list.slice(0, 5)]) { const mark = markBy(w); if (mark) return { w, mark }; }
       if (!manual || nick) return null;
       // the panel, an empty club: a chatter who is active in DGG chat is found inside
@@ -312,6 +314,7 @@ export function makeBouncer(C, H) {
           look((b.x + p[0]) / 2, b.y - 40, 1.1);
           if (e > 700 && !s.huh) { s.huh = 1; if (w.emote?.name) C.face(w, b.x - p[0]); pop(s, w, '?', '#ffffff', 800, 18); }
           if (e > 1500 && !s.out) {
+            s.out = 1;
             pop(s, b, 'OUT!', '#ffffff', 900, 27, '#d81f3f');
             s.arm = 1; react(s, p[0], p[1], 210, ['😮', '👀', '😬'], 5);
           }
