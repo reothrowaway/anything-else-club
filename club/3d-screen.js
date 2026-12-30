@@ -266,7 +266,21 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     }
     g.shadowBlur = 0;
   }
+  // a show's own picture on the board (30 Dec 2026, Kiss Cam): screenNote({ picture: (g, w, h) => ..., ms }) paints it now and keeps the
+  // board for `ms` (the show calls again for the next picture); { picture: null } gives the board back. A thank-you or another
+  // note still comes first
+  let picture = null;
+  function showPicture(n) {
+    if (!n.picture) { if (picture) { picture = null; shownKey = ''; draw(); } return; }
+    if (note && Date.now() < note.until) return;
+    picture = { until: Date.now() + (n.ms || 2000) };
+    shownKey = '';
+    n.picture(g, cv.width, cv.height);
+    tex.needsUpdate = true;
+  }
   function draw(force) {
+    if (picture && Date.now() < picture.until && !(note && Date.now() < note.until)) return;
+    picture = null;
     const lines = linesNow(force);
     if (!lines) return;
     const key = (ledOn() ? 'led' : 'txt') + JSON.stringify(lines);
@@ -289,7 +303,7 @@ export function makeScreen({ scene, meshes, pageCam, W, H, corners, chatters, px
     }
     if ((hd || px <= 1) !== full0 && shownLines && ledOn()) { paintLed(shownLines); tex.needsUpdate = true; }
   }
-  function screenNote(n) { note = { ...n, until: Date.now() + (n.ms || 10_000) }; draw(true); }
+  function screenNote(n) { if ('picture' in n) { showPicture(n); return; } note = { ...n, until: Date.now() + (n.ms || 10_000) }; draw(true); }
 
   // the server's settings, polls and stream status, as the club page reads them
   let settingsRev = 0;
