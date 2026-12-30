@@ -54,7 +54,8 @@ await js(`(() => { const D = window.__evlog = [], t0 = window.__evt0 = performan
   const k = (d.follow ? 'follow:' + d.follow.w.nick + (d.follow.why ? ' (' + d.follow.why + ')' : '') : d.spot ? 'spot:' + d.spot.name : C.events.camera ? 'show camera' : 'wide') + ' | show:' + (e ? e.kind + ' ' + (e.s?.phase ?? '') : '-');
   if (k !== was) { was = k; D.push(((performance.now() - t0) / 1000).toFixed(1) + 's ' + k + ' z' + C.cam.z.toFixed(2)); } }, 200); })()`);
 let t0 = Date.now();
-if (o.event) { await js(`clubDebug.run(${JSON.stringify(o.event)})`); for (let i = 0; i < 100; i++) { if (await js(`window.__club.events.running?.kind === ${JSON.stringify(o.event)}`) === true) break; await sleep(100); } console.log('event started after', ((Date.now() - t0) / 1000).toFixed(1), 's:', await js('window.__club.events.status')); t0 = Date.now(); }
+if (['yacht', 'cart', 'spill', 'fireworks'].includes(o.event)) { console.log('panel run', o.event, await post('/ctl/cmd', { cmd: 'runEvent', event: o.event })); t0 = Date.now(); }   // (the life picks and fireworks start through the panel's command)
+else if (o.event) { await js(`clubDebug.run(${JSON.stringify(o.event)})`); for (let i = 0; i < 100; i++) { if (await js(`window.__club.events.running?.kind === ${JSON.stringify(o.event)}`) === true) break; await sleep(100); } console.log('event started after', ((Date.now() - t0) / 1000).toFixed(1), 's:', await js('window.__club.events.status')); t0 = Date.now(); }
 const shot = async (n) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `t${n}.png`), Buffer.from(r.result.data, 'base64')); };
 const plan = [...o.at.map((s) => [s, () => shot(String(s).padStart(3, '0'))]), ...o.say.map(([s, nick, text, src = 'd']) => [s, () => post('/ctl/cmd', { cmd: 'say', nick, text, src })])].sort((a, b) => a[0] - b[0]);
 for (const [s, f] of plan) { await sleep(Math.max(0, s * 1000 - (Date.now() - t0))); await f(); }
