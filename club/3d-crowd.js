@@ -2461,7 +2461,7 @@ export function makeCrowd(E) {
     if (what === 'sub') onSupport(src, { kind: 'SUBSCRIPTION', nick: `Test${who}Sub`, n: 1, label: 'Anything Else? Tier 1' }, true);
     else if (what === 'gift') onSupport(src, { kind: 'GIFTSUB', nick: `Test${who}Gifter`, n: 1 }, true);
     else if (what === 'massgift') onSupport(src, { kind: src === 'k' ? 'GIFTSUB' : 'MASSGIFT', nick: `Test${who}Gifter`, n: 10 }, true);
-    else if (what === 'kicks') onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks: 100, gift: 'full_send' }, true);
+    else if (what === 'kicks') onSupport('k', { kind: 'KICKS', nick: 'TestKickGifter', n: 1, kicks: 500, gift: 'rage_quit' }, true);
     else if (what === 'donation') onSupport(src, { kind: 'DONATION', nick: `Test${who}Donor`, n: 1, cents: 1000 }, true);
     else if (what === 'combo') { const n = pool.includes('PEPE') ? 'PEPE' : pool[0] || 'PEPE'; cheered.set(n, Date.now()); cheer(n); }
     else if (what === 'janny') {
