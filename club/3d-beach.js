@@ -275,6 +275,7 @@ export function makeBeach(E) {
     B.ph = C.scene?.person?.hBottom || 70;
     moreSpots();
     showPaths = buildShowPaths();
+    sandPaths = buildShowPaths(BUSY_SAND, true);
     prepareRain();
     addRippleStyle();
     landing = P.s.landing;
@@ -640,7 +641,7 @@ export function makeBeach(E) {
     const r = Math.random(), R = P.s.route;
     if (!w.riding && r < 0.2 && R.length > 3) return { at: R[R.length - 3], via: R.slice(-2) };
     const left = r < 0.6;
-    for (let k = 0; k < 40; k++) { const x = left ? rnd(20, 120) : rnd(1800, 1900), y = rnd(1960, 2330); if (inSand(x, y)) return { at: [x, y], via: [] }; }
+    for (let k = 0; k < 40; k++) { const x = left ? rnd(20, 120) : rnd(1800, 1900), y = rnd(1960, 2330); if (inSand(x, y) && !isWater(x, y + 24)) return { at: [x, y], via: [] }; }
     return { at: [left ? 60 : 1860, 2150], via: [] };
   }
   // the big things on the sand a straight walk must go round (the fire ring, the lifeguard tower's piers)
@@ -702,6 +703,7 @@ export function makeBeach(E) {
   function spotAvailable(key, x, y, not, moving) {
     if (B.sup?.reserved(x, y)) return false; // R2: leave the launch gap open
     if (key === not || key === 'overflow-62' || held(key) || atParty(x, y)) return false;
+    for (const w of spotsTaken.values()) { const s = w.beach?.spot; if ((s?.loose || s?.kind === 'wading') && w !== moving && overlap(x, y, s.x, s.y)) return false; }   // (30 Dec 2026: someone out for a stroll stopped here, or a wader drifted here)
     if (!key.startsWith('music-')) {
       return !danceSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key)) &&
         !ringSpots.some((spot) => overlap(x, y, spot.x, spot.y) && held(spot.key));
@@ -752,6 +754,8 @@ export function makeBeach(E) {
     const list = act.length && Math.random() < 0.85 ? act : open;   // mostly something to do, sometimes just standing about
     if (list.length) { const s = list[Math.floor(Math.random() * list.length)]; spotsTaken.set(String(s.i), w); return { ...s, key: String(s.i) }; }
     const o = P.s.overflow.map((p, k) => [p, `overflow-${k + 1}`]).filter(([p, key]) => (!w.riding || !isWater(p[0],p[1]+18)) && spotAvailable(key, ...p, not));
+    const off = o.filter(([p]) => !BUSY_SAND.some((poly) => inPoly(...p, poly)));   // (30 Dec 2026) not in the middle of the court while there is room elsewhere
+    if (off.length) o.splice(0, o.length, ...off);
     if (o.length) { const [p, key] = o[Math.floor(Math.random() * o.length)]; spotsTaken.set(key, w); const wet = isWater(p[0], p[1]); return { key, x: p[0], y: wet ? toShallows(p[0], p[1]) : p[1], kind: wet ? 'wading' : 'open' }; }
     const key = `extra-${Math.random().toString(36).slice(2, 7)}`;
     spotsTaken.set(key, w);
@@ -802,7 +806,7 @@ export function makeBeach(E) {
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2, r = rnd(35, 130), x = hx + Math.cos(a) * r, y = hy + Math.sin(a) * r * 0.45;
       if (Math.hypot(x - w.x, y - w.y) < 30 || !inShallows(x, y) || B.sup?.reserved(x, y)) continue; // R2
-      if ([...C.walkers.values()].some((o) => o !== w && Math.hypot(o.x - x, o.y - y) < 34)) continue;
+      if ([...C.walkers.values()].some((o) => o !== w && (Math.hypot(o.x - x, o.y - y) < 34 || (o.beach?.spot && Math.hypot(o.beach.spot.x - x, o.beach.spot.y - y) < 34)))) continue;   // (nor on the mark of somebody on the way)
       return [x, y];
     }
     return null;
@@ -872,15 +876,16 @@ export function makeBeach(E) {
   // waders (owner, 8 Dec 2026): standing in the water, a ripple round them; deeper as they walk in. (owner, 12 Dec 2026:
   // was half under (0.45) and read as drowning: a quarter of their height under water)
   const WADE = 0.25;
-  function wadePose(w) {
+  function wadePose(w, k = 0) {   // k: how far in they are, 0-1; eased, also on the way out of the water (30 Dec 2026: they popped up and walked on it)
     const ph = Math.random() * 6.3;
-    return (t) => {
-      const sp = w.beach?.spot;
-      const d = sp ? Math.hypot(sp.x - w.x, sp.y - w.y) : 99;
-      const k = WADE * (w.beach?.wet && isWater(w.x, w.y) ? 1 : clamp(1 - d / 70, 0, 1));
-      setWade(w, k);
-      return { bob: -k * (w.emH || 64) + (k > 0.3 ? Math.sin(t / 650 + ph) * 1.2 : 0), tilt: Math.sin(t / 1300 + ph) * 2.5 };
+    const me = (t) => {
+      const sp = w.beach?.spot, wet = isWater(w.x, w.y), stays = sp?.kind === 'wading';
+      k += clamp((wet ? 1 : stays ? clamp(1 - Math.hypot(sp.x - w.x, sp.y - w.y) / 70, 0, 1) : 0) - k, -0.09, 0.09);
+      if (!stays && !wet && k < 0.01) { unwade(w); if (w.pose === me) w.pose = null; return null; }
+      setWade(w, WADE * k);
+      return { bob: -WADE * k * (w.emH || 64), tilt: Math.sin(t / 1300 + ph) * 2.5 };
     };
+    return me;
   }
   function setWade(w, k) {
     k = Math.round(k * 40) / 40;
@@ -906,8 +911,11 @@ export function makeBeach(E) {
   function arrive(w, t = performance.now()) {   // on their spot: their activity
     const b = w.beach; b.there = true; w.slow = 1;
     const sp = b.spot;
-    b.until = t + (w.jan ? rnd(7, 15) : rnd(70, 180)) * 1000;   // how long before they may move on
-    if (sp.kind === 'wading') { b.wet = true; b.home = [sp.x, sp.y]; b.wander = t + rnd(10, 60) * 1000; return; }   // (its pose is on since they set off)
+    const stay = w.jan ? STAY.rake : /outer/.test(sp.i) ? STAY.outer : STAY[sp.kind] || STAY.open;
+    b.until = t + rnd(stay[0], stay[1]) * 1000;   // how long before they move on
+    b.heard = w.last;
+    if (sp.kind === 'wading') { b.wet = true; b.home = [sp.x, sp.y]; b.wander = t + rnd(...WADE_ON) * 1000; return; }   // (its pose is on since they set off)
+    unwade(w);
     if (sp.kind === 'dance') {
       w.pose = null;
       b.danceEmote = w.emote.name;
@@ -918,16 +926,136 @@ export function makeBeach(E) {
     w.pose = (POSES[sp.kind] || POSES.open)(Math.random() * 6.3, w);
     if (sp.kind === 'bonfire') { face(w, FIRE[0] - sp.x); if (!/outer/.test(sp.i)) w.zy = sp.y + 18; }   // on the stump: in front of it, not buried behind
     else if (sp.facing === 'left' || sp.facing === 'right') face(w, sp.facing === 'left' ? -1 : 1);
+    if (sp.visit) meet(w, sp.visit, t);
   }
   function setOff(w, spot, slow, via) {   // head for a beach spot along the sand
     w.beach = { spot, there: false };
-    unwade(w); w.zy = undefined;
+    const k = (w.wade || 0) / WADE;
+    if (!k || w.jan) unwade(w);
+    w.zy = undefined;
     walkToSpot(w, spot, slow, via);
-    w.pose = spot.kind === 'wading' ? wadePose(w) : null;
+    w.pose = spot.kind === 'wading' || w.wade ? wadePose(w, k) : null;
+  }
+  // ---------- moving about (owner, 30 Dec 2026: "people are pretty static on the beach compared to the club") ----------
+  // Everyone used to stay 70-180 s and then mostly stay on. Now the stay depends on what they do, and then they stroll
+  // along the waterline, cross the sand, join someone or find a new spot. One of them sets off at a time (moveAt).
+  const STAY = { open: [11, 28], outer: [18, 42], bonfire: [28, 65], towel: [35, 80], wading: [35, 75], court: [40, 90], frisbee: [40, 90], rake: [7, 15] };   // s
+  const WADE_ON = [20, 48];   // s between a wader's few steps
+  // the volleyball court, the disc players' lane and the two groups of towels: a walk goes round them
+  const BUSY_SAND = [
+    [[208, 2028], [782, 1938], [886, 2062], [312, 2152]], [[1330, 1982], [1545, 1930], [1590, 1985], [1345, 2042]],
+    [[290, 2240], [735, 2208], [765, 2330], [300, 2384]], [[1345, 2178], [1770, 2162], [1775, 2236], [1350, 2288]],
+  ];
+  const GAMES = ['court', 'frisbee'];
+  let moveAt = 0, looseN = 0;
+  // room to stop: dry, off the games and the towels, not on or next to anybody's mark
+  function roomAt(x, y, w) {
+    if (x < 215 || x > 1705 || !dryMark([x, y]) || isWater(x, y + 24) || atParty(x, y) || B.sup?.reserved(x, y)) return false;
+    if (BUSY_SAND.some((poly) => inPoly(x, y, poly))) return false;
+    for (const o of spotsTaken.values()) { const s = o !== w && o.beach?.spot; if (s && Math.abs(s.x - x) < 54 && Math.abs(s.y - y) < 34) return false; }
+    return true;
+  }
+  const looseSpot = (w, x, y, extra) => { const s = { key: `stroll-${++looseN}`, x, y, kind: 'open', loose: true, ...extra }; spotsTaken.set(s.key, w); return s; };
+  // along the wet sand, a step above the water
+  function shoreWalk(w) {
+    if (!shore) return null;
+    for (let k = 0; k < 4; k++) {
+      const x0 = clamp(w.x + rnd(-70, 70), 250, 1670), dir = x0 < 520 ? 1 : x0 > 1400 ? -1 : Math.random() < 0.5 ? -1 : 1;
+      const x1 = clamp(x0 + dir * rnd(260, 760), 250, 1670), off = rnd(38, 62), n = Math.max(3, Math.round(Math.abs(x1 - x0) / 45)), pts = [];
+      for (let i = 0; i <= n; i++) {
+        const x = lerp(x0, x1, i / n); let y = shoreAt(x) - off;
+        for (let up = 0; up < 5 && !dryMark([x, y]); up++) y -= 9;   // round a torch
+        pts.push([x, y]);
+      }
+      if (!pts.every((p, i) => Number.isFinite(p[1]) && dryMark(p) && (!i || sandPaths.clear(pts[i - 1], p)))) continue;
+      const end = pts.pop();
+      if (!roomAt(end[0], end[1], w)) continue;
+      return { spot: looseSpot(w, end[0], end[1]), via: [...showDetour([w.x, w.y], pts[0], sandPaths), ...pts], speed: rnd(0.42, 0.56) };
+    }
+    return null;
+  }
+  // a wander over the open sand
+  function amble(w) {
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * Math.PI * 2, r = rnd(220, 600), x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r * 0.6;
+      if (y > 1850 && roomAt(x, y, w)) return { spot: looseSpot(w, x, y), speed: rnd(0.48, 0.64) };
+    }
+    return null;
+  }
+  // over to somebody standing about: beside them, and they turn to each other
+  function visit(w) {
+    let best = null, score = Infinity;
+    for (const o of C.walkers.values()) {
+      if (o === w || !free(o) || !o.beach?.there || !o.atMark || o.jan || o.beach.show || o.beach.wet || picks.held(o.beach) || !['open', 'bonfire'].includes(o.beach.spot?.kind)) continue;
+      const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < 90 || d > 900) continue;
+      const v = d * rnd(0.6, 1.4) + (Date.now() - o.last < 60_000 ? 0 : 200);   // rather someone who is chatting
+      if (v < score) { score = v; best = o; }
+    }
+    if (!best) return null;
+    const side = Math.sign(w.x - best.x) || 1;
+    for (const sg of [side, -side]) for (const [dx, dy] of [[60, 6], [57, -18], [62, 24]]) {
+      const x = best.x + sg * dx, y = best.y + dy;
+      if (roomAt(x, y, w)) return { spot: looseSpot(w, x, y, { visit: best }), speed: rnd(0.65, 0.85) };
+    }
+    return null;
+  }
+  function meet(w, o, t) {
+    if (C.walkers.get(o.key) !== o || !o.beach?.there || Math.hypot(o.x - w.x, o.y - w.y) > 120) return;
+    face(w, o.x - w.x);
+    if (o.beach.spot?.kind === 'open' && o.atMark) { face(o, w.x - o.x); if (Number.isFinite(o.beach.until)) o.beach.until = Math.max(o.beach.until, t + rnd(6, 12) * 1000); }
+    w.beach.until = t + rnd(11, 24) * 1000;
+  }
+  const inGame = (kind) => { let n = 0; for (const w of spotsTaken.values()) if (w.beach?.spot?.kind === kind) n++; return n; };
+  // a free place in a game: opposite a lone player first (the two sides look at each other)
+  function gamePlace(w, kind, facing) {
+    const open = P.s.spots.filter((s) => s.kind === kind && parkable(w, s) && spotAvailable(String(s.i), s.x, s.y, null, w));
+    const s = open.find((o) => o.facing === facing) || open[0];
+    if (!s) return null;
+    spotsTaken.set(String(s.i), w);
+    return { ...s, key: String(s.i) };
+  }
+  // players leave one at a time and only when the game goes on without them: with two left somebody comes in first
+  function leaveGame(w, t) {
+    const b = w.beach, kind = b.spot.kind;
+    if (ball?.fly?.to === w || disc?.fly?.to === w || disc?.fly?.from === w || disc?.hold?.w === w) { b.until = t + 300; return false; }
+    let mates = 0; for (const o of C.walkers.values()) if (o !== w && o.beach?.there && o.beach.spot?.kind === kind) mates++;
+    if (mates !== 1) return true;   // (alone there is no game to keep)
+    if (inGame(kind) < 3) {
+      let sub = null, near = Infinity;
+      for (const o of C.walkers.values()) {
+        if (o === w || !canCast(o) || !o.beach.there || !o.atMark || picks.held(o.beach) || C.isDancer(o) || !['open', 'bonfire'].includes(o.beach.spot?.kind)) continue;
+        const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < near) { near = d; sub = o; }
+      }
+      const s = sub && gamePlace(sub, kind, b.spot.facing);
+      if (s) { release(sub.beach.spot.key, sub); setOff(sub, s, 1); }
+    }
+    b.asked = (b.asked || 0) + 1; b.until = t + rnd(8, 14) * 1000;
+    return b.asked > 5;   // nobody else to play
+  }
+  function moveOn(w, t) {
+    const b = w.beach, from = b.spot;
+    // a show on the sand: most of the others stay where they are
+    if ((C.events.running || limboLane || partyMarks) && Math.random() < 0.7) { b.until = t + rnd(6, 14) * 1000; return; }
+    if (GAMES.includes(from.kind) && !leaveGame(w, t)) return;
+    let to = null;
+    if (!C.isDancer(w) && !limboLane && !partyMarks) {
+      const r = Math.random();
+      if (r < 0.32) to = shoreWalk(w);
+      else if (r < 0.5) to = amble(w);
+      else if (r < 0.62) to = visit(w);
+      else if (r < 0.74 && !GAMES.includes(from.kind)) {
+        const kind = GAMES[Math.random() < 0.6 ? 0 : 1], n = inGame(kind);
+        if (n < 3) { const mate = [...spotsTaken.values()].find((o) => o.beach?.spot?.kind === kind), s = gamePlace(w, kind, mate?.beach.spot.facing === 'right' ? 'left' : 'right'); if (s) to = { spot: s, speed: 0.85 }; }
+      }
+    }
+    to ||= { spot: pickSpot(w, from.key), speed: rnd(0.55, 0.78) };   // (0.55 = the club's own walking pace)
+    release(from.key, w);
+    setOff(w, to.spot, to.speed, to.via);
   }
   function walkToSpot(w, spot, speed, via = []) {
     const from = via.at(-1) || [w.x, w.y];
     if ((spot.kind === 'dance' || limboLane) && inSand(...from)) stageWalk(w, [spot.x, spot.y], speed, via);
+    else if (inSand(...from)) stageWalk(w, [spot.x, spot.y], speed, via, sandPaths);
     else walkTo(w, spot.x, spot.y, speed, via);
   }
 
@@ -938,8 +1066,8 @@ export function makeBeach(E) {
   // The park pack gives each post, stair and the volleyball net its own convex
   // footprint. A crowd coming from all sides needs to pass around those as well
   // as the two large obstacles in the ordinary beach routes.
-  let showPaths;
-  function buildShowPaths(extra = []) {
+  let showPaths, sandPaths;   // sandPaths: the everyday walks (30 Dec 2026), also round the games and the towels
+  function buildShowPaths(extra = [], dry = false) {
     const nodes = [...corners], obstacles = [...P.s.sandObstacles, ...extra].map((poly) => {
       const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
       const bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -969,7 +1097,7 @@ export function makeBeach(E) {
     // Overlapping stair and tower footprints share a perimeter. Interior vertices
     // are never used as shortcuts through the footprint they happen to lie inside.
     const valid = nodes.filter((p) => ROUND.every(([cx, cy, r]) => Math.hypot(p[0] - cx, p[1] - cy) >= r) &&
-      obstacles.every(({ poly }) => !inPoly(...p, poly)));
+      !(dry && isWater(p[0], p[1] + 12)) && obstacles.every(({ poly }) => !inPoly(...p, poly)));
     const links = valid.map(() => []);
     for (let i = 0; i < valid.length; i++) for (let j = 0; j < i; j++) if (clear(valid[i], valid[j])) {
       const len = Math.hypot(valid[i][0] - valid[j][0], valid[i][1] - valid[j][1]);
@@ -997,10 +1125,10 @@ export function makeBeach(E) {
     for (let i = end; i >= 0; i = prev[i]) path.unshift(nodes[i]);
     return path;
   }
-  function stageWalk(w, to, speed = 1, via = []) {
+  function stageWalk(w, to, speed = 1, via = [], calm = showPaths) {
     const from = via.at(-1) || [w.x, w.y];
     w.atMark = false; w.pause = 0; w.slow = speed;
-    const paths = limboLane && w !== limboLane.w ? limboLane.paths : showPaths;
+    const paths = limboLane && w !== limboLane.w ? limboLane.paths : calm;
     w.path = [...via, ...showDetour(from, to, paths)];
     [w.tx, w.ty] = to;
   }
@@ -1156,7 +1284,7 @@ export function makeBeach(E) {
     if (instant) {
       C.cast(w, [w.x, w.y]); w.path = []; w.x = w.tx = spot.x; w.y = w.ty = spot.y;
       w.beach = { spot, there: false }; w.atMark = true; w.pause = 9999;
-      if (spot.kind === 'wading') w.pose = wadePose(w);
+      if (spot.kind === 'wading') w.pose = wadePose(w, 1);
       arrive(w); return;
     }
     const route = tripRoute(w.lane,w.riding);
@@ -1203,7 +1331,7 @@ export function makeBeach(E) {
     unwade(w); w.pose = null; w.zy = undefined;
     const x = w.x < 960 ? -40 : 1960;
     w.beach = { gone: true };
-    walkTo(w, x, clamp(w.y, 1960, 2330), 1.15);
+    walkTo(w, x, clamp(w.y, 1960, Math.min(2330, shoreAt(x) - 30)), 1.15);   // (not off through the surf)
   }
   // Club removals detach the element and delete its map entry in the same turn.
   // Moving an actor between the people and ending layers keeps the entry intact.
@@ -1331,16 +1459,23 @@ export function makeBeach(E) {
       // routine had moved them) whoever is "on the beach" but in the club walks down again
       if (inClub(w) && !w.script && !w.performer && !w.couple) { toBeach(w); continue; }
       if (b.wet && t > b.wander && w.atMark && t < b.until) {
-        b.wander = t + rnd(10, 60) * 1000;
+        b.wander = t + rnd(...WADE_ON) * 1000;
         const p = wadeStep(w);
         if (p) { b.spot.x = p[0]; b.spot.y = p[1]; w.atMark = false; w.pause = 0; w.slow = 0.6; w.path = []; w.tx = p[0]; w.ty = p[1]; }
       }
       // a janny the beach doesn't need now: off the end of the beach, then back in the club (out of sight)
       if (w.jan && !wanted.has(w)) { walkOff(w); w.beach = { gone: true, jan: true }; continue; }
+      // (owner, 30 Dec 2026) they just said something: now and then over to somebody, as in the club
+      if (w.last !== b.heard) {
+        b.heard = w.last;
+        if (t > moveAt && !w.jan && w.atMark && !C.events.running && !limboLane && !partyMarks && !C.isDancer(w) && !['dance', ...GAMES].includes(b.spot.kind) && Math.random() < 0.3) {
+          const v = visit(w);
+          if (v) { moveAt = t + rnd(200, 450); release(b.spot.key, w); setOff(w, v.spot, v.speed); continue; }
+        }
+      }
       if (t > b.until && b.spot.kind !== 'dance') {
         if (w.jan) { const s = rakeSpot(w); if (s) { release(b.spot.key, w); setOff(w, s, 0.8); } else b.until = t + 5000; }
-        else if (Math.random() < 0.45) { const s = pickSpot(w, b.spot.key); if (s && s.kind !== 'open') { release(b.spot.key, w); setOff(w, s, 1); } else { if (s) release(s.key, w); b.until = t + rnd(40, 90) * 1000; } }
-        else b.until = t + rnd(40, 90) * 1000;
+        else if (t > moveAt && w.atMark) { moveAt = t + rnd(200, 450); moveOn(w, t); }   // one at a time: no wave of walkers, no pile of routes in one frame
       }
     }
     // a janny who walked off: back in the club, where the club's own janny rounds take over
