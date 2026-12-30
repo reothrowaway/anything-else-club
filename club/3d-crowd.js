@@ -1076,7 +1076,7 @@ export function makeCrowd(E) {
     nameLook(w, color);
     w.auto = false; w.until = 0; w.lastMsg = Date.now(); w.last = Date.now();
     vipArrival(w, nick, tokens);
-    if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens);
+    if (!text.startsWith('!') && !qv?.quiet) { queueLine(w, tokens); if (!meta.bot) heard(w); }
   }
   async function pollMods() { try { serverMods = await (await fetch('/mods', { cache: 'no-store' })).json(); } catch { /* keep the last */ } }
   function janDuty() {
@@ -1110,7 +1110,7 @@ export function makeCrowd(E) {
     for (const t of tokens) if (t.t !== 'emote' && t.t !== 'img') chars += String(t.v || '').replace(/\s+/g, ' ').trim().length;
     chars = Math.min(chars, 120);   // (renderTokens shows at most 120)
     const tier = chars === 0 ? 0 : chars < 40 ? 1 : 2;
-    return { tier, ms: tier === 0 ? 5000 : tier === 1 ? BUBBLE_MS : Math.min(12_000, BUBBLE_MS + (chars - 40) * 60) };
+    return { tier, chars, ms: tier === 0 ? 5000 : tier === 1 ? BUBBLE_MS : Math.min(12_000, BUBBLE_MS + (chars - 40) * 60) };
   }
   function lowestBubble() {
     let low = bubbles[0];
@@ -1126,7 +1126,7 @@ export function makeCrowd(E) {
     renderTokens(bt, tokens, 24, 120);
     b.append(bn, bt);
     E.bubbleLayer.append(b);
-    const entry = { w, el: b, at: Date.now(), ...bubbleRank(tokens) };
+    const entry = { w, el: b, tokens, at: Date.now(), ...bubbleRank(tokens) };
     w.bubAt = entry.at;
     bubbles.push(entry);
     placeBubble(entry);
@@ -1215,8 +1215,8 @@ export function makeCrowd(E) {
   // the event and close-up shots stop at 3x, or at "How close shots get" when that is set closer (owner, 29 Dec 2026)
   const closest = () => Math.max(3, director.zoom);
   const director = { on: q.get('director') !== '0', every: clamp(Number(q.get('director')) || 60, 30, 1800),
-    zoom: clamp(Number(q.get('zoom')) || 2.5, 1.2, 6), follow: null, spot: null, wantNext: false,
-    next: performance.now() + rnd(45, 75) * 1000, turnAt: 0 };
+    zoom: clamp(Number(q.get('zoom')) || 2.5, 1.2, 6), follow: null, spot: null, wantNext: false, wantAt: 0,
+    next: performance.now() + rnd(45, 75) * 1000, turnAt: 0, last: null, prio: false, scanAt: 0 };
   const PEEK_P = 0.35, PEEK_LEN = 7000;
   const FOLLOW_MAX = clamp(Number(q.get('followmax')) || 22, 8, 150) * 1000;
   function damp(c, v, target, time, dt) {
@@ -1226,10 +1226,11 @@ export function makeCrowd(E) {
   }
   // Z4 (owner, 21 Dec 2026): a follow from the panel or the keys with the director off (`hold`) stays on the chatter until
   // they leave, or Wide / another camera button / a panel show takes over; no 22 s limit
-  function startFollow(w, z, hold) {
+  // why = who the director went for (the log of tools/event-shot.mjs reads it)
+  function startFollow(w, z, hold, why = 'picked') {
     if (!w || walkers.get(w.key) !== w) return;
     director.spot = null;
-    director.follow = { w, since: performance.now(), lx: null, ly: null, ax: 0, ay: 0, tx: null, ty: null, endAt: 0, z, hold: !!hold };
+    director.follow = { w, since: performance.now(), lx: null, ly: null, ax: 0, ay: 0, tx: null, ty: null, endAt: 0, z, hold: !!hold, why, up: 0 };
     director.wantNext = false; director.turnAt = 0;
   }
   function endFollow() {
@@ -1237,15 +1238,91 @@ export function makeCrowd(E) {
     director.follow = null;
     director.next = performance.now() + director.every * 1000 * rnd(0.85, 1.2);
   }
+  // a panel or keyboard "next arrival" waits for as long as it takes, but holds the automatic shots back for 45 s at most
+  const wantFresh = (now) => director.wantNext && now - director.wantAt < 45_000;
   function directorArrival(w) {
+    w.inAt = performance.now();   // (an arrival is one of pickChatter's candidates once they are in the picture)
     if (window.Beach?.active) return;
     if (director.follow || director.spot || events.running?.ownsCamera) return;
-    if (director.wantNext || (director.on && performance.now() >= director.next)) startFollow(w, undefined, director.wantNext && !director.on);
+    if (director.wantNext) startFollow(w, undefined, !director.on, 'arrival');
+  }
+  // ---- who the director goes to (owner, 30 Dec 2026: "it should prefer that [people who are talking], but also think more
+  // things it should follow": VIPs and mods, newcomers, long messages, big supporters). It changes who, not how often. ----
+  // each chatter's lines this page session: at = the last one, n = how many lately (fades over a minute), newAt = their very
+  // first one, once the page has been up for 3 min (right after a load everybody would be new). Nothing is saved.
+  const talk = new Map(), PAGE_AT = performance.now(), NEW_AFTER = 180_000, LONG_CHARS = 60;
+  function heard(w) {
+    const t = performance.now(), h = talk.get(w.key);
+    if (h) { h.n = h.n * Math.exp((h.at - t) / 60_000) + 1; h.at = t; }
+    else talk.set(w.key, { at: t, n: 1, newAt: !w.jan && t - PAGE_AT > NEW_AFTER ? t : 0 });
+  }
+  // someone the camera can go to: drawn, here to stay and not in a show, a costume or the door's fade-in
+  const canShow = (w, B) => !!w && walkers.get(w.key) === w && w.placed && w.shown && !w.leaving && !w.hidden && !(w.hold > 0) && !w.performer && !w.couple &&
+    (B ? !!B.canFollow(w) && !w.beach.show && !w.beach.paddling : !w.script && w.x > 40 && w.x < 1880 && w.y < 1070);
+  // VIPs and mods who said something in the last 30 s come first, then newcomers, then whoever is talking (the fresher and
+  // the more, the likelier) or just walked in; after such a priority shot one turn is open to all of them by weight, so a
+  // talkative mod doesn't keep the camera. late = nobody showed up for 45 s: whoever talked last, then the silent ones.
+  function pickChatter(now, late, B) {
+    const vip = vips(), list = [];
+    for (const w of walkers.values()) {
+      if (!canShow(w, B)) continue;
+      const h = talk.get(w.key), age = h ? now - h.at : Infinity;
+      if (age < 30_000 && (vip.has(w.key) || isLeader(w))) list.push({ w, why: 'vip', first: 2, wt: 6 });
+      else if (age < 30_000 && w.jan) list.push({ w, why: 'mod', first: 2, wt: 4 });
+      else if (h?.newAt && now - h.newAt < 90_000) list.push({ w, why: 'new', first: 1, wt: 5 });
+      else if (age < 40_000) list.push({ w, why: now - (w.inAt ?? -1e9) < 15_000 ? 'arrival' : 'talking', first: 0, wt: Math.exp(-age / 20_000) * (1 + Math.min(4, h.n)) });
+      else if (now - (w.inAt ?? -1e9) < 40_000) list.push({ w, why: 'arrival', first: 0, wt: 1 });
+      else if (late) list.push(age < 600_000 ? { w, why: 'talking', first: 0, wt: Math.exp(-age / 90_000) } : { w, why: 'random', first: -1, wt: 1 });
+    }
+    let c = list.length > 1 ? list.filter((o) => o.w.key !== director.last) : list;   // not the same person twice in a row
+    let top = -1;
+    for (const o of c) top = Math.max(top, o.first);
+    c = c.filter((o) => (top > 0 && !director.prio ? o.first === top : o.first >= Math.min(top, 0)));
+    let r = Math.random() * c.reduce((n, o) => n + o.wt, 0);
+    return c.find((o) => (r -= o.wt) <= 0) || c[0] || null;
+  }
+  // a long message that just came up (its bubble, at most 5 s old): stay for chars / 15 s + 2, 6-20 s
+  function pickLong(now, B) {
+    const t = Date.now();
+    let best = null;
+    for (const e of bubbles) if (e.chars >= LONG_CHARS && t - e.at < 5000 && e.w.key !== director.last && canShow(e.w, B) && (!best || e.chars > best.chars)) best = e;
+    return best && { w: best.w, why: 'long message', first: 0, bub: best };
+  }
+  // the director reads this one: the whole message instead of three lines (about 270 letters at most). Returns the
+  // bubble's height on screen.
+  function openBubble(e) {
+    const bt = e.el.querySelector('.bt');
+    bt.replaceChildren(); bt.style.webkitLineClamp = '12';
+    renderTokens(bt, e.tokens, 24, 270);
+    e.bw = e.el.offsetWidth * TEXT; e.bh = e.el.offsetHeight * TEXT;
+    return e.bh;
+  }
+  function pickSupporter(B) {   // still big from a gift
+    const list = [...walkers.values()].filter((w) => w.sup && (w.big || 1) > 1.2 && w.key !== director.last && canShow(w, B));
+    return list.length ? { w: list[Math.floor(Math.random() * list.length)], why: 'supporter', first: 0 } : null;
+  }
+  function autoFollow(c, now) {
+    const { w, why, bub } = c, want = director.wantNext, full = emHOf(w) * scaleAt(w);
+    // a big one fills about half the picture's height at most, and a long message's bubble has room over the head
+    const bh = bub ? openBubble(bub) : 0, room = bub ? Math.max(200, 640 - bh) : 520;
+    startFollow(w, room / full < director.zoom ? clamp(room / full, 1.3, closest()) : undefined, false, why);
+    director.wantNext = want;   // (still waiting for the arrival the panel asked for)
+    const f = director.follow, h = talk.get(w.key);
+    if (!f) return;
+    director.last = w.key; director.prio = c.first > 0 && !director.prio;
+    if (why === 'new') f.max = 12_000;   // a short welcome
+    if (h) h.newAt = 0;
+    if (bub) {
+      const chars = bub.tokens.reduce((n, k) => n + (k.t === 'emote' || k.t === 'img' ? 2 : String(k.v || '').length), 0);
+      f.max = clamp(chars / 15 + 2, 6, 20) * 1000;
+      f.up = bh / 2;   // screen px: the chatter sits lower, the bubble above them is in the middle too
+      bub.ms = Math.max(bub.ms, Date.now() - bub.at + f.max + 1000);   // it stays up while the camera reads it
+    }
   }
   function followSomeone(nick, hold) {
     const key = nick?.toLowerCase();
     const list = [...walkers.values()].filter((w) => !w.leaving && !(w.hold > 0) && (!key || w.nick.toLowerCase() === key));
-    if (list.length) startFollow(list[Math.floor(Math.random() * list.length)], undefined, hold);
+    if (list.length) startFollow(list[Math.floor(Math.random() * list.length)], undefined, hold, key ? 'picked' : 'random');
     return list.length > 0;
   }
   function peekSpots() {
@@ -1298,10 +1375,10 @@ export function makeCrowd(E) {
   const DANCE_ZOOM = { on: q.get('dancezoom') !== '0', need: 5, wait: 3000, max: 30000, cool: 10000, since: 0, coolUntil: 0, spot: null };
   const dancersNow = () => { let n = 0; for (const w of walkers.values()) if (isDancer(w) && !w.leaving && w.placed && !(w.hold > 0)) n++; return n; };
   function stepDanceZoom(now) {
-    const Z = DANCE_ZOOM;
+    const Z = DANCE_ZOOM, B = window.Beach?.active ? window.Beach : null;   // (30 Dec 2026: at the beach too, on the circle round the bonfire)
     if (Z.spot && director.spot !== Z.spot) { Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool; }
-    const blocked = !Z.on || !director.on || !!window.Beach?.active || !!events.running || !!director.follow || director.wantNext || !!director.spot?.l5; // Q5A
-    const n = blocked && !Z.spot ? 0 : dancersNow();
+    const blocked = !Z.on || !director.on || (!!B && B.mode !== 'beach') || !!events.running || !!director.follow || wantFresh(now) || !!director.spot?.l5; // Q5A
+    const n = blocked && !Z.spot ? 0 : B ? B.dancing().n : dancersNow();
     if (Z.spot) {
       if (blocked || n < Z.need || now >= Z.spot.until) {
         director.spot = null; Z.spot = null; Z.since = 0; Z.coolUntil = now + Z.cool;
@@ -1312,7 +1389,7 @@ export function makeCrowd(E) {
     if (blocked || n < Z.need || now < Z.coolUntil) { Z.since = 0; return; }
     if (!Z.since) { Z.since = now; return; }
     if (now - Z.since < Z.wait) return;
-    const d = peekSpots().find((x) => x.name === 'dance');
+    const d = B ? B.dancing() : peekSpots().find((x) => x.name === 'dance');
     if (!d) return;
     director.turnAt = 0;
     Z.spot = director.spot = { ...d, until: now + Z.max, dance: true };
@@ -1345,14 +1422,14 @@ export function makeCrowd(E) {
     }
     if (!gifts.list.length) return;
     gifts.list = gifts.list.filter((x) => now - x.at < 180_000 && walkers.get(x.w.key) === x.w && !x.w.leaving);
-    if (!still || events.running || events.queue || director.spot?.l5) return;
+    if (!still || events.running || events.queue || (director.spot?.l5 && !director.spot.yacht)) return;
     const i = gifts.list.findIndex(({ w }) => w.placed && w.shown && !(w.hold > 0) && (B ? B.canFollow(w) : w.x > 40 && w.x < 1880 && w.y < 1070));
     if (i < 0) return;
     const [next] = gifts.list.splice(i, 1), { w } = next;
     next.spot = director.spot?.hold ? director.spot : g?.spot; next.held = director.follow?.hold ? director.follow : g?.held;
     // a big gifter fills about half the picture's height at most
     const full = emHOf(w) * scaleAt(w) / (w.big || 1) * (w.bigTo || 1);
-    startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, closest()));
+    startFollow(w, clamp(Math.min(Math.max(2.5, director.zoom), 520 / full), 1.3, closest()), false, 'gift');
     next.follow = director.follow; next.follow.max = clamp(ctl.giftZoomSecs || 20, 5, 60) * 1000;
     w.tag.style.zIndex = 2;
     w.cheerUntil = now + 3500;
@@ -1367,14 +1444,23 @@ export function makeCrowd(E) {
     if (beach && beach.mode !== 'beach') return;
     if (director.spot && now > director.spot.until) { director.spot = null; director.next = now + director.every * 1000 * rnd(0.4, 0.7); }
     if (beach && !director.on) director.turnAt = 0;
-    if (beach && director.wantNext) return;
-    if (!director.on || director.follow || director.spot || events.running?.ownsCamera || now < director.next) return;
+    if (!director.on || director.follow || director.spot || events.running?.ownsCamera || (beach && wantFresh(now))) return;
+    if (now < director.scanAt) return;
+    director.scanAt = now + 400;
+    // a long message may bring the next turn forward a little, never more than a quarter of the pause
+    const long = now >= director.next - Math.min(15_000, director.every * 250) ? pickLong(now, beach) : null;
+    if (now < director.next) { if (long) autoFollow(long, now); return; }
+    const c = pickChatter(now, director.turnAt && now - director.turnAt > 45_000, beach);
     if (!director.turnAt) {
       director.turnAt = now;
-      if (Math.random() < PEEK_P && (beach ? beach.autoCamera('peek') : peek())) return;
+      const sup = Math.random() < 0.25 && pickSupporter(beach);   // one turn in four goes back to someone who is still big from a gift
+      if (sup) { autoFollow(sup, now); return; }
+      // a look at a place (at the beach more often: the match, the paddlers, the fire), unless a VIP or a mod just spoke
+      if (!(c?.first > 1 && !director.prio) && Math.random() < (beach ? 0.55 : PEEK_P) && (beach ? beach.autoCamera('peek') : peek())) { director.prio = false; return; }
       if (beach) beach.autoCamera('next');
     }
-    if (now - director.turnAt > 45_000) { if (beach) beach.autoCamera('random'); else followSomeone(); }
+    if (long && (long.w === c?.w || !(c?.first > 0 && !director.prio))) autoFollow(long, now);
+    else if (c) autoFollow(c, now);
   }
   function stepCamera(dt) {
     const now = performance.now();
@@ -1390,7 +1476,7 @@ export function makeCrowd(E) {
         const x = w.x, y = w.y - emHOf(w) * scaleAt(w) * 0.6;
         if (f.lx != null && dt > 0) { f.ax = f.ax * 0.9 + ((x - f.lx) / dt) * 0.1; f.ay = f.ay * 0.9 + ((y - f.ly) / dt) * 0.1; }
         f.lx = x; f.ly = y;
-        f.tx = x + clamp(f.ax * 0.35, -60, 60); f.ty = y + clamp(f.ay * 0.35, -40, 40);
+        f.tx = x + clamp(f.ax * 0.35, -60, 60); f.ty = y + clamp(f.ay * 0.35, -40, 40) - (f.up || 0) / (f.z || director.zoom);
       }
       if (director.follow && f.tx != null) { tx0 = f.tx; ty0 = f.ty; tz = f.z || director.zoom; }
     } else if (director.spot) { ({ x: tx0, y: ty0, z: tz } = director.spot); }
@@ -1415,7 +1501,7 @@ export function makeCrowd(E) {
     const beachKey = { f: 'next', r: 'random', w: 'wide', escape: 'wide' }[k];
     if (beachKey === 'wide') E.resetCamera();
     if (beachKey && window.Beach?.active && window.Beach.onCmd({ cmd: beachKey })) return;
-    if (k === 'f') { releaseHeld(); director.wantNext = true; }
+    if (k === 'f') { releaseHeld(); director.wantNext = true; director.wantAt = performance.now(); }
     else if (k === 'r') followSomeone(undefined, !director.on);
     else if (k === 'w' || k === 'escape') { director.wantNext = false; director.spot = null; endFollow(); }
     else if (k === 'd') director.on = !director.on;
@@ -2281,7 +2367,7 @@ export function makeCrowd(E) {
     if (!meta.bot) try { events.running?.show.chat?.(events.running.s, { key, src, nick, text, tokens }); } catch (e) { console.warn('event chat', e); }
     rememberEmote(key, tokens);
     let w = walkers.get(key);
-    if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!') && !qv?.quiet) queueLine(w, tokens); return; }
+    if (w?.jan && !w.leaving) { w.auto = false; w.until = 0; w.lastMsg = w.last = Date.now(); if (!text.startsWith('!') && !qv?.quiet) { queueLine(w, tokens); if (!meta.bot) heard(w); } return; }
     if (w?.jan) { removeWalker(w); w = null; }
     if (w?.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
     if (!w && !panelAdd && !EVERYONE && ctl.whoWalks === 'tag' && ctl.whoTag && !new RegExp('(^|[^A-Za-z0-9_])@?' + ctl.whoTag + '(?![A-Za-z0-9_])', 'i').test(text)) return;
@@ -2292,7 +2378,7 @@ export function makeCrowd(E) {
     dressFromChat(w, tokens); // U1: chat and votes still go through during shows
     if (!panelAdd && !meta.bot) reactions.chat(w, text); // L1: before the name-call walk
     if (text.startsWith('!')) return;
-    if (!qv?.quiet) queueLine(w, tokens);
+    if (!qv?.quiet) { queueLine(w, tokens); if (!meta.bot) heard(w); }
     picks.chat(w, text, tokens); // Q5A
     if (!w.group && !w.script && !w.seat && !w.goSeat && !w.leaving && w.pause <= 0 && Math.random() < 0.5) hangOut(w);
   }
@@ -2409,7 +2495,7 @@ export function makeCrowd(E) {
     else if (m.cmd === 'reload') { const go = () => { if (window.club3d?.addons?.busy) setTimeout(go, 5000); else location.reload(); }; setTimeout(go, rnd(0, 3000)); }   // (after a private add-on, not in the middle of it)
     else if (['next', 'random', 'wide', 'follow', 'peek'].includes(m.cmd)) {
       events.interrupt('panel ' + m.cmd);
-      if (m.cmd === 'next') { releaseHeld(); director.wantNext = true; }
+      if (m.cmd === 'next') { releaseHeld(); director.wantNext = true; director.wantAt = performance.now(); }
       else if (m.cmd === 'random') followSomeone(undefined, !director.on);
       else if (m.cmd === 'follow') m.found = followSomeone(m.nick, !director.on);
       else if (m.cmd === 'wide') { director.wantNext = false; director.spot = null; endFollow(); }

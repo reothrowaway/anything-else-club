@@ -660,6 +660,7 @@
     B.step = (t, dt) => { inner(t, dt); try { step(t); } catch (e) { console.warn('beach-life', e); } };
   })();
   L.flockX = () => A?.flock.cx; // L2: no per-frame debug snapshots
+  L.paddlerX = () => (A?.paddler.go ? A.paddler.x : null);   // (the director's look at the paddleboarder)
   L.debug = () => ({ lights: L.lights.length, badLamp: L.badLamp, sprites: !!A,
     gains: Object.fromEntries((window.Beach?.assets || []).filter((a) => 'gain' in a).map((a) => [a.id, +a.gain.toFixed(2)])),
     beach: A ? { gulls: A.gulls.map((g) => `${g.act}@${Math.round(g.x)},${Math.round(g.y)}`), flock: Math.round(A.flock.cx), shore: shoreY?.size || 0,

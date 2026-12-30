@@ -319,7 +319,7 @@ export function makeBeachShows(H) {
   // a peek the life pick owns (l5: the club's dance zoom leaves it alone); a show running keeps its camera
   function l5Peek(owner, name, x, y, z, ms) {
     const d = C.director;
-    if (!d.on || C.events.running || l5.yacht) return null;
+    if (!d.on || C.events.running || l5.yacht || ['gift', 'long message'].includes(d.follow?.why)) return null;
     C.endFollow(); d.turnAt = 0;
     owner.peek = d.spot = { name, l5: true, x, y, z, until: performance.now() + ms };
     return owner.peek;
@@ -350,9 +350,10 @@ export function makeBeachShows(H) {
       // The hull ends 9 px below the waterline and the rail is 20 px in front.
       return { w: C.deckCopy(source, YACHT_Y + (aft ? 15.75 : 12.25)), dx, dy: dy - lift };
     });
-    // Release an automatic close-up. No yacht target or follow is installed.
+    // (owner, 30 Dec 2026: "the yacht event should be followed by the director") an automatic close-up gives way to the
+    // yacht's own shot (yachtShot); a gifter's close-up finishes first
     const d = C.director;
-    if (d.on && !C.events.running) {
+    if (d.on && !C.events.running && d.follow?.why !== 'gift') {
       C.endFollow(); d.spot = null; d.turnAt = 0;
     }
     stepYacht(Y, t);
@@ -360,8 +361,23 @@ export function makeBeachShows(H) {
     l5note(`yacht: ${manual ? 'panel' : 'timer'}, sailing left to right with ${Y.riders.length} on deck`);
     return 'sailing';
   }
+  // the whole hull (520 px) with some wake and water round it, also in his small window (about 1000 px of the picture): never
+  // tighter than 1.85x. The shot is a tracked spot (trackSpot, 3d-beach.js), so any camera button takes over as usual; after a
+  // gift, a follow or a show it comes back while most of the yacht is still to come. Wide keeps the wide view (Y.wide).
+  const YACHT_SEEN = 1920 + 40, yachtPt = [0, 0];
+  function yachtShot(Y, t) {
+    const d = C.director;
+    if (Y.shot && d.spot === Y.shot) {
+      if (!d.on || Y.x > YACHT_SEEN) { d.spot = null; d.turnAt = 0; d.next = Math.max(d.next, t + d.every * 1000 * rnd(0.4, 0.7)); }
+      return;
+    }
+    if (!d.on || Y.wide || d.follow || d.spot || C.events.running || Y.x > YACHT_SEEN - 400) return;
+    d.spot = Y.shot = { name: 'party yacht', l5: true, yacht: true, x: Y.x, y: YACHT_Y - 100, z: clamp(d.zoom, 1.3, 1.85), until: Infinity, T: 1.2, vx: YACHT_V, vy: 0,
+      live: () => { yachtPt[0] = Y.x; yachtPt[1] = YACHT_Y - 100; return l5.yacht === Y ? yachtPt : null; } };
+  }
   function yachtEnd(Y, why) {
     l5.yacht = null;
+    if (Y.shot && C.director.spot === Y.shot) C.director.spot = null;
     for (const k of ['refl', 'wake', 'hull', 'cover']) Y[k].remove();
     for (const r of Y.riders) r.w.drop();
     l5.yachtNext = performance.now() + rnd(360, 600) * 1000;
@@ -378,6 +394,7 @@ export function makeBeachShows(H) {
     Y.refl.frame(hf, 0); Y.refl.at(x, y);
     Y.wake.frame(Math.floor(e * 8) % 6, 0); Y.wake.at(x - 222.3, y - 21.9);
     Y.hull.frame(hf, 0); Y.hull.at(x, y); Y.cover.at(x, y);
+    yachtShot(Y, t);
     for (const r of Y.riders) r.w.place(x + r.dx, y + r.dy, beat);
     if (t > (Y.waveAt || 0)) {   // ~4 times a second: who waves, whose wash is on its way
       Y.waveAt = t + 250;
@@ -664,6 +681,7 @@ export function makeBeachShows(H) {
     spill: recent => l5.cart || l5.yacht || showOn() ? 'a show is on' : sand.start(recent), // L2
     chat: cartChat, busy: () => (l5.yacht ? 'party yacht' : ''), now: () => [l5.yacht ? 'Party yacht' : '', l5.cart ? 'Coconut cart' : ''].filter(Boolean),
     yacht: () => yachtRun(true), cart: () => cartRun(true),
+    yachtWide: () => { if (l5.yacht) l5.yacht.wide = true; }, cartAt: () => l5.cart?.pin,   // (the beach camera, 3d-beach.js)
     state: () => ({ yacht: l5.yacht ? { phase: 'sail', dir: 1, x: Math.round(l5.yacht.x),
       riders: l5.yacht.riders.map(r => r.w.nick), paddler: paddlerOut() } : null,
       yachtInS: Math.max(0, Math.round((l5.yachtNext - performance.now()) / 1000)), cart: l5.cart ? { stop: l5.cart.stop, pin: l5.cart.pin.map(Math.round), queue: l5.cart.queue.map((w) => w.nick), served: l5.cart.servedAll || 0 } : null,

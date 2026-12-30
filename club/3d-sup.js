@@ -273,5 +273,7 @@ export function makeSup(E, H) {
   return { step, frame, clear, reserved, retire, get busy() { return riders.size > 0; },
     // Let the first walkers reach the beach before the long ambient pass.
     holdBackground: t => B.mode === 'toBeach' || t < firstUntil || riders.size > 0,
+    // the rider the director follows (30 Dec 2026), and whether they are still out on the water
+    lead: () => { for (const r of riders) if (r.phase === 'ride') return r; return null; }, riding: r => riders.has(r) && r.phase === 'ride',
     state: () => [...riders].map(r => ({ phase: r.phase, x: r.x, y: r.y, dir: r.dir, cycle: r.cycle })) };
 }
