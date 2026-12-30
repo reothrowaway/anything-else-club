@@ -1183,6 +1183,7 @@ export function makeCrowd(E) {
     w.bubAt = entry.at;
     bubbles.push(entry);
     placeBubble(entry);
+    if (bubWhere && !bubFocus.has(w) && inWay(entry)) entry.op = b.style.opacity = '.12';   // (faint at once: its place is known now)
     const r = b.getBoundingClientRect();
     for (const o of bubbles.slice(0, -1)) {
       if (o === director.follow?.bub || o.keep || (bubFocus?.has(o.w) && !bubFocus.has(w))) continue;
