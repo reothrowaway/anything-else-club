@@ -1727,12 +1727,17 @@ export function makeCrowd(E) {
         const off = personH(c.near[1]) * 0.85;
         if (beachShows()) { c.a.duel = 'YEE'; c.b.duel = 'PEPE'; }   // M45 (the page's dataset.duel)
         showCast(c.a, [c.near[0] - off, c.near[1]]); showCast(c.b, [c.near[0] + off, c.near[1]]);
+        // (30 Dec 2026) one who really wears the emote keeps it as a costume too: a Pepe who posted YEE mid-fight turned into a
+        // second Yee, under the big result. What they post is what they wear after the fight (dressFromChat, release)
+        for (const w of [c.a, c.b]) w.costume ||= w.emote;
         screenNote({ big: tx('fight1', 'PEPE VS YEE'), small: tx('fight2', "DAN'S CORNER · THE DEAR VICE LEADER'S CORNER"), ms: 20_000 });
         return { c, t0: 0, parts: [] };
       },
       step(s, t) {
         const { a, b, near } = s.c;
-        events.camera = { x: near[0], y: near[1] - 40, z: clamp(director.zoom * 1.15, 1.4, closest()) };
+        const zf = clamp(director.zoom * 1.15, 1.4, closest()) * (s.result ? 0.8 : 1);
+        // (30 Dec 2026) at the result a little wider, their feet at 790 of the picture's 1080 px: the big text goes above them
+        events.camera = { x: near[0], y: near[1] - (s.result ? 250 / zf : 40), z: zf };
         if (!a.atMark || !b.atMark || !crowdReady(s, t)) return t - s.start < 45_000 ? 'wait' : 'end';
         if (!s.t0) { s.t0 = t; face(a, 1); face(b, -1); }
         const e = t - s.t0, ARGUE = 1800, CLOUD = 5800;
@@ -1759,17 +1764,19 @@ export function makeCrowd(E) {
           s.cloud?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
           a.hidden = b.hidden = false;
           const yeeWins = Math.random() < 0.5, win = yeeWins ? a : b; s.lose = yeeWins ? b : a;
-          s.result = true;   // F1: one reveal, with the result on the LED board only
+          s.result = true;   // F1: the result on the LED board
           floatAt(win, '💪', '#ffe27a'); win.cheerUntil = t + 2000;
           s.lose.pose = () => ({ tilt: 90, bob: -4 });
-          screenNote({ big: yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small: yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT'), ms: 9000, cls: 'live' });
+          const big = yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small = yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT');
+          screenNote({ big, small, ms: 9000, cls: 'live' });
+          s.big = bigText(big, { tone: yeeWins ? 'yee' : 'pepe', small, ms: 5000 });   // and large over the picture (owner, 30 Dec 2026)
         }
         const tr = e - ARGUE - CLOUD;
         if (tr < 2800 && (!s.ks || tr - s.ks > 700)) { s.ks = tr || 1; floatAt(s.lose, '💫', '#ffe27a'); }
         if (tr >= 3000 && s.lose.pose) { s.lose.pose = null; floatAt(s.lose, '😳', '#ffb3c8'); }
         return tr > 5500 ? 'end' : 'play';
       },
-      end(s) { s.cloud?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
+      end(s) { s.cloud?.remove(); s.big?.remove(); if (s.c.a) s.c.a.hidden = false; if (s.c.b) s.c.b.hidden = false; showRelease(s.c.a); showRelease(s.c.b); },
     },
     quickdraw: {
       automatic: true, small: true,
