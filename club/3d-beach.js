@@ -1717,14 +1717,86 @@ export function makeBeach(E) {
     C.endFollow(); C.director.spot = null; C.director.wantNext = false; C.director.turnAt = 0;
     nextArrivals = null; beachShot = null; endingLanding = null;
   }
-  function busyGroup(list) {
+  function busiest(list) {
     let best = [];
     for (const w of list) {
       const near = list.filter((v) => Math.hypot(v.x - w.x, (v.y - w.y) * 1.4) <= 165);
       if (near.length > best.length) best = near;
     }
+    return best;
+  }
+  function busyGroup(list) {
+    const best = busiest(list);
     return best.length ? [best.reduce((n, w) => n + w.x, 0) / best.length,
       best.reduce((n, w) => n + w.y, 0) / best.length] : showCenter('sand');
+  }
+  // how close a view may go and still hold w x h stage px near the picture's middle (his small window shows about 1000 x 700)
+  const fitZoom = (w, h) => clamp(Math.min(C.director.zoom, 1100 / w, 800 / h), 1.3, Math.max(3, C.director.zoom));
+  // the dancing rule at the beach (stepDanceZoom, 3d-crowd.js): who dances on the marks round the bonfire or by the boombox
+  // right now, and the view that holds them all
+  const dancers = { name: 'bonfire dance circle', key: 'dance', n: 0, x: 0, y: 0, z: 1 };
+  B.dancing = () => {
+    let n = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const w of C.walkers.values()) {
+      if (!w.beach?.there || w.beach.spot?.kind !== 'dance' || !free(w) || !C.isDancer(w)) continue;
+      n++; x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); y0 = Math.min(y0, w.y); y1 = Math.max(y1, w.y);
+    }
+    dancers.n = n;
+    if (n) { dancers.x = (x0 + x1) / 2; dancers.y = (y0 + y1) / 2 - 36; dancers.z = fitZoom(x1 - x0 + 130, y1 - y0 + 150); }
+    return dancers;
+  };
+  // (owner, 30 Dec 2026: "the director should focus on things beach related when there, like the volleyball match, the
+  // people paddling around") what is going on right now, weighted by how much; nobody there = not in the list. `live`
+  // returns where a moving subject is now (null = gone, the shot ends), read every frame while the camera is on it.
+  const livePt = [0, 0];
+  const at2 = (x, y) => { livePt[0] = x; livePt[1] = y; return livePt; };
+  function beachThings(crowd) {
+    const out = [], add = (name, w, x, y, z, live) => out.push({ name, w, x, y, z, live });
+    const at = (kind) => crowd.filter((w) => w.beach.there && w.beach.spot?.kind === kind);
+    const mid = (l, k) => l.reduce((n, w) => n + w[k], 0) / l.length, wide = (l, k) => Math.max(...l.map((w) => w[k])) - Math.min(...l.map((w) => w[k]));
+    const court = at('court'), throwers = at('frisbee');
+    // the ball pulls the view a little to its side
+    if (court.length > 1 && ball?.fly) {
+      const x = mid(court, 'x'), y = mid(court, 'y') - 55;
+      add('volleyball match', 4 + court.length, x, y, fitZoom(wide(court, 'x') + 150, wide(court, 'y') + 190), () => (ball.fly && ball.pos ? at2(x + (ball.pos.x - x) * 0.25, y) : null));
+    }
+    if (throwers.length > 1 && (disc?.fly || disc?.hold)) {
+      const x = mid(throwers, 'x'), y = mid(throwers, 'y') - 40;
+      add('frisbee', 1 + throwers.length, x, y, fitZoom(wide(throwers, 'x') + 150, wide(throwers, 'y') + 160), () => (disc.fly || disc.hold ? at2(x + ((disc.pos?.x ?? x) - x) * 0.2, y) : null));
+    }
+    const rider = B.sup?.lead?.();
+    if (rider) add('paddleboards', 6, rider.x, rider.y - 45, fitZoom(260, 200), () => (B.sup.riding(rider) ? at2(rider.x, rider.y - 45) : null));
+    const px = window.BeachLife?.paddlerX?.();
+    if (px != null) add('paddleboarder', 1.5, px, 2520, fitZoom(260, 200), () => { const x = window.BeachLife.paddlerX(); return x == null ? null : at2(x, 2520); });
+    const cart = B.l5?.cartAt?.();
+    if (cart) add('coconut cart', 3, cart[0] + 10, cart[1] - 42, fitZoom(330, 220), () => { const p = B.l5.cartAt(); return p && at2(p[0] + 10, p[1] - 42); });
+    const fire = at('bonfire').length + at('dance').length;
+    if (fire > 1) add('bonfire', 1 + Math.min(4, fire * 0.4), FIRE[0], FIRE[1] - 45, fitZoom(420, 260));
+    if (lifeguard) { const p = B.show.tower(); add('lifeguard tower', 1, p[0], p[1] - 42, fitZoom(260, 200)); }
+    const wet = crowd.filter((w) => w.beach.wet), group = busiest(crowd), bathers = busiest(wet);
+    if (group.length > 2) add('busiest beach group', 1 + Math.min(3, group.length * 0.4), mid(group, 'x'), mid(group, 'y') - 42, fitZoom(Math.min(330, wide(group, 'x')) + 120, wide(group, 'y') + 150));
+    if (bathers.length > 1) add('people in the water', 1 + Math.min(3, bathers.length * 0.5), mid(bathers, 'x'), mid(bathers, 'y') - 42, fitZoom(Math.min(330, wide(bathers, 'x')) + 120, wide(bathers, 'y') + 150));
+    return out;
+  }
+  let lastThing = '';
+  function peekThing(crowd) {   // the director's own turn: one of them, not the last one again
+    const all = beachThings(crowd), list = all.length > 1 ? all.filter((o) => o.name !== lastThing) : all;
+    if (!list.length) return '';
+    let r = Math.random() * list.reduce((n, o) => n + o.w, 0);
+    const p = list.find((o) => (r -= o.w) <= 0) || list[0];
+    lastThing = p.name;
+    C.endFollow(); C.director.turnAt = 0;
+    C.director.spot = { ...p, until: performance.now() + (p.live ? 12_000 : 7000) };
+    return p.name;
+  }
+  // a spot with a moving subject: ahead of it by what the camera's own smoothing (s.T seconds) would lag behind
+  function trackSpot(s, t, dt) {
+    const p = s.live();
+    if (!p) { if (!s.lost) { s.lost = true; s.until = Math.min(s.until, t + 1200); } return; }
+    if (s.px != null && dt > 0) { s.vx = s.vx * 0.92 + clamp((p[0] - s.px) / dt, -160, 160) * 0.08; s.vy = s.vy * 0.92 + clamp((p[1] - s.py) / dt, -160, 160) * 0.08; }
+    else { s.T ??= 1.1; s.vx ??= 0; s.vy ??= 0; }
+    s.px = p[0]; s.py = p[1];
+    s.x = p[0] + s.vx * s.T; s.y = p[1] + s.vy * s.T;
   }
   function peekBeach(name, crowd, hold) {
     const spots = ['dance', 'dj', 'bar', 'jukebox', 'screen', 'talk'];
@@ -1744,26 +1816,24 @@ export function makeBeach(E) {
     C.director.spot = { name: label, key: pick, hold: !!hold, re, x: at[0], y: at[1] - 42, z: C.director.zoom, until: hold ? Infinity : performance.now() + 7000 };
     return label;
   }
-  // The page owns the director's settings, interval and choice of turn. Pick from walkers physically on the sand.
+  // The page owns the director's settings, interval, choice of turn and of chatter (pickChatter, 3d-crowd.js); here are the
+  // beach's things to look at, and the arrivals: whoever reaches the sand from now on.
   B.autoCamera = (cmd) => {
     const crowd = beachCrowd();
-    if (cmd === 'peek') return peekBeach(null, crowd);
-    if (cmd === 'next') nextArrivals = new WeakSet(crowd);
-    else if (cmd === 'random' && crowd.length) {
-      nextArrivals = null;
-      C.startFollow(crowd[Math.floor(Math.random() * crowd.length)]);
-    }
+    if (cmd === 'peek') return peekThing(crowd);
+    if (cmd === 'next' && !C.director.wantNext) nextArrivals = new WeakSet(crowd);   // (the panel's own wait keeps its list)
   };
   function beachCameraCommand(m) {
     const d = C.director, crowd = beachCrowd();
     C.events.interrupt('panel ' + m.cmd);
     if (m.cmd === 'next') {
       if (d.spot?.hold) d.spot = null; if (d.follow?.hold) C.endFollow();   // Z4: a held view gives way
-      d.wantNext = true; nextArrivals = new WeakSet(crowd);
+      d.wantNext = true; d.wantAt = performance.now(); nextArrivals = new WeakSet(crowd);
       note('next: waiting for the next beach arrival');
     } else if (m.cmd === 'wide') {
       d.wantNext = false; nextArrivals = null; C.endFollow(); d.spot = null;
       d.turnAt = 0; d.next = performance.now() + d.every * 1000 * rnd(0.85, 1.2);
+      B.l5?.yachtWide?.();   // (the wide view stays while the yacht sails by)
       note('wide: beach landing view');
     } else if (m.cmd === 'peek') {
       d.wantNext = false; nextArrivals = null;
@@ -1772,7 +1842,7 @@ export function makeBeach(E) {
     } else {
       const w = m.cmd === 'follow' ? crowd.find((v) => v.nick.toLowerCase() === String(m.nick).toLowerCase()) :
         crowd[Math.floor(Math.random() * crowd.length)];
-      if (w) { nextArrivals = null; C.startFollow(w, undefined, !d.on); note(m.cmd + ': following ' + w.nick + ' at the beach' + (d.on ? '' : ' (holding: the director is off)')); }
+      if (w) { nextArrivals = null; C.startFollow(w, undefined, !d.on, m.cmd === 'follow' ? 'picked' : 'random'); note(m.cmd + ': following ' + w.nick + ' at the beach' + (d.on ? '' : ' (holding: the director is off)')); }
       else note(m.cmd + ': ' + (m.cmd === 'follow' ? m.nick + ' is not at the beach' : 'no beach chatters yet'));
     }
   }
@@ -1783,21 +1853,22 @@ export function makeBeach(E) {
       const w = beachCrowd().find((v) => !nextArrivals.has(v));
       if (w) {
         const manual = d.wantNext;
-        C.startFollow(w, undefined, manual && !d.on); nextArrivals = null;
+        C.startFollow(w, undefined, manual && !d.on, 'arrival'); nextArrivals = null; d.last = w.key;
         if (manual) note('next: following ' + w.nick + ' at the beach');
       }
     }
     if (d.follow && (!onSand(d.follow.w) || C.walkers.get(d.follow.w.key) !== d.follow.w ||
         (!d.follow.hold && t - d.follow.since > (d.follow.max || followSeconds * 1000)))) C.endFollow();
-    const L = landingCam(), f = d.follow;
-    const target = (d.spot?.hold && d.spot) || (!f?.hold && C.events.camera) || (f && { x: f.w.x, y: f.w.y - (f.w.emH || 60) * C.SIZE * 0.6, z: f.z || d.zoom }) || d.spot || L;
+    if (d.spot?.live) trackSpot(d.spot, t, dt);
+    const L = landingCam(), f = d.follow, near = f ? 0.75 : d.spot?.live ? d.spot.T ?? 1.1 : 1.4;
+    const target = (d.spot?.hold && d.spot) || (!f?.hold && C.events.camera) || (f && { x: f.w.x, y: f.w.y - C.emHOf(f.w) * C.scaleAt(f.w) * 0.6 - (f.up || 0) / (f.z || d.zoom), z: f.z || d.zoom }) || d.spot || L;
     if (!beachShot) beachShot = { ...L, vx: 0, vy: 0, vz: 0 };
     const s = beachShot, z = clamp(target.z, 1, Math.max(3, d.zoom)), h = P.m.stage?.[1] || 2688;
     const bounded = (x, y, zoom) => [clamp(x, 960 / zoom, 1920 - 960 / zoom), clamp(y, 540 / zoom, h - 540 / zoom)];
     const [x, y] = bounded(target.x, target.y, z);
     [s.z, s.vz] = C.damp(s.z, s.vz, z, 1.5, dt);
-    [s.x, s.vx] = C.damp(s.x, s.vx, x, f ? 0.75 : 1.4, dt);
-    [s.y, s.vy] = C.damp(s.y, s.vy, y, f ? 0.75 : 1.4, dt);
+    [s.x, s.vx] = C.damp(s.x, s.vx, x, near, dt);
+    [s.y, s.vy] = C.damp(s.y, s.vy, y, near, dt);
     [s.x, s.y] = bounded(s.x, s.y, s.z);
   }
   B.canFollow = (w) => onSand(w) && free(w);   // (the gifter's close-up, 3d-crowd.js)
