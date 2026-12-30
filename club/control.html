@@ -204,8 +204,11 @@
       </table>
       <label>Each sub keeps them big for <input type="number" id="supSecs" min="5" max="7200" step="1"> seconds</label>
       <p class="help">Added up: at 30 seconds, 2 subs last 1 minute and 4 subs 2 minutes (600 = 10 minutes). At most 4 hours. Remembered by each club page, so a reload or an OBS restart doesn't forget them. Try it with Test → Support below.</p>
+      <label>KICKs needed to grow and get a thank-you: <input type="number" id="supKicks" min="1" max="100000" step="1"></label>
+      <p class="help">100 KICKs = $1. Smaller gifts only show a short line over the chatter. They add up: once someone's gifts within 10 minutes reach the number, they grow and get their thank-you.</p>
       <label><input type="checkbox" id="giftZoom"> The camera zooms in on whoever gifts, for <input type="number" id="giftZoomSecs" min="5" max="60" step="1"> seconds</label>
-      <p class="help">For gifted subs, and for KICKs gifts of at least <input type="number" id="giftZoomKicks" min="1" max="100000" step="1">. Several gifters take turns; a running show, the beach trip or Sunset finishes first. The Wide button ends it.</p>
+      <label>KICKs needed for the camera: <input type="number" id="giftZoomKicks" min="1" max="100000" step="1"></label>
+      <p class="help">Every gifted sub gets the camera; KICKs from this number up, and never below the number for the thank-you. Several gifters take turns; a running show, the beach trip or Sunset finishes first. The Wide button ends it.</p>
     </fieldset>
   </section>
 
@@ -400,7 +403,7 @@
     $('guestLight').checked = values.guestLight !== false;
     $('armbands').checked = values.armbands !== false;
     for (const f of ['gset', 'fset', 'wset', 'jset', 'pset', 'pset2', 'cset', 'eset', 'tset', 'lset', 'peset', 'bset', 'vset']) $(f).disabled = !can;
-    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'smallText', 'supSecs', 'supSize', 'supMax', 'giftZoomSecs', 'giftZoomKicks', 'vipMinutes', 'endTitle']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
+    for (const k of ['bubstyle', 'bubmode', 'bubbles', 'widezoom', 'screen1', 'screen2', 'maxChatters', 'emoteSize', 'janidle', 'whoWalks', 'whoTag', 'smallText', 'supSecs', 'supSize', 'supMax', 'giftZoomSecs', 'supKicks', 'giftZoomKicks', 'vipMinutes', 'endTitle']) if (editing !== $(k) && values[k] !== undefined) $(k).value = values[k];
     $('whoTagRow').hidden = $('whoWalks').value !== 'tag';
     if (editing !== $('names') && values.names) $('names').value = values.names;
     showOutputs();
@@ -496,7 +499,7 @@
   // DinkDonk's general settings, live (7 Dec 2026)
   const intIn = (k, lo, hi) => { $(k).onchange = () => { const v = $(k).valueAsNumber; if (Number.isInteger(v) && v >= lo && v <= hi) save({ [k]: v }); else render(); }; };
   intIn('bubbles', 2, 14); intIn('maxChatters', 20, 250); intIn('emoteSize', 50, 200); intIn('smallText', 100, 400); intIn('janidle', 20, 3600);
-  intIn('supSecs', 5, 7200); intIn('giftZoomSecs', 5, 60); intIn('giftZoomKicks', 1, 100000); intIn('vipMinutes', 5, 600);
+  intIn('supSecs', 5, 7200); intIn('giftZoomSecs', 5, 60); intIn('supKicks', 1, 100000); intIn('giftZoomKicks', 1, 100000); intIn('vipMinutes', 5, 600);
   for (const [k, lo, hi] of [['supSize', 1, 4], ['supMax', 1, 5]]) $(k).onchange = () => { const v = $(k).valueAsNumber; if (v >= lo && v <= hi) save({ [k]: v }); else render(); };
   $('giftZoom').onchange = () => save({ giftZoom: $('giftZoom').checked });
   $('smallView').onchange = () => save({ smallView: $('smallView').checked });

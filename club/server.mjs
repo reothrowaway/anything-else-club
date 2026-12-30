@@ -454,7 +454,9 @@ const CTL_DEFS = {
   supMax: { def: 4, check: (v) => typeof v === 'number' && v >= 1 && v <= 5, norm: (v) => Math.round(v * 10) / 10 },
   // (MrMouton, 28 Dec 2026) a gifter gets the camera for this many seconds
   giftZoom: { def: true, check: (v) => typeof v === 'boolean' },
-  giftZoomKicks: { def: 1, check: (v) => Number.isInteger(v) && v >= 1 && v <= 100000 },   // the smallest KICKs gift that gets it
+  // (owner, 30 Dec 2026: "1 kick gets them spotlighted, which is just 1 penny") the KICKs it takes to grow and be thanked
+  supKicks: { def: 100, check: (v) => Number.isInteger(v) && v >= 1 && v <= 100000 },
+  giftZoomKicks: { def: 100, check: (v) => Number.isInteger(v) && v >= 1 && v <= 100000 },   // the smallest KICKs gift that gets it
   giftZoomSecs: { def: 20, check: (v) => Number.isInteger(v) && v >= 5 && v <= 60 },
   supSecs: { def: 600, check: (v) => Number.isInteger(v) && v >= 5 && v <= 7200 },   // (owner, 29 Dec 2026) seconds per sub's worth
   whoWalks: { def: 'everyone', check: (v) => ['everyone', 'tag'].includes(v) },
