@@ -1772,7 +1772,7 @@ export function makeCrowd(E) {
           s.result = true;   // F1: the result on the LED board
           floatAt(win, '💪', '#ffe27a'); win.cheerUntil = t + 2000;
           // a beaten Yee lies beside the empty wheelchair (it sat on upright under PEPE WINS!)
-          s.lose.pose = () => ({ tilt: 90, bob: -4, dx: s.lose.riding ? 45 : 0 }); s.lose.down = true;
+          s.lose.pose = () => ({ tilt: 90, bob: -4, dx: s.lose.riding ? -45 : 0 }); s.lose.down = true;
           const big = yeeWins ? tx('yeeWins1', 'YEE WINS!') : tx('pepeWins1', 'PEPE WINS!'), small = yeeWins ? tx('yeeWins2', 'THE DEAR VICE LEADER APPROVES') : tx('pepeWins2', 'DAN TAKES IT');
           screenNote({ big, small, ms: 9000, cls: 'live' });
           s.big = bigText(big, { tone: yeeWins ? 'yee' : 'pepe', small, ms: 5000 });   // and large over the picture (owner, 30 Dec 2026)
