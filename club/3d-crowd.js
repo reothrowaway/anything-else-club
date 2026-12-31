@@ -379,7 +379,7 @@ export function makeCrowd(E) {
   // a place nobody else may stand (30 Dec 2026, /die: the spot stays empty after the blast). Further toward the viewer than
   // away from them: who stands in front covers it with their whole height
   const noGo = new Set();   // { x, y, w: whose place it is }
-  const inNoGo = (z, x, y, grow = 1) => { const dx = (x - z.x) / (60 * grow), dy = (y - z.y) / ((y > z.y ? 54 : 34) * grow); return dx * dx + dy * dy < 1; };
+  const inNoGo = (z, x, y, grow = 1) => { const dx = (x - z.x) / ((z.rx || 60) * grow), dy = (y - z.y) / ((z.ry || (y > z.y ? 54 : 34)) * grow); return dx * dx + dy * dy < 1; };   // (rx, ry: Quickdraw's sand)
   const noGoAt = (x, y, w = null) => { for (const z of noGo) if (z.w !== w && inNoGo(z, x, y)) return z; return null; };
   // the nearest place just outside it, on the side they are on; ok = where they can stand
   function outOfNoGo(z, x, y, ok) {
@@ -555,7 +555,7 @@ export function makeCrowd(E) {
       const dance = tokens.find(e => (e.t === 'emote' || e.t === 'img') && isDancer({ emote: e }));
       if (dance) { setEmote(w, dance); return; }
     }
-    if (w.costume) w.costume = emoteFor(w, tokens) || w.costume;
+    if (w.costume) w.costume = tokens.find((t) => (t.t === 'emote' && !boxy.has(t.name)) || t.t === 'img') || w.costume;   // (31 Dec 2026: a line without an emote made the show's costume their own)
     else setEmote(w, emoteFor(w, tokens));
   }
   const lastEmote = new Map();
@@ -2277,7 +2277,7 @@ export function makeCrowd(E) {
   // OPUS-Q1 (11 Dec 2026): the Quickdraw chat vote (club/3d-quickdraw.js) replaces the show above when the page made it
   if (E.quickdraw) SHOWS.quickdraw = E.quickdraw.attach({ seatHeight, seatOffset, walkers, events, director, cam, get WIDE_Z() { return WIDE_Z; }, k: E.k, go, cast, release,
     showCast, showRelease, fillRole, wear, unwear, face, floatAt, personH, onFloor, onDance, randPoint, nearestClear, inClubFloor, freeSeat, atDoor,
-    isDancer, beachShows, evEl, showCandidates, cheer });
+    isDancer, beachShows, evEl, showCandidates, cheer, noGo });
   // the titles under the Dear Leader's name box (owner, 22 Dec 2026: several, rotating). Kim Jong Il's real honorifics (Wikipedia,
   // "List of Kim Jong Il's titles") and the DSA script's own line for him, two lines at a time, a random pair to start with
   const LEADER_TITLES = [
@@ -2347,7 +2347,7 @@ export function makeCrowd(E) {
     const s = show.start(c);
     if (beachShows()) {   // M44: an audience gathers on the sand
       const center = c.near || c.marks?.under || (kind === 'leader' ? s.at : null);
-      if (center) { s.audience = gatherBeach(center); s.audienceCenter = center; }
+      if (center && !s.ownCrowd) { s.audience = gatherBeach(center); s.audienceCenter = center; }
     }
     s.start = performance.now();
     events.running = { kind, show, s, ownsCamera: true, name: showName(kind) };

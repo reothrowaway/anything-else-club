@@ -2116,3 +2116,19 @@ Live on all three clubs before the last tests, on the owner's word ("you skip th
   middle; interrupted shows leave nothing behind; each event recorded in the club and at the beach with MrMouton's settings.
 - Second look (Astra, session in `reviews/lr2.log`, local): all ten points solved; new: the dancers' own long lines covered the solo and the winner. Lines that cross the two dancers go faint now (`bubbleFocus` with a place), the
   others stay. The couple of the Kiss Cam overlaps a little less.
+
+## 31 Dec 2026: Pardner vs Yeehaw, the same show in the club and at the beach (Claude)
+
+Owner: "rn for example it only has the 3d effect in the club not in the beach, but make it also better overall besides fixing this". Since 11 Dec the beach had only the vote and a flat finish, on purpose.
+- **Beach**: everything the club has. The sand is cleared (spectators in a ring, nobody walks through; `beachCrowd`), dusk, the two spotlights, close framing, and the 3D move. New `club/3d-dusk.js`: a sunset sky with
+  a big striped sun and an open sea, drawn only during the move (the beach model has no horizon); the model's bare sand gets the picture's pink there (`BW.dusk` in `3d-test.js`). A kite stood in the duel: 7 m further east.
+- **The vote**: every vote loads its side's next throw (snowballs in the holidays, bullets otherwise; about a third hit); a voter who is in the room hops and the vote leaves from them; "Yee takes the lead!" on the board; the
+  chatters' names on the plates; the camera drifts a little.
+- **The move is built new** (`sharedShots`, `branchShots`; 15.9 s from the lock): down to the two, a close-up of each face, DRAW! over the winner's shoulder, a ride behind the snowball or bullet in slow motion, the loser blown
+  2.3 m back (out of the wheelchair) into the snow pile or flat on the floor, the winner's shot with name and votes, back up to the page camera on the winner. The two are drawn with hard pixels close up (32 px pictures).
+  Whoever stands between the lens and the two is left out of the shot. Per frame at 30 fps, both places and winners: at most 58 deg/s (194 before), no jumps, never closer than 1.6 m.
+- Checked with real chat in both places, both winners, snow and bullets: no page errors; a steady 60 frames a second in every phase, no frame over 60 ms; stopped at three moments, nothing left behind.
+- Review (Astra, `reviews/review-lr3.md`, local; a second agent read the code). Fixed: the loser leaves the wheelchair over its wheels and the empty chair stays; nobody in front of the lens from the first moment; the club's street ends with the
+  beach (a dark tongue lay in the sea); the lead call goes when it is no longer true; votes run along the sides in the move; `startShow` no longer sends its own beach audience into the cleared sand (`ownCrowd`); people still on
+  the way down are left alone (`B.show.onSand`); a costumed chatter who writes a line without an emote gets their own emote back after any show; a fault in the duel ends the show, not the page.
+- Second look (`review-lr4.md`): four of the five solved, votes partly; one new point (the loser's still frame could show a snowball over the face). Fixed after it, with the last votes and a spectator in the landing shot, and checked in two more recordings.

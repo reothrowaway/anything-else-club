@@ -1280,7 +1280,7 @@ export function makeBeach(E) {
     }
   }
   B.show = {
-    candidates: () => [...C.walkers.values()].filter(canCast),
+    candidates: () => [...C.walkers.values()].filter(canCast), onSand,
     hold: holdForShow, release: releaseFromShow, point: showPoint, center: showCenter,
     move: stageWalk, aside: wadeAside, beginLimbo, limboReady, endLimbo,
     beginParty: (marks) => { partyMarks = marks; },

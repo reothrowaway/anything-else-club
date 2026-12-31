@@ -1,8 +1,11 @@
 // OPUS-Q1 (11 Dec 2026, owner): Quickdraw becomes a chat vote in the live 3D club (storyboard v4,
 // drafts/qd/storyboard-v4.png). When the show starts the floor clears, the lights go down, two spotlights come up over
 // fixed marks beside the medallion, a neon scoreboard counts every PARDNER / YEEHAW typed in DGG and Kick chat for 30 s
-// (+5 s grace for the stream delay), and the winner gets a live 3D camera move (crash-zoom, DRAW!, BANG, a speed-ramped
-// orbit, a rise past the mirror ball back to the page camera). At the beach: the vote and the board, then today's finish.
+// (+5 s grace for the stream delay), and the winner gets a live 3D camera move. 31 Dec 2026 (owner: "it only has the 3d effect in
+// the club not in the beach, but make it also better overall"): the beach has all of it too (the sand cleared with a ring of
+// spectators, dusk, the spotlights, the move with a sunset sky: 3d-dusk.js); every vote throws a snowball or fires a shot; the lead
+// changing is called out; and the move is built new: down to the two, a close-up of each face, DRAW!, a ride behind the snowball
+// or the bullet in slow motion, the loser blown away, the winner's hero shot with name and votes, back up to the page camera.
 //
 // Hooks (small, marked OPUS-Q1): 3d-test.js makes this module (makeQuickdraw), asks it for the camera each frame
 // (camera()) and lets it draw its light pass and overlay after the final pass (post()); 3d-crowd.js hands it the
@@ -27,8 +30,9 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const x = clamp01((v - a) / (b - a)); return x * x * (3 - 2 * x); };
 
-// the move's clock, in seconds from the lock (the end of the 30 s window)
-export const MOVE = { D0: 600, GRACE: 5, BRANCH: 5.2, BANG: 7.95, FALL: 8.1, LIGHTS_UP: [13.5, 16.3], END: 16.6 };
+// the move's clock, in seconds from the lock (the end of the 30 s window). FACES: the two close-ups; BRANCH: the winner is known;
+// SHOT: the snowball or bullet leaves the hand; BANG: it lands; HERO: the winner's orbit; RISE: back to the page camera
+export const MOVE = { D0: 600, GRACE: 5, FACES: 3.5, BRANCH: 5.2, DRAW: 5.75, SHOT: 6.6, BANG: 8.1, HERO: 10, TITLE: 10.4, RISE: 13.2, LIGHTS_UP: [13.4, 15.5], END: 15.9 };
 
 // the perspective view that matches the orthographic page camera's framing (fr: the director's crop, centre x, y in
 // stage px and zoom z), focused on the plane through height yF: there the two are the same size, pixel for pixel
@@ -53,97 +57,87 @@ function keyView(t, v, dist, stop = true) {
 function keyAim(t, T, yawDeg, pitchDeg, dist, fh, roll = 0, stop = false) {
   return { t, T, yaw: yawDeg * D2R, pitch: pitchDeg * D2R, ld: Math.log(dist), lf: Math.log(fh), roll: roll * D2R, stop };
 }
-// g: { C, P, Y (the marks on the floor), ball, up, toward (level, toward the page camera), H (a cowboy's height, m),
+// ---------- the shots (31 Dec 2026, built new; cuts between them, one smooth curve inside each) ----------
+// g: { P, Y: each { at (feet), off, mid, vh (the visible face: sideways along the cutout, the middle's height, its height, m), top
+//      (the whole figure's height, chair included), seat }, C (between them), toward (level, to the page camera), sea (+1 the club: the
+//      two are seen from the page's side, the stage behind them; -1 the beach: from the club's side, the sun behind them),
 //      handin, handout (pageView results) }
-// The shared opening (both outcomes, before the winner is known): from the page framing far away with a narrow lens,
-// a dolly-zoom crash dive onto the medallion that settles high over it while the last votes land
-export function sharedKeys(g) {
-  const up = g.up, C = g.C;
-  return [
-    keyView(0, g.handin, MOVE.D0, false),   // (Q1 fix 9: not a stop: the crash dive starts at speed under the white flash)
-    keyAim(1.7, add(C, mul(up, 0.6)), 0, 40, 55, 9.0),
-    keyAim(3.1, add(C, mul(up, 0.7)), 0, 60, 10, 6.8),
-    keyAim(MOVE.BRANCH, add(C, mul(up, 0.8)), 0, 67, 7.2, 6.2, 0, true),
-  ];
+const UP = [0, 1, 0];
+const other = (k) => (k === 'P' ? 'Y' : 'P');
+const flat = (g, from, to) => norm(sub([g[to].at[0], 0, g[to].at[2]], [g[from].at[0], 0, g[from].at[2]]));
+// a duelist's cutout stands in the room: a = the way its face points, degrees from its opponent round to the page camera
+export const STANCE = 52;
+export function cardAxis(g, k, a) { return mul(sub(mul(flat(g, k, other(k)), Math.sin(a * D2R)), mul(g.toward, Math.cos(a * D2R))), k === 'P' ? 1 : -1); }
+const faceAt = (g, k, a = STANCE) => add(add(g[k].at, mul(cardAxis(g, k, a), g[k].off)), mul(UP, g[k].mid));
+// which way the two cutouts point at e: they turn only at a cut, except the winner, who comes half round with the hero shot
+export function cardAngles(e, winner) {
+  const out = { P: STANCE, Y: STANCE };
+  if (!winner || e < MOVE.BRANCH) return out;
+  if (e < MOVE.BANG) { out[winner] = 126; out[other(winner)] = 26; }
+  else out[other(winner)] = 90;   // (blown straight back)
+  if (e >= MOVE.HERO) out[winner] = lerp(-16, STANCE, smooth(MOVE.HERO, MOVE.RISE, e));
+  return out;
 }
-// the winner's branch, in the duel's own frame: u from the loser to the winner (level), the toward-viewer axis and up.
-// One branch serves both winners: the PARDNER win is the YEEHAW win mirrored (u flips; the roll flips with it). The rise
-// past the mirror ball and the landing are in the room's own coordinates (the ball doesn't mirror)
-export function branchKeys(g, winner) {
-  const Wm = winner === 'P' ? g.P : g.Y, Lm = winner === 'P' ? g.Y : g.P, up = g.up, wv = g.toward, H = g.H;
-  // (Q1 fix 1, 3, 4: every shot is framed from the cutouts' real size: H = their height, the card widths from the page;
-  // the club's cutouts stand ~0.8 m tall at 1.5x, and a wide emote's card can be three times as wide)
-  // (a card is as wide as the emote's box, often three times its height with transparent sides: the figure itself is
-  // about as wide as it is tall, so the framing uses at most 1.2 x the height)
-  // V3: a rider sits WS up in a wheelchair (LS for the loser): the figure is the chair and the face, so the winner's shots are
-  // framed on that whole height and at least the chair's width, and the loser's head is looked for at seat height
-  const WS = (winner === 'P' ? g.PS : g.YS) || 0, LS = (winner === 'P' ? g.YS : g.PS) || 0, HW = H + WS;
-  const WW = Math.max(Math.min((winner === 'P' ? g.PW : g.YW) || H, 1.2 * H), 1.9 * WS);
-  const u = norm(sub([Wm[0], 0, Wm[2]], [Lm[0], 0, Lm[2]]));
-  const L = Math.hypot(Wm[0] - Lm[0], Wm[2] - Lm[2]);
-  const s = Math.sign(dot(cross(u, up), wv)) || 1;   // +1 right-handed (YEEHAW on the right), -1 mirrored
-  const at = (base, lu, ly, lw) => add(add(add(base, mul(u, lu)), mul(up, ly)), mul(wv, lw));
-  const ctr = add(Wm, mul(up, 0.5 * HW));   // the winner's visible centre (its feet, half its height up)
-  const tanH = (fov) => Math.tan(fov * D2R / 2);
-  // the distance at which the card fills `frac` of the picture's height, and at most 80% of its width
-  // (V3: `frac` was set for a figure 0.81 m tall. A taller one, or one in a wheelchair, fills more of the picture instead of
-  // sending the camera back into the tables)
-  const fit = (frac, fov, w) => Math.max(HW / (Math.max(frac, Math.min(0.64, frac * HW / 0.81)) * 2 * tanH(fov)), w / (0.8 * 2 * tanH(fov) * 16 / 9));
-  // DRAW!: a long lens from behind the loser at the winner; the loser is a steady soft shape on the left edge (its middle
-  // at 10% of the width, so it fills about the left fifth), the winner in the middle. The camera stands d behind the
-  // loser and o to the side, twice the cowboys' height up, so only the loser's head and hat show, at the bottom left
-  // (toward the viewer for both winners, as the hero angle and the orbit: the loser is on the left for a YEEHAW win and,
-  // mirrored, on the right for a PARDNER win; on the far side the whip to BANG crossed the duel line, 120 px a frame)
-  const side = wv;
-
-  // (Q1 fix round 2: framed on the loser's visible pixels, not the card's middle: an emote's face can sit far off its
-  // box's centre, and mirroring the card's middle left the YEEHAW loser off the right edge. LV = { fx, top }: the visible
-  // middle across the card (0..1, as drawn: mirroring included) and the visible top (0 = card top); the camera's sideways
-  // offset and height are solved so that point lands at ndc (-0.76 s, -0.34): the head and hat in the bottom corner)
-  const LV = (winner === 'P' ? g.YV : g.PV) || { fx: 0.5, top: 0 };
-  const lvis = (d) => add(add(Lm, mul(cross(u, up), (LV.fx - 0.5) * LCW)), mul(up, LS + H * (1 - LV.top)));
-  const LCW = (winner === 'P' ? g.YW : g.PW) || H;
-  const ndcOf = (pos, fov, p) => {
-    const dir = norm(sub(ctr, pos)), right = norm(cross(dir, up)), upv = cross(right, dir), v = sub(p, pos), z = dot(v, dir);
-    return [dot(v, right) / z / (tanH(fov) * 16 / 9), dot(v, upv) / z / tanH(fov)];
-  };
-  const solveDraw = (t, d, fov, roll) => {
-    let o = 3, h = 2 * H;
-    const at2 = (oo, hh) => add(add(sub(Lm, mul(u, d)), mul(side, oo)), mul(up, hh));
-    for (let it = 0; it < 4; it++) {
-      let lo = -12, hi = 12;   // the sideways offset: the visible middle at x = -0.76 s
-      for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, x = ndcOf(at2(m, h), fov, lvis(d))[0] * s; if (x > -0.76) lo = m; else hi = m; }
-      o = (lo + hi) / 2;
-      lo = 0.3 * H; hi = 6 * H;   // the height: the visible top at y = -0.34 (a third up from the bottom)
-      for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, y = ndcOf(at2(o, m), fov, lvis(d))[1]; if (y > -0.34) lo = m; else hi = m; }
-      h = (lo + hi) / 2;
-    }
-    return keyPT(t, at2(o, h), ctr, fov, roll);
-  };
-  const keys = [solveDraw(6.3, 5.0, 15, 0), solveDraw(7.45, 4.7, 14.5, -2 * s)];
-  // BANG: whip to a low hero angle on the winner (42% of the picture's height), Dutch tilt (+ the shake: shake())
-  const th0 = Math.atan2(2.85, -2.5) / D2R;   // front, on the loser's side
-  const dh = fit(0.42, 40, WW);
-  keys.push(keyPT(MOVE.BANG, at(Wm, dh * Math.cos(th0 * D2R), 0.16, dh * Math.sin(th0 * D2R)), add(Wm, mul(up, 0.55 * HW)), 40, 17 * s));
-  // the orbit: three quarters of a circle round the winner the other way, fast, bullet time, fast. The slow third passes
-  // behind the winner, opposite the loser, and high enough (1.5 m) that the loser's fall (or burial) shows above and
-  // beyond the winner's head in the same shot
-  const R = fit(0.40, 44, WW), up0 = WS ? 0.5 * WS + 0.2 : Math.max(0, 0.4 * (H - 0.81));
-  const orbit = [[8.3, -15, 0.3, 42, 12], [8.8, -85, 0.8, 44, 6], [10.4, -131, 1.55, 44, 0], [12.0, -176, 1.3, 44, -4], [12.65, -270, 1.0, 48, -8]];
-  for (const [t, da, h, fov, roll] of orbit) {
-    const a = (th0 + da) * D2R;
-    keys.push(keyPT(t, at(Wm, R * Math.cos(a), h + up0, R * Math.sin(a)), ctr, fov, roll * s));
-  }
-  // the rise: up past the mirror ball (it fills the frame, then drops away below), then a dolly-zoom out to the page
-  const ball = g.ball;
-  keys.push(keyPT(13.75, add(ball, [1.26, -1.02, 2.27]), add(mul(ball, 0.6), mul(add(g.C, mul(up, 0.5)), 0.4)), 60, 0));
-  keys.push(keyPT(14.8, add(ball, [0.66, 1.68, 1.27]), add(g.C, mul(up, 0.6)), 62, 0));
-  keys.push(keyView(MOVE.END, g.handout, MOVE.D0));
-  return keys;
+// the snowball's or bullet's way: off fast, slow motion in the middle, then it strikes
+const flight = mono([0, 0.2, 0.95, MOVE.BANG - MOVE.SHOT], [0, 0.27, 0.6, 1]);
+export function ballAt(g, winner, e) {
+  const l = other(winner), W = g[winner], to = flat(g, winner, l), k = e <= MOVE.SHOT ? 0 : flight(Math.min(e, MOVE.BANG) - MOVE.SHOT);
+  const a = add(add(W.at, mul(to, 0.75)), mul(UP, W.mid - 0.12 * W.vh)), b = add(faceAt(g, l, 26), mul(to, -0.2));
+  return add(add(a, mul(sub(b, a), k)), mul(UP, 0.32 * Math.sin(Math.PI * k)));
 }
-// all keys with the yaw unwrapped (each within half a turn of the one before)
-export function buildMove(g, winner) {
-  const keys = winner ? sharedKeys(g).concat(branchKeys(g, winner)) : sharedKeys(g);
+// the loser, blown off the feet: how far back (m) and how high at e
+export function flungAt(e) { const k = clamp01((e - MOVE.BANG) / 1.0); return [2.3 * (1 - (1 - k) ** 2), 0.95 * Math.sin(Math.PI * k)]; }
+export function sharedShots(g) {
+  const s = g.sea, u = flat(g, 'P', 'Y'), mid = add(g.C, mul(UP, 0.95)), gap = len(sub(g.Y.at, g.P.at));
+  const fh = (gap + 3.6) * 9 / 16;   // (both whole figures in the width)
+  // the club: one swoop down to the floor in front of the two, the stage behind them. The beach: a push toward them, then from the other
+  // side, sinking to the sand with the sun behind them (a cut: on the way round the flat cutouts would stand edge on)
+  const open = s > 0
+    ? [[0, MOVE.FACES, [keyView(0, g.handin, MOVE.D0, false), keyAim(1.1, add(mid, mul(u, 0.4)), 26, 24, 16, fh * 1.05), keyAim(2.3, mid, 12, 3, 8.2, fh), keyAim(MOVE.FACES, mid, -3, -1.2, 7.4, fh * 0.95)]]]
+    : [[0, 1.15, [keyView(0, g.handin, MOVE.D0, false), keyAim(1.15, mid, -16, 24, 14, fh * 0.9)]],
+      [1.15, MOVE.FACES, [keyAim(1.15, add(mid, add(mul(UP, 0.7), mul(u, 1.1))), -171, 15, 9.6, fh * 1.1), keyAim(2.4, add(mid, mul(u, 0.2)), -178, 2, 8.4, fh), keyAim(MOVE.FACES, mid, -184, -1.8, 7.6, fh * 0.94)]]];
+  const face = (k, t0, t1) => {
+    const F = faceAt(g, k), to = flat(g, k, other(k)), a = (STANCE - 9) * D2R, dir = add(mul(to, Math.cos(a)), mul(g.toward, Math.sin(a))), f = (h) => 2 * Math.atan(h / 2 / 3.1) / D2R;
+    const at = (d, x) => add(add(F, mul(dir, 3.1)), mul(cross(UP, dir), x));
+    return { t0, t1, rig: makeRig([keyPT(t0, at(0, -0.10), add(F, mul(UP, 0.09 * g[k].vh)), f(g[k].vh * 1.36)), keyPT(t1, at(0, 0.10), add(F, mul(UP, 0.07 * g[k].vh)), f(g[k].vh * 1.2))]) };
+  };
+  const half = (MOVE.FACES + MOVE.BRANCH) / 2;
+  return [...open.map(([t0, t1, k]) => ({ t0, t1, rig: makeRig(unwrap(k)) })), face('P', MOVE.FACES, half), face('Y', half, MOVE.BRANCH)];
+}
+export function branchShots(g, winner) {
+  const l = other(winner), W = g[winner], L = g[l], to = flat(g, winner, l), tw = g.toward, B = (e) => ballAt(g, winner, e);
+  const at = (base, a, b, c) => add(add(add(base, mul(to, a)), mul(tw, b)), mul(UP, c));
+  // DRAW! over the winner's shoulder at the loser, then behind the ball all the way: the keys are relative to the ball
+  const rel = (t, P, T, fov, roll) => { const b = B(t); return keyPT(t, sub(P, b), sub(T, b), fov, roll); };
+  const LF = faceAt(g, l, 26), WF = faceAt(g, winner, 126), b2 = B(7.0), b3 = B(7.5), b4 = B(MOVE.BANG), z = winner === 'P' ? 1 : -1;
+  const ride = [
+    rel(MOVE.BRANCH, at(WF, -3.4, 1.75, 0.45), at(LF, -1.4, 0.1, 0.1), 42, 0),
+    rel(MOVE.SHOT, at(WF, -2.7, 1.8, 0.32), at(LF, -1.0, 0.05, 0.05), 42, 0),
+    rel(7.0, at(b2, -1.7, 1.45, 0.24), at(b2, 1.5, -0.1, 0), 50, 5 * z),
+    rel(7.5, at(b3, -1.25, 1.3, 0.08), at(b3, 0.8, -0.12, 0), 48, 9 * z),
+    rel(MOVE.BANG, at(b4, -1.9, 0.6, 0.18), at(b4, 1.0, 0, 0), 46, 0)];
+  // the hit, from the side: the loser flies back, the camera goes along
+  const sY = g.sea > 0 ? 0 : 180, LB = add(L.at, mul(UP, L.seat ? 1.05 : 0.8)), hz = L.seat ? 1.3 : 1;
+  const hit = [
+    keyAim(MOVE.BANG, at(LB, 0.5, 0, L.seat ? 0.75 : 0.35), sY + 14 * z * g.sea, 1, 5.0, 3.6 * hz, 7 * z * g.sea), keyAim(8.55, at(LB, 1.4, 0, L.seat ? 0.6 : 0.4), sY + 8 * z * g.sea, 2, 5.0, 3.8 * hz, 3 * z * g.sea),
+    keyAim(9.15, at(L.at, 2.2, 0, 0.8), sY, 5, 4.8, 3.4), keyAim(MOVE.HERO, at(L.at, 2.3, 0, 0.7), sY - 6 * z * g.sea, 6, 4.4, 2.9)];
+  // the winner: low, from the loser's side, half round to the page's side, then up and out to the page camera
+  const R = 3.9, fh = Math.max(2.6, (W.top + 0.2) / 0.62), c = at(add(W.at, mul(cardAxis(g, winner, 20), W.off)), 0, 0, 0.28 * fh);   // (the figure from a fifth to three quarters down the picture, the title below)
+  const orb = (t, a, h, k, roll) => keyPT(t, add(add(add(c, mul(to, R * Math.cos(a * D2R))), mul(tw, R * Math.sin(a * D2R))), mul(UP, h - c[1] + W.at[1])), c, 2 * Math.atan(fh * k / 2 / R) / D2R, roll);
+  const land = g.handout.F, mix = (k) => add(mul(c, 1 - k), mul(land, k));
+  const hero = [orb(MOVE.HERO, -54, 0.45, 1.12, 7 * z), orb(10.8, -42, 0.5, 1.0, 4 * z), orb(12.2, 26, 0.85, 1.0, 0), orb(MOVE.RISE, 72, 1.3, 1.08, 0),
+    keyAim(14.4, mix(0.45), 3 * z, 25, 17, lerp(fh, g.handout.fh, 0.35)), keyView(MOVE.END, g.handout, MOVE.D0)];
+  return [{ t0: MOVE.BRANCH, t1: MOVE.BANG, rig: makeRig(unwrap(ride)), base: B }, { t0: MOVE.BANG, t1: MOVE.HERO, rig: makeRig(unwrap(hit)) }, { t0: MOVE.HERO, t1: MOVE.END, rig: makeRig(unwrap(hero)) }];
+}
+export function buildMove(g, winner) { return winner ? sharedShots(g).concat(branchShots(g, winner)) : sharedShots(g); }
+export function sampleMove(shots, e) {
+  const i = Math.max(0, shots.findIndex((x) => e < x.t1)), x = e >= shots.at(-1).t1 ? shots.at(-1) : shots[i], r = sampleRig(x.rig, e);
+  if (x.base) { const b = x.base(e); r.pos = add(r.pos, b); r.T = add(r.T, b); }
+  r.shot = shots.indexOf(x);
+  return r;
+}
+// the yaw unwrapped (each key within half a turn of the one before)
+function unwrap(keys) {
   for (let i = 1; i < keys.length; i++) {
     let y = keys[i].yaw;
     while (y - keys[i - 1].yaw > Math.PI) y -= 2 * Math.PI;
@@ -151,6 +145,14 @@ export function buildMove(g, winner) {
     keys[i] = { ...keys[i], yaw: y };
   }
   return keys;
+}
+// one value through points in time, smooth and never past a point (as makeRig's channels)
+function mono(ts, ys) {
+  const n = ts.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1] - ys[i]) / (ts[i + 1] - ts[i]);
+  for (let i = 0; i < n; i++) m[i] = i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]);
+  return (t) => { let i = 0; while (i < n - 2 && t > ts[i + 1]) i++; const h = ts[i + 1] - ts[i], x = clamp01((t - ts[i]) / h), x2 = x * x, x3 = x2 * x;
+    return (2 * x3 - 3 * x2 + 1) * ys[i] + (x3 - 2 * x2 + x) * h * m[i] + (3 * x2 - 2 * x3) * ys[i + 1] + (x3 - x2) * h * m[i + 1]; };
 }
 // monotone cubic Hermite (Fritsch-Butland) per channel: smooth (C1) and no overshoot, so a key is never passed and come
 // back to; stop keys have zero speed
@@ -186,7 +188,7 @@ export function sampleRig(rig, t) {
 export function shake(t, k = 1) {   // (k: the shots' scale, H / 1.9: the camera stands that much closer)
   const e = t - MOVE.BANG;
   if (e < 0 || e > 0.9) return null;
-  const a = Math.exp(-e * 4.5) * (e < 0.03 ? e / 0.03 : 1);
+  const a = 1.6 * Math.exp(-e * 4.5) * (e < 0.03 ? e / 0.03 : 1);
   // (Q1 fix round 1: about 7 Hz, slow enough for 30 fps; at 13 Hz it aliased into single-frame spikes)
   return { d: [Math.sin(e * 47) * 0.05 * a * k, Math.sin(e * 39 + 1.3) * 0.04 * a * k, Math.sin(e * 43 + 2.1) * 0.03 * a * k], roll: Math.sin(e * 33 + 0.4) * 2.5 * D2R * a };
 }
@@ -228,11 +230,12 @@ export function makeQuickdraw(X) {
   const MOVE_ON = q.get('qdmove') !== '0';
   const VOTE_S = Number(q.get('qdvote')) > 4 ? Number(q.get('qdvote')) : 30;   // (the owner's 30 s; tests may shorten it)
   const DUEL_SIZE = 1.15;   // (V3: was 1.5 when the two were drawn at half the others' size)
-  const WIN_HOLD = 5000;   // (owner, 22 Dec 2026: the winner's title stays 5 s longer)
-  const DIM = 0.24;                                   // the room's light level when the lights are down (display space)
+  const AFTER = 6000;   // how long the winner's title stays after the landing (owner, 22 Dec 2026: longer; it starts in the hero shot now: 11.5 s in all)
+  const DIM_CLUB = 0.26, DIM_BEACH = 0.36;            // the room's light level when the lights are down (display space)
   // the duel's fixed marks either side of the medallion (stage px of glTF (3.03, 0.04, 6.08) and (8.82, 0.04, 6.08))
-  const MARK_P = [1075, 640], MARK_Y = [1295, 640], BALL = [-2.26, 3.92, 2.13];
-  const ZONE = { rx: 340, ry: 150 };                  // the cleared floor round the duel (stage px)
+  const CLUB = { P: [1075, 640], Y: [1295, 640], rx: 340, ry: 150 };   // (rx, ry: the cleared floor round the duel, stage px)
+  let AT = CLUB;                                      // where this duel stands: the club's marks or the sand's (beachMarks)
+  const dusk = X.scene && X.BW?.dusk ? X.makeDusk({ THREE, scene: X.scene, BW: X.BW }) : null;
   let C = null;                                       // the crowd's tools (attach)
   let S = null;                                       // the running event's state
   const st = { dim: 1, spot: [0, 0], boost: [0, 0], angle: 7.8 * D2R, cam: null, mode: 'page' };
@@ -270,6 +273,7 @@ export function makeQuickdraw(X) {
   .qdb .tv { position: absolute; left: 78px; bottom: 6px;   /* (Q1 fix 6: inside the frame; it was half off the top) */ padding: 1px 7px; border-radius: 4px; background: #ffd400; color: #1a0b2a; font: 900 11px/1.3 "Segoe UI", Arial, sans-serif;
     letter-spacing: 1px; box-shadow: 0 0 8px #ffd400; display: none; }
   .qdb.test .tv { display: block; }
+  .qdb.mini { transform: scale(1.3); transition: transform .5s; animation: none; }
   .qdb.on { animation: qdon 1.15s linear, qdbuzz 2.6s steps(1) 1.15s infinite; }
   .qdb.off { opacity: .001; animation: none; transition: opacity .5s; }
   .qdb { will-change: opacity, transform; }   /* (drawn once while still invisible: its first paint at 2x with the glows cost ~100-150 ms) */
@@ -290,9 +294,23 @@ export function makeQuickdraw(X) {
     letter-spacing: 6px; color: #fff3c4; -webkit-text-stroke: 3px #2a0d18; text-shadow: 0 0 14px #ffb547, 0 0 34px #ff7a2a; }
   .qdtxt.bang { color: #ff5d6c; text-shadow: 0 0 14px #ff2a4a, 0 0 40px #ff2a8a; font-size: 150px; }
   .qdtxt.noon { top: 900px; font-size: 84px; color: #ffcf6b; }
+  .qdb .ttl.flip { animation: qdflip .5s steps(3) 3; color: #fff6b0; text-shadow: 0 0 3px #fff, 0 0 10px #ffd76a, 0 0 22px #ff9b2f; }
+  @keyframes qdflip { 50% { opacity: .35; } }
+  /* the close-ups' captions, the winner's name and votes, the film's black bars, snow on the lens */
+  .qdname { position: absolute; left: 0; right: 0; top: 850px; text-align: center; white-space: nowrap; font: 900 76px/1 Georgia, 'Times New Roman', serif; letter-spacing: 8px;
+    -webkit-text-stroke: 10px #13062a; paint-order: stroke fill; }
+  .qdname.p { color: #8af1ff; } .qdname.y { color: #ff9bec; }
+  .qdname small { display: block; margin-top: 10px; font: 800 38px/1.1 "Segoe UI", Arial, sans-serif; letter-spacing: 0; color: #fff; -webkit-text-stroke: 7px #13062a; }
+  .qdsub { position: absolute; left: 0; right: 0; top: 955px; text-align: center; white-space: nowrap; font: 800 40px/1.1 "Segoe UI", Arial, sans-serif; color: #fff; -webkit-text-stroke: 8px #13062a; paint-order: stroke fill; }
+  .qdbars { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; z-index: -1; }
+  .qdbars.on { opacity: 1; }
+  .qdbars::before, .qdbars::after { content: ''; position: absolute; left: 0; right: 0; height: 84px; background: #05020c; }
+  .qdbars::before { top: 0; } .qdbars::after { bottom: 0; }
+  .qdlens { position: absolute; inset: 0; opacity: 0; }
+  .qdplate small { display: block; font: 700 13px/1.15 "Segoe UI", Arial, sans-serif; letter-spacing: 0; color: #fff; text-align: center; }
   .qdtxt.win { font: italic 900 150px/1.1 "Brush Script MT", "Segoe Script", cursive; letter-spacing: 0; color: #ffe9fb; -webkit-text-stroke: 0;
     padding: 50px 140px; border-radius: 50%; background: radial-gradient(closest-side, rgba(14, 4, 30, .82), rgba(14, 4, 30, .55) 62%, rgba(14, 4, 30, 0));   /* (Q1 fix 10) */
-    text-shadow: 0 0 6px #fff, 0 0 18px #ff4fd8, 0 0 40px #ff2fc0; top: 470px; will-change: transform, opacity; }
+    text-shadow: 0 0 6px #fff, 0 0 18px #ff4fd8, 0 0 40px #ff2fc0; top: 850px; will-change: transform, opacity; }
   .qdtxt.win.p { text-shadow: 0 0 6px #fff, 0 0 18px #34e6ff, 0 0 40px #2fb8ff; }
   .qdflash { position: absolute; inset: 0; background: #fff; }
   .qdtxt.qdpre { opacity: .001; will-change: transform, opacity; }
@@ -380,7 +398,7 @@ export function makeQuickdraw(X) {
       return mix(qDim, 1., lit) + extra;
     }`;
   const lightMat = new THREE.ShaderMaterial({
-    uniforms: { ...DU, qPull: { value: 0 }, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 },
+    uniforms: { ...DU, qPull: { value: 0 }, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 }, qSky: { value: 1 },
       sPos: { value: [new THREE.Vector3(), new THREE.Vector3()] }, sDir: { value: [new THREE.Vector3(), new THREE.Vector3()] },
       sCo: { value: [1, 1] }, sCi: { value: [1, 1] }, sK: { value: [0, 0] }, sB: { value: [0, 0] } },
     depthTest: false, depthWrite: false, transparent: true,
@@ -388,9 +406,9 @@ export function makeQuickdraw(X) {
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: lightGLSL + `
-      uniform sampler2D qDepth;
+      uniform sampler2D qDepth; uniform float qSky;
       void main() {
-        float gain = qLight(texture2D(qDepth, gl_FragCoord.xy / qRes).x);
+        float d = texture2D(qDepth, gl_FragCoord.xy / qRes).x, gain = d >= .999999 ? qSky : qLight(d);   // (the dusk sky keeps its light)
         gl_FragColor = vec4(vec3(min(1., gain)), max(0., gain - 1.));
       }`,
   });
@@ -435,9 +453,33 @@ export function makeQuickdraw(X) {
   // depth and was dimmed to a quarter with the room)
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
   flash.layers.set(2); flash.visible = false; ov.add(flash);
-  const smoke = Array.from({ length: 7 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, depthWrite: false, transparent: true, toneMapped: false })); s.layers.set(2); s.visible = false; props.add(s); return s; });
-  const puffs = Array.from({ length: 10 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: snowTex, depthWrite: false, transparent: true, toneMapped: false })); s.layers.set(2); s.visible = false; props.add(s); return s; });
-  const snowballs = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshBasicMaterial({ color: 0xf4f8ff, toneMapped: false })); m.layers.set(2); m.visible = false; props.add(m); return m; });
+  // 31 Dec 2026: what the votes throw at the page camera, and the one shot that decides it (drawn over the picture, after the lights)
+  const shade = (g, dark, light) => { const n = g.attributes.normal, c = new Float32Array(n.count * 3), a = new THREE.Color(dark), b = new THREE.Color(light), o = new THREE.Color();
+    for (let i = 0; i < n.count; i++) { o.lerpColors(a, b, clamp01(0.5 + 0.55 * n.getY(i) + 0.2 * n.getX(i))); o.toArray(c, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+  const snowGeo = shade(new THREE.IcosahedronGeometry(1, 2), '#8d9fd6', '#ffffff'), bulletGeo = shade(new THREE.CapsuleGeometry(0.42, 1.3, 6, 14).rotateZ(-Math.PI / 2), '#8a4a12', '#ffe9a0');
+  { const p = snowGeo.attributes.position, seen = new Map(); for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(); if (!seen.has(k)) seen.set(k, 0.9 + Math.random() * 0.18); const r = seen.get(k); p.setXYZ(i, p.getX(i) * r, p.getY(i) * r, p.getZ(i) * r); } }   // (lumpy)
+  const shotMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, depthTest: false, depthWrite: false, transparent: true });
+  const mkShot = (size) => { const m = new THREE.Mesh(HOLIDAY ? snowGeo : bulletGeo, shotMat); m.layers.set(2); m.visible = false; m.frustumCulled = false; m.scale.setScalar(size); ov.add(m); return m; };
+  const heroShot = mkShot(0.17), shots = Array.from({ length: 10 }, () => ({ m: mkShot(HOLIDAY ? 0.13 : 0.12), at: 0 }));
+  const bits = Array.from({ length: 46 }, () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: HOLIDAY ? snowTex : smokeTex, depthWrite: false, depthTest: false, transparent: true, toneMapped: false })); m.layers.set(2); m.visible = false; ov.add(m); return { m, at: 0 }; });
+  let bitN = 0;
+  // a burst of snow or dust at p: n bits, size, speed (m/s), life (s)
+  function burst(p, n, size, speed, life, dir = [0, 0, 0]) {
+    const t = performance.now();
+    for (let i = 0; i < n; i++) {
+      const b = bits[bitN++ % bits.length], a = Math.random() * 6.28, z = Math.random() * 1.6 - 0.5, r = Math.sqrt(Math.max(0, 1 - z * z * 0.6)), sp = speed * (0.35 + 0.65 * Math.random());
+      Object.assign(b, { at: t, p: p.slice(), v: [Math.cos(a) * r * sp + dir[0], (z + 0.5) * sp + dir[1], Math.sin(a) * r * sp + dir[2]], size: size * (0.5 + Math.random()), life: life * (0.6 + 0.6 * Math.random()) * 1000 });
+    }
+  }
+  function stepBits(t) {
+    for (const b of bits) {
+      const e = b.at ? (t - b.at) / 1000 : 9; b.m.visible = !!b.at && e * 1000 < b.life;
+      if (!b.m.visible) { b.at = 0; continue; }
+      const k = e * 1000 / b.life, drag = (1 - Math.exp(-2.4 * e)) / 2.4;
+      b.m.position.set(b.p[0] + b.v[0] * drag, Math.max(0.04, b.p[1] + b.v[1] * drag - (HOLIDAY ? 1.6 : 0.3) * e * e), b.p[2] + b.v[2] * drag);
+      const sz = b.size * (HOLIDAY ? 1 : 0.7 + 1.6 * k); b.m.scale.set(sz, sz, 1); b.m.material.opacity = (HOLIDAY ? 1 : 0.7) * (1 - k * k);
+    }
+  }
   // the snow pile: a few squashed lumps, shaded by their normals (the room is unlit)
   const pileGeo = (() => {
     const parts = [[0, 0, 0, 0.62, 0.55], [0.38, 0, 0.1, 0.4, 0.4], [-0.36, 0, -0.06, 0.42, 0.42], [0.1, 0, 0.36, 0.36, 0.34], [-0.12, 0, -0.34, 0.34, 0.33]];
@@ -499,15 +541,38 @@ export function makeQuickdraw(X) {
     return { pos: V(pc.position), right: norm([e[0], e[1], e[2]]), up: norm([e[4], e[5], e[6]]), fwd: norm([-e[8], -e[9], -e[10]]),
       halfW: (pc.right - pc.left) / 2, halfH: (pc.top - pc.bottom) / 2, zoom: X.pageCam().zoom || 1 };
   }
-  function moveGeo() {
-    const P = V(markWorld(MARK_P)), Y = V(markWorld(MARK_Y));
-    const C2 = mul(add(P, Y), 0.5);
-    const pc = pageCamInfo(), toward = norm([-pc.fwd[0], 0, -pc.fwd[2]]);
-    const a = S?.c?.a, H = a?.hPx ? a.hPx * C.k : 1.8;
-    return { P, Y, C: C2, ball: BALL, up: [0, 1, 0], toward, H: Math.max(0.2, Math.min(3, H)), pc };
+  // the two marks in the world, for the lights and the tumbleweed
+  function markGeo() {
+    const P = V(markWorld(AT.P)), Y = V(markWorld(AT.Y)), pc = pageCamInfo();
+    return { P, Y, C: mul(add(P, Y), 0.5), toward: norm([-pc.fwd[0], 0, -pc.fwd[2]]), pc };
   }
-  const ZC = [(MARK_P[0] + MARK_Y[0]) / 2, (MARK_P[1] + MARK_Y[1]) / 2];   // the cleared floor's centre (stage px)
-  const zoneR = (x, y) => ((x - ZC[0]) / ZONE.rx) ** 2 + ((y - ZC[1]) / ZONE.ry) ** 2;
+  // the duel as the shots need it: where each one stands and where the visible face is, chair and all
+  function moveGeo() {
+    const g = { ...markGeo(), sea: AT === CLUB ? 1 : -1 };
+    const base = { P: g.P, Y: g.Y };
+    for (const [k, w] of [['P', S.c.a], ['Y', S.c.b]]) g[k] = { at: w?.feet ? [w.feet.x, w.feet.y, w.feet.z] : base[k], off: 0, mid: 0.9, vh: 1.3, top: 1.6, seat: 0, pic: 0 };
+    for (const [k, w] of [['P', S.c.a], ['Y', S.c.b]]) {
+      if (!w?.feet || !w.sprite?.visible) continue;
+      const d = g[k], b = S.stills?.get(w), sc = w.sprite.scale, H = Math.abs(sc.y), Wd = Math.abs(sc.x), p = w.sprite.position;
+      d.seat = p.y - w.feet.y;
+      const y0 = b ? b.y0 / b.h : 0, y1 = b ? (b.y1 + 1) / b.h : 1; let fx = b ? (b.x0 + b.x1 + 1) / 2 / b.w : 0.5; if (w.flip) fx = 1 - fx;
+      const ax = cardAxis(g, k, STANCE);
+      d.pic = (fx - 0.5) * Wd;
+      d.off = dot(sub(V(p), V(w.feet)), ax) + (fx - 0.5) * Wd;
+      d.vh = Math.max(0.5, (y1 - y0) * H); d.mid = d.seat + (1 - (y0 + y1) / 2) * H; d.top = d.seat + (1 - y0) * H;
+    }
+    g.C = mul(add(g.P.at, g.Y.at), 0.5);
+    return g;
+  }
+  // at the beach: the open sand east of the tower, the marks as far apart as the club's
+  function beachMarks(near) {
+    const d = 110;
+    const y = near[1] + 20; return { P: [near[0] - d, y], Y: [near[0] + d, y], rx: 262, ry: 128, up: 108, beach: true };   // (up: the dune's edge is close behind)
+  }
+  const ZC = [0, 0];   // the cleared floor's centre (stage px)
+  const place = (at) => { AT = at; ZC[0] = (at.P[0] + at.Y[0]) / 2; ZC[1] = (at.P[1] + at.Y[1]) / 2; };
+  place(CLUB);
+  const zoneR = (x, y) => ((x - ZC[0]) / AT.rx) ** 2 + ((y - ZC[1]) / (y < ZC[1] ? AT.up || AT.ry : AT.ry)) ** 2;
   const inZone = (x, y) => !!S?.zc && zoneR(x, y) < 1;
   let EDGES = null, BOARD = null;   // (made once, at warm(): the edge points and the board's first paint cost a frame)
 
@@ -525,7 +590,7 @@ export function makeQuickdraw(X) {
   // (a walker outside the cleared floor keeps to its own side: no edge point whose straight way crosses the floor; one
   // inside takes a near way out)
   const crosses = (a, b) => { for (let i = 1; i < 10; i++) { const u = i / 10; if (zoneR(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u) < 1) return true; } return false; };
-  const pastMarks = (a, b) => { for (let i = 0; i <= 10; i++) { const u = i / 10, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; for (const m of [MARK_P, MARK_Y]) if (Math.hypot(x - m[0], (y - m[1]) * 1.8) < 95) return true; } return false; };
+  const pastMarks = (a, b) => { for (let i = 0; i <= 10; i++) { const u = i / 10, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; for (const m of [AT.P, AT.Y]) if (Math.hypot(x - m[0], (y - m[1]) * 1.8) < 95) return true; } return false; };
   function edgeFor(w) {
     const pts = S.edges, dancer = C.isDancer(w), inside = zoneR(w.x, w.y) < 1;
     let best = null, bs = -1e9;
@@ -552,10 +617,46 @@ export function makeQuickdraw(X) {
   const isCast = (w) => S && (w === S.c.a || w === S.c.b);
   // a walker sent somewhere during the event: never into the cleared floor (jannies mop at the edges)
   function redirect(w, p) {
-    if (!S || !S.club || S.phase === 'after' || isCast(w) || w.leaving || !p || !inZone(p[0], p[1])) return null;
+    if (!S || AT.beach || S.phase === 'after' || isCast(w) || w.leaving || !p || !inZone(p[0], p[1])) return null;
     if (!S.edges) return null;
     if (!S.moved.has(w)) S.moved.set(w, { slow: w.slow });
     return edgeFor(w);
+  }
+  // ---------- the sand cleared, with a ring of spectators (31 Dec 2026) ----------
+  const RING = [[-290, 10], [290, 10], [-268, -52], [268, -52], [-222, -100], [222, -100], [-160, -132], [160, -132], [-96, -148], [96, -148], [-32, -154], [32, -154]];
+  function beachCrowd(t, first) {
+    const B = C.beachShows(); if (!B || (!first && t < (S.crowdAt || 0))) return;
+    const near = (w, p) => { const q2 = w.p || [w.x, w.y]; return Math.hypot(q2[0] - p[0], (q2[1] - p[1]) * 1.6); };
+    S.crowdAt = t + 250; S.held ||= new Set(); S.ring ||= RING.map(([x, y]) => ({ p: B.point([ZC[0] + x, ZC[1] + y]), w: null })).filter((r, i, l) => zoneR(r.p[0], r.p[1]) >= 1.02 && !l.slice(0, i).some((o) => near(o, r.p) < 40));
+    const send = (w, r) => {
+      const p = r ? r.p : edge(w), via = []; if (r) r.w = w;
+      if (zoneR(w.x, w.y) >= 1 && crosses([w.x, w.y], p)) { const side = p[0] < ZC[0] ? -1 : 1, x = ZC[0] + side * (AT.rx + 26); for (const y of [ZC[1] + AT.ry * 0.9, ZC[1] - AT.ry * 0.3]) if ((y - w.y) * (y - p[1]) < 0 && B.point([x, y])[0] === x) via.push([x, y]); if (p[1] > w.y) via.reverse(); }
+      S.held.add(w); B.hold(w); B.move(w, p, first ? 1.9 : 1.65, via); w.qdTurned = false;
+    };
+    const edge = (w) => { const side = w.x < ZC[0] ? -1 : 1; for (let i = 0; i < 8; i++) { const p = [ZC[0] + side * (AT.rx + 40 + 34 * (S.edgeN = (S.edgeN || 0) + 1) % 170), ZC[1] + (i % 5 - 1) * 34]; if (B.point(p) === p) return p; } return B.point([ZC[0] + side * (AT.rx + 60), ZC[1]]); };
+    for (const r of S.ring) if (r.w && C.walkers.get(r.w.key) !== r.w) r.w = null;
+    if (first) {   // the nearest come over to watch
+      const list = B.candidates().filter((w) => !isCast(w));
+      for (const r of S.ring) { list.sort((a, b) => near(a, r.p) - near(b, r.p)); if (!list.length || near(list[0], r.p) > 900) break; send(list.shift(), r); }
+    }
+    for (const w of C.walkers.values()) {
+      if (isCast(w) || w.hidden || !B.onSand(w) || w.beach.paddling || w.performer || w.couple) continue;
+      if (S.held.has(w)) { if (w.atMark && !w.qdTurned) { w.qdTurned = true; C.face(w, ZC[0] - w.x || 1); } continue; }
+      if (w.wade > 0 || w.beach.show) continue;
+      const here = inZone(w.x, w.y), way = [w.path?.[0] || [w.tx, w.ty], [w.tx, w.ty]].some((p) => inZone(p[0], p[1]) || crosses([w.x, w.y], p));
+      if (here || (way && Math.hypot(w.tx - w.x, w.ty - w.y) > 3)) send(w, S.ring.filter((r) => !r.w).sort((a, b) => near(w, a.p) - near(w, b.p))[0]);
+    }
+  }
+  function beachFree() {
+    if (S?.zone) C.noGo?.delete(S.zone);   // (first: they may go back to their own places in it)
+    if (!S?.held) return;
+    for (const w of S.held) { delete w.qdTurned; if (C.walkers.get(w.key) === w) C.showRelease(w); }
+    S.held.clear();
+  }
+  // some of those who stand round it react
+  function react(n, icons, hop = 1200) {
+    const t = performance.now(), l = [...C.walkers.values()].filter((w) => !isCast(w) && !w.jan && !w.hidden && !w.leaving && !(w.hold > 0) && Math.hypot(w.x - ZC[0], (w.y - ZC[1]) * 1.5) < 520);
+    for (let i = 0; i < n && l.length; i++) { const w = l.splice(Math.floor(Math.random() * l.length), 1)[0]; if (!w.seat) w.cheerUntil = t + hop * (0.6 + Math.random() * 0.8); if (Math.random() < 0.6) C.floatAt(w, icons[Math.floor(Math.random() * icons.length)], '#ffe9a8'); }
   }
   function floodBack(t) {
     for (const [w, was] of S.moved) {
@@ -633,18 +734,20 @@ export function makeQuickdraw(X) {
     else if (S.result) { title = S.result.coin ? 'Coin flip' : `Chat picked ${S.result.w === 'P' ? 'PEPE' : 'YEE'}`; chip = S.result.coin ? `🪙 ${S.result.w === 'P' ? 'PEPE' : 'YEE'}` : 'FINAL'; cls = 'small'; line = vt; }
     else if (e >= VOTE_S) { title = 'Counting the last votes…'; chip = 'LOCKED'; cls = 'small'; line = vt; }
     else if (left <= 5) { title = 'Last chance!'; chip = String(Math.ceil(left)); cls = 'big'; line = vt; }
+    const flip = S.flip && t - S.flip.at < 2200 && !S.result && left > 5 && (S.flip.side === 'P' ? p > y : y > p); if (flip) title = `${S.flip.side === 'P' ? 'Pepe' : 'Yee'} takes the lead!`;
+    b.querySelector('.ttl').classList.toggle('flip', !!flip);
     b.set(0, '.ttl', title); b.set(0, '.t', chip); b.set(0, '.v', line);
     if (tEl.className !== `t ${cls}`.trim()) tEl.className = `t ${cls}`.trim();
     b.classList.toggle('shake', !!S.voteAt && !S.result && e >= VOTE_S - 5 && e < VOTE_S);
   }
   // votes float up from the bottom edge into the board (at most about one icon a voter a second)
-  function floatVote(side) {
+  function floatVote(side, from) {
     if (layer.querySelectorAll('.qdvote').length > 60) return;
     const d = el(`qdvote ${side === 'P' ? 'p' : 'y'}`); d.append(emoteEl(side === 'P' ? 'PARDNER' : 'YEEHAW', 36));
-    const x0 = 240 + Math.random() * 1440, y0 = 1110, x1 = side === 'P' ? 960 - 700 + 70 : 960 + 700 - 70, y1 = 14 + 2 * 65;
-    const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 300, my = 560 + Math.random() * 200;
-    const a = d.animate([{ transform: `translate(${x0 - 20}px, ${y0}px) scale(1)`, opacity: 0 }, { transform: `translate(${x0 - 20}px, ${y0 - 120}px) scale(1.1)`, opacity: 1, offset: 0.15 },
-      { transform: `translate(${mx - 20}px, ${my}px) scale(1)`, opacity: 1, offset: 0.6 }, { transform: `translate(${x1 - 20}px, ${y1}px) scale(.55)`, opacity: 0.2 }],
+    const x0 = from ? from[0] : S.lockAt ? (side === 'P' ? 25 + Math.random() * 95 : 1800 + Math.random() * 95) : 240 + Math.random() * 1440, y0 = from ? from[1] : 1110, mini = !!S.lockAt, half = mini ? 420 : 630, x1 = side === 'P' ? 960 - half : 960 + half, y1 = mini ? 98 : 14 + 2 * 65;
+    const mx = mini ? x0 + (side === 'P' ? 1 : -1) * Math.random() * 20 : (x0 + x1) / 2 + (Math.random() - 0.5) * 300, my = 560 + Math.random() * 200;
+    const a = d.animate([{ transform: `translate(${x0 - 20}px, ${y0}px) scale(1)`, opacity: 0 }, { transform: `translate(${x0 - 20}px, ${y0 - (from ? 60 : 120)}px) scale(1.1)`, opacity: 1, offset: 0.15 },
+      { transform: `translate(${mx - 20}px, ${from ? Math.min(my, y0 - 60) : my}px) scale(1)`, opacity: 1, offset: 0.6 }, { transform: `translate(${x1 - 20}px, ${y1}px) scale(.55)`, opacity: 0.2 }],
     { duration: 1500 + Math.random() * 500, easing: 'cubic-bezier(.3,.1,.4,1)' });
     a.onfinish = () => d.remove();
   }
@@ -652,7 +755,13 @@ export function makeQuickdraw(X) {
     if (!(p + y)) return;
     S.votes.p += p; S.votes.y += y; S.voters.add(key);
     const last = S.floatAt.get(key) || 0;
-    if (t - last > 1000) { S.floatAt.set(key, t); floatVote(p >= y ? 'P' : 'Y'); if (p && y) setTimeout(() => S && floatVote('Y'), 250); }
+    // (31 Dec 2026) a voter who is here hops and the vote leaves from them; each vote loads their side's next throws
+    S.load.P = Math.min(5, S.load.P + Math.min(3, p)); S.load.Y = Math.min(5, S.load.Y + Math.min(3, y));
+    const w = C.walkers.get(key), at = w?.feet && !w.hidden && !(w.hold > 0) && st.mode === 'page' ? X.project(w.feet) : null, seen = at && at[0] > 40 && at[0] < 1880 && at[1] > 330 && at[1] < 1080 ? [at[0], at[1] - 60] : null;
+    if (w && !isCast(w) && !w.seat && !w.jan) w.cheerUntil = t + 1100;
+    const ls = S.votes.p > S.votes.y ? 'P' : S.votes.y > S.votes.p ? 'Y' : null;
+    if (ls && ls !== S.leadSide) { if (S.leadSide && S.votes.p + S.votes.y >= 6 && t - (S.flip?.at || 0) > 4000) { S.flip = { side: ls, at: t }; S.load[ls] = 5; react(5, ['😮', '👏', '🔥', '🤯']); } S.leadSide = ls; }
+    if (t - last > 1000) { S.floatAt.set(key, t); floatVote(p >= y ? 'P' : 'Y', seen); if (p && y) setTimeout(() => S && floatVote('Y'), 250); }
   }
   // a chat line (both chats, mods too): votes count from the board coming on until the grace ends; returns quiet for
   // lines that are only votes (no bubble during the event)
@@ -685,7 +794,7 @@ export function makeQuickdraw(X) {
   function plates(on) {
     for (const [w, side] of [[S.c.a, 'P'], [S.c.b, 'Y']]) {
       if (!w) continue;
-      if (on && !w.qdPlate) { w.qdPlate = el(`qdplate ${side === 'P' ? 'p' : 'y'}`, side === 'P' ? 'PARDNER' : 'YEEHAW'); }
+      if (on && !w.qdPlate) { w.qdPlate = el(`qdplate ${side === 'P' ? 'p' : 'y'}`, side === 'P' ? 'PARDNER' : 'YEEHAW'); const n = document.createElement('small'); n.textContent = w.nick; w.qdPlate.append(n); }
       if (!on && w.qdPlate) { w.qdPlate.remove(); w.qdPlate = null; }
       w.tag?.classList.toggle('qd-hide', on);
     }
@@ -693,7 +802,7 @@ export function makeQuickdraw(X) {
   function placePlates() {
     for (const w of [S.c.a, S.c.b]) {
       if (!w?.qdPlate) continue;
-      const p = w.feet && !w.hidden && w !== S.fallen && w !== S.buried ? X.project(w.feet) : null;   // (Q1 fix 2: no plate on the pile)
+      const p = w.feet && !w.hidden && st.mode === 'page' ? X.project(w.feet) : null;   // (31 Dec 2026: none in the move, the captions name them)
       if (!p) { w.qdPlate.style.display = 'none'; continue; }
       w.qdPlate.style.display = '';
       const z = st.mode === 'page' ? X.zoomOf() : 1;
@@ -718,6 +827,11 @@ export function makeQuickdraw(X) {
       }
       if (S.glance && t > S.glance.until) { C.face(S.glance.w, S.glance.w === a ? 1 : -1); S.glance = null; S.glanceNext = t + 2800 + Math.random() * 2500; }
     } else if (S.glance) { C.face(S.glance.w, S.glance.w === a ? 1 : -1); S.glance = null; }
+    // (31 Dec 2026) a throw leans into it, a hit knocks them back for a moment
+    for (const w of [a, b]) {
+      const base = w.pose, side = w === a ? 1 : -1, th = S.threw.get(w) || 0, hit = S.hit.get(w) || 0;
+      w.pose = (tt) => { const o = base(tt), k = Math.max(0, 1 - (tt - th) / 260), h = Math.max(0, 1 - (tt - hit) / 420); return { ...o, tilt: o.tilt + side * 16 * k * k - side * 26 * h * h, bob: o.bob + 7 * Math.sin(Math.PI * h) }; };
+    }
     if (behind && t - (S.sweat || 0) > 1500) { S.sweat = t; C.floatAt(behind, '💦', '#9fd8ff'); }
     S.lead = lead;
     if (!S.gun) S.gun = el(HOLIDAY ? 'qdgun ball' : 'qdgun', HOLIDAY ? '' : '🔫');
@@ -730,19 +844,43 @@ export function makeQuickdraw(X) {
       : `translate(${(pr[0] + side * wid - 17).toFixed(1)}px, ${(pr[1] - hgt * 0.45 - 17).toFixed(1)}px) scale(${(z * 0.8).toFixed(2)}) rotate(${((t / 1000) * 720 * side) % 360}deg) scaleX(${side})`;
   }
 
+  // the votes' own fight (page camera): each side throws what its votes loaded, and now and then one without
+  function volleys(t) {
+    if (!S.voteAt || S.lockAt) return;
+    for (const [k, w, foe] of [['P', S.c.a, S.c.b], ['Y', S.c.b, S.c.a]]) {
+      const idle = t - (S.lastThrow || S.voteAt) > 2600;
+      if (t < (S.nextThrow[k] || 0) || !(S.load[k] > 0 || (idle && Math.random() < 0.02)) || !w?.feet || !foe?.feet) continue;
+      const s = shots.find((o) => !o.at); if (!s) continue;
+      S.load[k] = Math.max(0, S.load[k] - 1); S.nextThrow[k] = t + 300 + Math.random() * 260; S.lastThrow = t; S.threw.set(w, t);
+      const u = norm(sub(V(foe.feet), V(w.feet))), h = (w.hPx || 60) * C.k, hit = Math.random() < 0.36, lift = (o) => (o.riding ? C.seatHeight * (o.s || 1) * C.k : 0);
+      const a = add(add(V(w.feet), mul(u, 0.55 * h)), [0, 0.55 * h + lift(w), 0]);
+      const b = hit ? add(add(V(foe.feet), mul(u, -0.2 * h)), [0, 0.6 * h + lift(foe), 0]) : add(add(V(foe.feet), mul(u, (Math.random() - 0.35) * 1.6)), [0, 0.05, (Math.random() - 0.3) * 1.3]);
+      Object.assign(s, { at: t, dur: HOLIDAY ? 620 : 260, a, b, hit, foe, arc: HOLIDAY ? 0.7 + Math.random() * 0.5 : 0.05, u });
+      if (!HOLIDAY) burst(a, 2, 0.22, 0.5, 0.35);
+    }
+  }
+  function stepShots(t) {
+    for (const s of shots) {
+      if (!s.at) continue;
+      const k = (t - s.at) / s.dur;
+      if (k >= 1 || !S || S.lockAt) { s.m.visible = false; s.at = 0; if (k >= 1 && S && !S.lockAt) { burst(s.b, s.hit ? 6 : 3, HOLIDAY ? 0.2 : 0.3, 1.5, 0.5); if (s.hit) { S.hit.set(s.foe, t); if (Math.random() < 0.3) react(2, ['😂', '😮', '👏']); } } continue; }
+      const p = add(mul(s.a, 1 - k), mul(s.b, k)); s.m.visible = true; s.m.position.set(p[0], p[1] + Math.sin(k * Math.PI) * s.arc, p[2]);
+      if (HOLIDAY) s.m.rotation.y = t / 130; else s.m.rotation.y = Math.atan2(-s.u[2], s.u[0]);
+    }
+  }
+
   // ---------- the move: geometry, keys and camera ----------
   function startMove(t) {
-    const g = moveGeo();
-    const fr = { x: C.cam.x, y: C.cam.y, z: C.cam.z };
-    const yF = g.C[1] + 0.8;
+    const g = moveGeo(), fr = { x: C.cam.x, y: C.cam.y, z: C.cam.z }, yF = g.C[1] + 0.8;
     g.handin = pageView(g.pc, fr, yF);
-    S.geo = g; S.lockAt = t;
-    S.rig = makeRig(buildMove(g, null));
-    // the page camera lands on the director's wide shot (it is out of sight during the move, so it can go there now)
-    const wz = C.WIDE_Z || 1.25;
-    S.land = { x: 960, y: 540, z: wz };
+    // the page camera lands on the winner's ground, close enough to see the winner (it is out of sight during the move, so it can go there now)
+    const z = AT.beach ? 2.3 : 1.9, fit = (v, h, n) => Math.max(h, Math.min(n - h, v));
+    S.land = { x: fit(ZC[0], 960 / z, 1920), y: AT.beach ? ZC[1] - 50 : fit(ZC[1] - 60, 540 / z, 1080), z };
     g.handout = pageView(g.pc, S.land, yF);
-    S.flashIn = el('qdflash'); S.flashIn.animate([{ opacity: 0.95 }, { opacity: 0 }], { duration: 320, fill: 'forwards' }).onfinish = () => { S?.flashIn?.remove(); };
+    S.geo = g; S.lockAt = t; S.shots = buildMove(g, null);
+    if (dusk && AT.beach) dusk.sunAz = 0;
+    S.board?.classList.add('mini'); S.bars = el('qdbars'); requestAnimationFrame(() => S?.bars?.classList.add('on'));
+    S.flashIn = el('qdflash'); S.flashIn.animate([{ opacity: 0.45 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).onfinish = () => { S?.flashIn?.remove(); };
   }
   // (Q1 fix round 2) during the grace each duelist's cutout is sampled every 150 ms and the frame with the narrowest drawn
   // pixels is kept (the winter YEEHAW's own animation throws snowballs out sideways): it frames the DRAW! shot on the
@@ -751,9 +889,9 @@ export function makeQuickdraw(X) {
     const rc = document.createElement('canvas'); rc.width = cv.width; rc.height = cv.height;
     const rg = rc.getContext('2d', { willReadFrequently: true }); rg.drawImage(cv, 0, 0);
     const d = rg.getImageData(0, 0, cv.width, cv.height).data;
-    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
-    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    return x1 < 0 ? null : { cv: rc, x0, x1, y0, y1, w: cv.width, h: cv.height };
+    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, white = 0;
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 60) { const i = (y * cv.width + x) * 4; if (Math.min(d[i], d[i + 1], d[i + 2]) > 222) white++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return x1 < 0 ? null : { score: 2 * (x1 - x0) + white, cv: rc, x0, x1, y0, y1, w: cv.width, h: cv.height };
   }
   function sampleStills(t) {
     if (t - (S.stillAt || 0) < 150) return;
@@ -762,45 +900,41 @@ export function makeQuickdraw(X) {
       const cv = w?.tex?.cv; if (!cv || cv.width < 8) continue;
       let b; try { b = visBox(cv); } catch { b = null; }
       const old = S.stills.get(w);
-      if (b && (!old || b.x1 - b.x0 < old.x1 - old.x0)) S.stills.set(w, b);
+      if (b && (!old || b.score < old.score)) S.stills.set(w, b);   // (narrow and with little white: no snowball in the hand, in front of the face)
     }
   }
-  const visOf = (w) => { const b = S.stills?.get(w); if (!b) return null; const fx = ((b.x0 + b.x1 + 1) / 2) / b.w; return { fx: w.flip ? 1 - fx : fx, top: b.y0 / b.h }; };
+  // the two are 32 px pictures: close up they were a smear. In the move they are drawn from a copy eight times as large with hard pixels,
+  // made again only when the emote's picture moves on
+  const crispOf = (cv, to = document.createElement('canvas')) => { const n = Math.max(1, Math.min(8, Math.floor(1024 / cv.width))); if (to.width !== cv.width * n) { to.width = cv.width * n; to.height = cv.height * n; } const g = to.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, to.width, to.height); g.drawImage(cv, 0, 0, to.width, to.height); return to; };
+  function crisp(w, on) {
+    if (!w?.sprite) return;
+    const cv = w.tex?.cv;
+    if (on && cv && cv.height <= 128 && !w.qdStill) {
+      if (w.qdCrisp?.of !== w.tex) { crisp(w, false); const tx = new THREE.CanvasTexture(crispOf(cv)); tx.colorSpace = THREE.SRGBColorSpace; w.qdCrisp = { of: w.tex, tex: tx, drawn: w.tex.drawn }; }
+      else if (w.qdCrisp.drawn !== w.tex.drawn) { crispOf(cv, w.qdCrisp.tex.image); w.qdCrisp.tex.needsUpdate = true; w.qdCrisp.drawn = w.tex.drawn; }
+      if (w.sprite.material.map !== w.qdCrisp.tex) { w.sprite.material.map = w.qdCrisp.tex; w.sprite.material.needsUpdate = true; }
+    } else if (!on && w.qdCrisp) { if (w.sprite.material.map === w.qdCrisp.tex) { w.sprite.material.map = w.tex?.tex || null; w.sprite.material.needsUpdate = true; } w.qdCrisp.tex.dispose(); w.qdCrisp = null; }
+  }
   function holdStill(w, on) {
     if (!w?.sprite) return;
     const b = S.stills?.get(w);
-    if (on && b && !w.qdStill) { const tx = new THREE.CanvasTexture(b.cv); tx.colorSpace = THREE.SRGBColorSpace; w.qdStill = { tex: tx, was: w.sprite.material.map }; w.sprite.material.map = tx; w.sprite.material.needsUpdate = true; }
+    if (on && b && !w.qdStill) { const tx = new THREE.CanvasTexture(crispOf(b.cv)); tx.colorSpace = THREE.SRGBColorSpace; w.qdStill = { tex: tx, was: w.sprite.material.map }; w.sprite.material.map = tx; w.sprite.material.needsUpdate = true; }
     if (!on && w.qdStill) { w.sprite.material.map = w.tex?.tex || w.qdStill.was; w.sprite.material.needsUpdate = true; w.qdStill.tex.dispose(); w.qdStill = null; }
   }
   function branchMove(winner) {
-    // (Q1 fix 4: the branch frames the cutouts where they really stand and as big as they are drawn: their feet, their
-    // cards' height and width, not the fixed marks; the shared opening, already played, stays on the marks)
-    const g = { ...S.geo }, { a, b } = S.c;
-    let H = 0;
-    for (const [w, k] of [[a, 'P'], [b, 'Y']]) {
-      if (!w?.feet || !w.sprite) continue;
-      g[k] = V(w.feet); g[k + 'W'] = Math.abs(w.sprite.scale.x); H = Math.max(H, Math.abs(w.sprite.scale.y)); g[k + 'V'] = visOf(w);
-      g[k + 'S'] = w.riding ? C.seatHeight * (w.s || 1) * C.k : 0;
-      if (w.riding) H = Math.max(H, (w.hPx || 0) * C.k);
-      const W = Math.abs(w.sprite.scale.x);
-      if (g[k + 'V'] && W) g[k + 'V'].fx += C.seatOffset(w.emote?.name, W * (w.flip ? -1 : 1)) / W;
-    }
-    if (H > 0.2) g.H = H;
-    S.geo = g;
-    S.rig = makeRig(buildMove(g, winner));
-    S.branch = winner;
+    const g = moveGeo(); g.handin = S.geo.handin; g.handout = S.geo.handout;   // (framed on the two where they really stand, as large as they are drawn)
+    S.geo = g; S.shots = buildMove(g, winner); S.branch = winner;
   }
   const mv = { T: new THREE.Vector3() };
   function camera(now, dt) {
     st.mode = X.mode();
-    if (!S || !S.rig || !S.club || !MOVE_ON) return null;
+    if (!S || !S.shots || !MOVE_ON) return null;
     const e = (now - S.lockAt) / 1000;
     if (e >= MOVE.END) return null;
     // the director's crop waits on the wide shot for the landing (out of sight)
     C.events.camera = { ...S.land };
     if (e > MOVE.END - 1.2) Object.assign(C.cam, { x: S.land.x, y: S.land.y, z: S.land.z, vx: 0, vy: 0, vz: 0 });
-    const r = sampleRig(S.rig, Math.min(e, S.rig.end));
-    const sh = shake(e, S.geo.H / 1.9);
+    const r = sampleMove(S.shots, e), sh = shake(e);
     moveCam.position.set(...(sh ? add(r.pos, sh.d) : r.pos));
     moveCam.up.set(0, 1, 0);
     mv.T.set(...r.T); moveCam.lookAt(mv.T);
@@ -808,7 +942,7 @@ export function makeQuickdraw(X) {
     moveCam.fov = r.fov; moveCam.aspect = 16 / 9;
     moveCam.near = Math.max(0.05, r.dist - 60); moveCam.far = r.dist + 160;
     moveCam.updateProjectionMatrix(); moveCam.updateMatrixWorld();
-    S.camE = e;
+    S.camE = e; S.shot = r.shot; S.view = r.dist > 26 ? null : { dir: r.dir, dist: r.dist };
     return moveCam;
   }
 
@@ -824,8 +958,8 @@ export function makeQuickdraw(X) {
     st.angle = lerp(st.angle, (S?.light?.angle ?? 6.0) * D2R, Math.min(1, dt * 2));
   }
   function placeSpots() {
-    const g = S.geoLite || (S.geoLite = moveGeo());
-    const marks = [g.P, g.Y], TOP = 11.5, LEAN = 0.9;
+    const g = S.geoLite || (S.geoLite = markGeo());
+    const marks = [S.spotAt?.P || g.P, S.spotAt?.Y || g.Y], TOP = 11.5, LEAN = 0.9;
     for (let i = 0; i < 2; i++) {
       const m = marks[i], l = spots[i];
       l.position.set(m[0] + g.toward[0] * LEAN, m[1] + TOP, m[2] + g.toward[2] * LEAN);
@@ -859,7 +993,7 @@ export function makeQuickdraw(X) {
     for (const b of lay.children) {
       if (!b.classList.contains('bub')) continue;
       let off = false;
-      if (moving && !cast.includes(b.firstChild?.textContent)) off = true;
+      if (moving && (!cast.includes(b.firstChild?.textContent) || (S?.camE || 0) < MOVE.RISE)) off = true;   // (31 Dec 2026: the two's own lines too, until the way back up)
       if (noon && !off) { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(b.style.transform); if (m && +m[2] < 960 && +m[2] + b.offsetHeight > 836) off = true; }
       if (b.classList.contains('qd-off') !== off) b.classList.toggle('qd-off', off);
     }
@@ -875,7 +1009,7 @@ export function makeQuickdraw(X) {
     DU.qPersp.value = cam.isPerspectiveCamera ? 1 : 0; DU.qDec.value = X.OCU.dec.value;
     placeSpots();
     const U = lightMat.uniforms;
-    U.qProjInv.value.copy(cam.projectionMatrixInverse); U.qWorld.value.copy(cam.matrixWorld); U.qDim.value = st.dim;
+    U.qProjInv.value.copy(cam.projectionMatrixInverse); U.qWorld.value.copy(cam.matrixWorld); U.qDim.value = st.dim; U.qSky.value = dusk?.mesh.visible ? 1 : st.dim;
     r.render(lightQuad, quadCam);
   }
   // Q5C: light reconstruction needs the visible surface, including faces.
@@ -884,13 +1018,14 @@ export function makeQuickdraw(X) {
   let peopleDepth;
   function post(cam) {
     st.cam = cam;
-    const moving = !!(S?.club && S.lockAt && (S.phase !== 'after' || performance.now() - S.afterAt < 2000));
+    const moving = !!(S && S.lockAt && MOVE_ON && (S.phase !== 'after' || performance.now() - S.afterAt < 2000));
     if (X.labels.classList.contains('qd-move') !== moving) X.labels.classList.toggle('qd-move', moving);
-    bubbleHide(moving, !!(S?.club && S.voteAt && !S.lockAt && performance.now() - S.voteAt >= (VOTE_S - 5) * 1000));
+    bubbleHide(moving, !!(S && S.voteAt && !S.lockAt && performance.now() - S.voteAt >= (VOTE_S - 5) * 1000));
     if (S?.plates) placePlates();
-    if (S?.club && S.voteAt && !S.result && st.mode === 'page') leaderPoses(performance.now()); else if (S?.gun) S.gun.style.display = 'none';
+    if (S && S.voteAt && !S.result && st.mode === 'page') leaderPoses(performance.now()); else if (S?.gun) S.gun.style.display = 'none';
     if (!active.value) {
       if (peopleDepth) { peopleDepth.dispose(); peopleDepth = null; DU.qPeople.value = DU.qCoverage.value = null; }
+      if (bits.some((b) => b.at)) { pool.visible = beams[0].visible = beams[1].visible = false; const r = X.renderer, ac = r.autoClear; r.autoClear = false; r.render(ov, cam); r.autoClear = ac; }   // (the loser bursting out of the snow, lights on again)
       return;
     }
     const r = X.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
@@ -925,119 +1060,109 @@ export function makeQuickdraw(X) {
   }
   // the BANG, the fall, smoke and snow, in the move's time e (s after the lock)
   function stepProps(t, dt) {
-    if (!S?.club) return;
+    if (!S) return;
     const g = S.geo, e = S.lockAt ? (t - S.lockAt) / 1000 : -1;
     // the tumbleweed at HIGH NOON (page camera): rolls across between the two, just behind them
     if (S.voteAt && !S.lockAt) {
       const ve = (t - S.voteAt) / 1000 - (VOTE_S - 5);
       if (ve > 0 && ve < 4.2) {
-        const gl = S.geoLite || (S.geoLite = moveGeo()), u = ve / 4.2, span = len(sub(gl.P, gl.Y)) + 4;
+        const gl = S.geoLite || (S.geoLite = markGeo()), u = ve / 4.2, span = len(sub(gl.P, gl.Y)) + 4;
         const x = gl.P[0] - 2 + span * u;
         weed.visible = true; weed.position.set(x, gl.P[1] + 0.2 + Math.abs(Math.sin(u * 9)) * 0.14, gl.P[2] - 0.5);
         weed.material.rotation = -u * 14;
       } else weed.visible = false;
     } else weed.visible = false;
     if (!S.branch || e < 0) return;
-    const win = S.branch === 'P' ? S.c.a : S.c.b, lose = S.branch === 'P' ? S.c.b : S.c.a;
+    const win = S.branch === 'P' ? S.c.a : S.c.b, lose = win === S.c.a ? S.c.b : S.c.a;
     if (!win?.feet || !lose?.feet) return;
-    const H = (win.hPx || 60) * C.k, kk = H / 1.9, Wd = H * 0.8, u = norm(sub(V(lose.feet), V(win.feet)));
-    const seat = (w) => (w.riding ? C.seatHeight * (w.s || 1) * C.k : 0), LS = seat(lose);   // V3
-    const hand = add(add(V(win.feet), [0, 0.5 * H + seat(win), 0]), mul(u, Wd * 0.45));
+    const L = g[other(S.branch)], to = flat(g, S.branch, other(S.branch)), fe = e - MOVE.SHOT, b = ballAt(g, S.branch, e);
+    // the shot: the hand throws (or the muzzle flashes), the ball or bullet flies with a trail
+    if (fe > 0 && !S.shotAt) { S.shotAt = t; win.pose = (tt) => ({ tilt: (win === S.c.a ? 1 : -1) * 20 * Math.exp(-(tt - t) / 260), bob: 0 }); burst(b, HOLIDAY ? 8 : 5, HOLIDAY ? 0.16 : 0.4, 1.1, 0.7); }
+    heroShot.visible = fe > -0.25 && e < MOVE.BANG;
+    if (heroShot.visible) {
+      heroShot.position.set(...b); heroShot.scale.setScalar((HOLIDAY ? 0.2 : 0.17) * clamp01((fe + 0.25) / 0.2));
+      if (HOLIDAY) heroShot.rotation.y += dt * 4; else heroShot.rotation.set((e * 9) % 6.283, Math.atan2(-to[2], to[0]), 0, 'YXZ');
+      if (fe > 0 && t - (S.trail || 0) > 45) { S.trail = t; burst(add(b, mul(to, -0.2)), 1, HOLIDAY ? 0.1 : 0.2, 0.12, HOLIDAY ? 0.6 : 0.8); }
+    }
     if (!HOLIDAY) {
-      // muzzle flash and smoke at the gun
-      const fe = e - MOVE.BANG;
-      flash.visible = fe > 0 && fe < 0.34 && !(fe > 0.09 && fe < 0.13);   // (a strobe: on, a flicker, on again)
-      if (fe > 0 && fe < 0.25) S.light.boost[S.branch === 'P' ? 0 : 1] = 2.2 - 4.8 * fe;   // (the winner's spot pops with the shot)
-      const toCam = st.cam ? norm(sub(V(st.cam.position), hand)) : [0, 0, 1];
-      if (flash.visible) { flash.position.set(...add(add(hand, mul(u, 0.15 * kk)), mul(toCam, 0.35 * kk))); const sz = (0.75 + 0.5 * Math.sin(Math.min(1, fe / 0.34) * Math.PI)) * 0.95 * H; flash.scale.set(sz, sz, 1); flash.material.rotation = fe * 3; flash.material.opacity = 1 - 0.6 * (fe / 0.34); }
-      smoke.forEach((sp, i) => {
-        const se = fe - i * 0.06;
-        sp.visible = se > 0 && se < 3.2;
-        if (!sp.visible) return;
-        const k = se / 3.2;
-        sp.position.set(...add(add(hand, mul(u, (0.2 + 0.25 * k) * kk)), mul([Math.sin(se * 2 + i) * 0.18, 0.1 + 1.3 * k + i * 0.04, Math.cos(se * 1.6 + i) * 0.12], kk)));
-        const sc = (0.14 + 0.5 * k) * kk; sp.scale.set(sc, sc, 1); sp.material.opacity = 0.32 * (1 - k);
-      });
-      // the loser spins down and lies flat on the floor (a floor-aligned plane, in the room's perspective)
-      const ff = e - MOVE.FALL;
-      if (ff > 0 && !S.fallen && lose.sprite?.material?.map) {
-        S.fallen = lose; lose.pose = null; lose.hidden = true;
+      flash.visible = fe > 0 && fe < 0.3 && !(fe > 0.09 && fe < 0.13);   // (a strobe: on, a flicker, on again)
+      if (flash.visible) { flash.position.set(...add(ballAt(g, S.branch, MOVE.SHOT), mul(to, 0.1))); const sz = 1.5 + Math.sin(fe / 0.3 * Math.PI); flash.scale.set(sz, sz, 1); flash.material.rotation = fe * 3; flash.material.opacity = 1 - 0.6 * (fe / 0.3); }
+      if (fe > 0 && fe < 0.25) S.light.boost[S.branch === 'P' ? 0 : 1] = 2.2 - 4.8 * fe;
+    }
+    const he = e - MOVE.BANG; if (he < 0) return;
+    const [back, high] = flungAt(e), down = clamp01((he - 0.95) / 0.12), side = lose === S.c.a ? -1 : 1, spot = add(L.at, mul(to, 2.3));   // (where the loser comes down)
+    if (!S.hitAt) {
+      S.hitAt = t; holdStill(lose, false);
+      const f = add(L.at, mul(UP, L.mid)); burst(f, 26, HOLIDAY ? 0.34 : 0.5, 3.4, 1.0, mul(to, 1.2));
+      if (HOLIDAY) lensSnow();
+      lose.down = true;   // (a rider leaves the chair)
+      S.stills?.get(lose) && holdStill(lose, true);
+      react(8, ['😮', '🤯', '👏', '💀', '🔥'], 2600);
+    }
+    // the light goes along with the loser
+    (S.spotAt ||= {})[other(S.branch)] = add(L.at, mul(to, back));
+    const drop = L.seat ? L.seat * (1 - clamp01(he) ** 2) + 0.35 * Math.sin(Math.PI * clamp01(he)) : 0;   // (from the seat, over the wheels)
+    const px = back / C.k / (lose.s || 1), py = (high + drop) / C.k / (lose.s || 1);
+    if (HOLIDAY) lose.pose = () => ({ dx: side * px, bob: py, tilt: side * (40 * Math.sin(Math.PI * clamp01(he)) + 14 * down) });
+    if (down > 0 && !S.landed) { S.landed = t; burst([spot[0], 0.1, spot[2]], 16, HOLIDAY ? 0.3 : 0.5, 2.0, 0.9); }
+    if (!HOLIDAY) {
+      // the loser turns head over heels and lies flat on the floor (a floor-aligned plane, in the room's perspective)
+      if (!S.fallen && lose.sprite?.material?.map) {
+        S.fallen = lose; lose.pose = null; lose.qdCut = 1.1;   // (the picture goes, an empty wheelchair stays)
         floorMat.map = lose.sprite.material.map; floorMat.needsUpdate = true;
-        const sx = Math.abs(lose.sprite.scale.x), sy = Math.abs(lose.sprite.scale.y);
-        fallen.scale.set(sx * (lose.flip ? -1 : 1), sy, 1);
-        const cd = new THREE.Vector3(); (st.cam || moveCam).getWorldDirection(cd);
-        S.fallYaw = Math.atan2(-cd.x, -cd.z);
+        fallen.scale.set(Math.abs(lose.sprite.scale.x) * (lose.flip ? -1 : 1), Math.abs(lose.sprite.scale.y), 1);
+        S.fallYaw = Math.atan2(g.sea * g.toward[0], g.sea * g.toward[2]);   // (its face to the hit's camera)
       }
       if (S.fallen) {
-        const k = Math.min(1, ff / 2.6), drop = k * k * (3 - 2 * k);
-        const spin = S.fallYaw + (1 - (1 - k) ** 2) * Math.PI * 3.25;
-        const bounce = k >= 1 ? Math.exp(-(ff - 2.6) * 7) * Math.sin((ff - 2.6) * 20) * 0.08 : 0;
-        fallen.visible = true;
-        fallen.position.copy(lose.feet); fallen.position.y = (lose.fy ?? lose.feet.y) + 0.02;
-        fallen.rotation.set(-(drop * Math.PI / 2) + bounce, spin, 0, 'YXZ');
+        const k = clamp01(he / 1.05), bounce = k >= 1 ? Math.exp(-(he - 1.05) * 6) * Math.sin((he - 1.05) * 18) * 0.14 : 0, p = sub(add(L.at, mul(to, back)), mul([Math.cos(S.fallYaw), 0, -Math.sin(S.fallYaw)], L.pic));   // (the visible face, not the sheet's middle, lands in the light)
+        fallen.visible = true; fallen.position.set(p[0], L.at[1] + 0.03 + high + drop, p[2]);
+        fallen.rotation.set(-(k * 1.42) + bounce, S.fallYaw, 0, 'YXZ');
       }
-    } else {
-      // the holiday version: a slow-motion snowball volley, the loser buried in a snow pile with only the hat out
-      const target = add(V(lose.feet), [0, 0.55 * H + LS, 0]);
-      let firstHit = null;
-      snowballs.forEach((b, i) => {
-        const t0 = MOVE.BANG - 0.1 + i * 0.32, fly = 1.5;   // (slow motion: about a third of real speed)
-        const k = (e - t0) / fly;
-        b.visible = k > 0 && k < 1;
-        if (k >= 1 && (firstHit === null || t0 + fly < firstHit)) firstHit = t0 + fly;
-        if (!b.visible) return;
-        const p = add(mul(hand, 1 - k), mul(add(target, mul([Math.sin(i * 2.1) * 0.2, Math.cos(i * 1.7) * 0.25, 0], kk)), k));
-        b.position.set(p[0], p[1] + Math.sin(k * Math.PI) * (0.5 + 0.1 * i) * kk, p[2]); b.rotation.x += dt * 6; b.scale.setScalar(kk * 1.4);
-      });
-      puffs.forEach((pf, i) => {
-        const bi = Math.floor(i / 2), hit = MOVE.BANG - 0.1 + bi * 0.32 + 1.5, pe = e - hit;
-        pf.visible = bi < snowballs.length && pe > 0 && pe < 1.2;
-        if (!pf.visible) return;
-        const k = pe / 1.2;
-        pf.position.set(...add(target, mul([(i % 2 ? 1 : -1) * (0.15 + 0.5 * k), 0.1 + 0.4 * k, 0.2 * Math.sin(i)], kk)));
-        const sc = (0.2 + 0.6 * k) * kk; pf.scale.set(sc, sc, 1); pf.material.opacity = 0.9 * (1 - k);
-      });
-      const pe = firstHit === null ? -1 : e - firstHit;
-      if (pe > 0) {
-        const k = Math.min(1, pe / 2.4), grow = 1 - (1 - k) ** 3;
-        // (Q1 fix 2: the drift stands on the sprite's own base, as wide as its card and turned to the camera, its top just
-        // over the cut, so the hat comes out of the top of the pile)
-        const sp = lose.sprite, LH = Math.abs(sp.scale.y), LW = Math.min(Math.abs(sp.scale.x), 1.2 * LH), s = Math.max(0.05, grow);   // (the figure, not the emote's wide box)
-        pile.visible = true; pile.position.set(lose.feet.x, lose.fy ?? lose.feet.y, lose.feet.z);   // (V3: over the figure, not the wide sheet's middle)
-        const cp = (st.cam || moveCam).position; pile.rotation.set(0, Math.atan2(cp.x - lose.feet.x, cp.z - lose.feet.z), 0);
-        pile.scale.set(s * Math.max(LW * 0.55, LS) / 0.62, s * (LS + LH * 0.70) / 0.55, s * Math.max(LH * 0.40, LS) / 0.62);   // (V3: over the chair too)
-        lose.pose = () => ({ tilt: Math.sin(performance.now() / 60) * (1 - k) * 4, bob: 0 });
-        lose.qdCut = 0.66 * grow;
-        S.buried = lose;
-        // grown: the body goes, the hat stays glued to the pile's top (made once from the still: the visible top 42%)
-        if (grow > 0.97) {
-          if (!S.hatTex) {
-            const b = S.stills?.get(lose);
-            if (b) {
-              const hh = Math.max(4, Math.round((b.y1 - b.y0 + 1) * 0.42)), ww = b.x1 - b.x0 + 1, c = document.createElement('canvas');
-              c.width = ww; c.height = hh; c.getContext('2d').drawImage(b.cv, b.x0, b.y0, ww, hh, 0, 0, ww, hh);
-              S.hatTex = new THREE.CanvasTexture(c); S.hatTex.colorSpace = THREE.SRGBColorSpace;
-              S.hatSize = [ww / (b.y1 - b.y0 + 1), hh / (b.y1 - b.y0 + 1), (b.y1 - b.y0 + 1) / b.h];   // (width, height in visible heights; visible / card)
-              S.hatFlip = lose.flip;
-            } else S.hatTex = 'none';
-          }
-          if (S.hatTex !== 'none') {
-            if (hat.material.map !== S.hatTex) { hat.material.map = S.hatTex; hat.material.needsUpdate = true; }
-            const VH = LH * S.hatSize[2], top = pile.position.y + s * (LS + LH * 0.70);
-            hat.visible = true;
-            // (V3: toward the camera by half the drift's depth: on a tall drift the hat was lost behind its top)
-            const hx = cp.x - pile.position.x, hz = cp.z - pile.position.z, hl = Math.hypot(hx, hz) || 1, hd = pile.scale.z * 0.62 * 0.34;
-            hat.position.set(pile.position.x + hx / hl * hd, top - 0.15 * LH, pile.position.z + hz / hl * hd);
-            hat.scale.set(S.hatSize[0] * VH * (S.hatFlip ? -1 : 1), S.hatSize[1] * VH, 1);
-            lose.hidden = true;
-          }
-        }
+      return;
+    }
+    // the holiday version: buried where they come down, only the hat out
+    const pe = he - 0.95; if (pe <= 0) return;
+    const k = clamp01(pe / 0.95), grow = 1 - (1 - k) ** 3, sp = lose.sprite, LH = Math.abs(sp.scale.y), s = Math.max(0.05, grow), base = L.at[1];
+    pile.visible = true; pile.position.set(spot[0], base, spot[2]);
+    const cp = (st.cam || moveCam).position; pile.rotation.set(0, Math.atan2(cp.x - spot[0], cp.z - spot[2]), 0);
+    pile.scale.set(s * LH * 0.62 / 0.62, s * LH * 0.62 / 0.55, s * LH * 0.42 / 0.62);
+    lose.qdCut = S.hatTex && S.hatTex !== 'none' ? 1.1 : 0.62 * grow; S.buried = lose;
+    if (grow > 0.9) {   // grown: the body goes, the hat stays on the pile's top (made once from the still: the visible top 42%)
+      if (!S.hatTex) {
+        const b = S.stills?.get(lose);
+        if (b) {
+          const hh = Math.max(4, Math.round((b.y1 - b.y0 + 1) * 0.42)), ww = b.x1 - b.x0 + 1, c = document.createElement('canvas');
+          c.width = ww; c.height = hh; c.getContext('2d').drawImage(b.cv, b.x0, b.y0, ww, hh, 0, 0, ww, hh);
+          S.hatTex = new THREE.CanvasTexture(crispOf(c)); S.hatTex.colorSpace = THREE.SRGBColorSpace;
+          S.hatSize = [ww / (b.y1 - b.y0 + 1), hh / (b.y1 - b.y0 + 1), (b.y1 - b.y0 + 1) / b.h];   // (width, height in visible heights; visible / card)
+          S.hatFlip = lose.flip;
+        } else S.hatTex = 'none';
+      }
+      if (S.hatTex !== 'none') {
+        if (hat.material.map !== S.hatTex) { hat.material.map = S.hatTex; hat.material.needsUpdate = true; }
+        const VH = LH * S.hatSize[2], top = base + s * LH * 0.62, hx = cp.x - spot[0], hz = cp.z - spot[2], hl = Math.hypot(hx, hz) || 1, hd = pile.scale.z * 0.62 * 0.34;
+        hat.visible = true; hat.position.set(spot[0] + hx / hl * hd, top - 0.15 * LH, spot[2] + hz / hl * hd);
+        hat.scale.set(S.hatSize[0] * VH * (S.hatFlip ? -1 : 1), S.hatSize[1] * VH, 1);
       }
     }
   }
+  // snow on the lens when it hits: a few flat blobs that slide off
+  let LENS = null;
+  function lensSnow() {
+    if (!LENS) {
+      LENS = el('qdlens'); const c = document.createElement('canvas'); c.width = 480; c.height = 270; c.style.cssText = 'width:100%;height:100%;image-rendering:pixelated'; const g = c.getContext('2d');
+      const px = (x, y, r) => { for (let yy = -r; yy <= r; yy += 2) { const h = Math.floor(Math.sqrt(Math.max(0, r * r - yy * yy)) / 2) * 2; g.fillRect(Math.round(x / 2) * 2 - h, Math.round((y + yy) / 2) * 2, h * 2, 2); } };
+      const lumps = Array.from({ length: 22 }, (_, i) => { const a = i / 22 * 6.28 + Math.random() * 0.2, x = 240 + Math.cos(a) * (218 + Math.random() * 34), y = 135 + Math.sin(a) * (122 + Math.random() * 20), r = 7 + Math.random() * 15; return Array.from({ length: 5 }, () => [x + (Math.random() - 0.5) * r * 1.7, y + (Math.random() - 0.5) * r * 1.1, Math.round(r * (0.45 + Math.random() * 0.5))]); });
+      for (const [k, dy, col] of [[2, 2, '#8fa3dc'], [0, 0, '#dbe6ff'], [-3, -2, '#ffffff']]) { g.fillStyle = col; for (const l of lumps) for (const [x, y, r] of l) if (r + k > 1) px(x, y + dy, r + k); }
+      LENS.append(c);
+    }
+    for (const a of LENS.getAnimations()) a.cancel();
+    LENS.animate([{ opacity: 0.95, transform: 'scale(1.06)' }, { opacity: 0.9, transform: 'scale(1)', offset: 0.12 }, { opacity: 0.8, transform: 'translateY(14px)', offset: 0.55 }, { opacity: 0, transform: 'translateY(90px)' }], { duration: 1700, easing: 'ease-in' });
+  }
   function clearProps() {
     flash.visible = false; weed.visible = false; pile.visible = false; fallen.visible = false;
-    for (const o of [...smoke, ...puffs, ...snowballs]) o.visible = false;
+    heroShot.visible = false;
+    for (const s of shots) { s.at = 0; s.m.visible = false; }
   }
 
   // ---------- the show (the crowd's SHOWS.quickdraw) ----------
@@ -1047,7 +1172,7 @@ export function makeQuickdraw(X) {
       automatic: true, small: true,
       cast(manual) {
         const beach = C.beachShows();
-        const near = beach?.center('sand') || [(MARK_P[0] + MARK_Y[0]) / 2, (MARK_P[1] + MARK_Y[1]) / 2];
+        const near = beach?.center('sand') || [(CLUB.P[0] + CLUB.Y[0]) / 2, CLUB.P[1]];
         const all = C.showCandidates();
         const isP = (w) => /pardner/i.test(w.emote?.name || ''), isY = (w) => /yeehaw/i.test(w.emote?.name || '');
         if (!manual) {
@@ -1060,22 +1185,24 @@ export function makeQuickdraw(X) {
         return { near, a, b };
       },
       start(c) {
-        const club = !C.beachShows();
-        S = { c, club, phase: 'clear', votes: { p: 0, y: 0 }, voters: new Set(), seen: new Set(), floatAt: new Map(), moved: new Map(), taken: [],
+        const beach = C.beachShows();
+        place(beach ? beachMarks(c.near) : CLUB);
+        S = { c, club: !beach, ownCrowd: true, zc: ZC, phase: 'clear', votes: { p: 0, y: 0 }, voters: new Set(), seen: new Set(), floatAt: new Map(), moved: new Map(), taken: [],
+          load: { P: 0, Y: 0 }, nextThrow: {}, threw: new Map(), hit: new Map(),
           lean: LEAN || (Math.random() < 0.5 ? 'P' : 'Y'), light: { dim: 1, spot: [0, 0], boost: [0, 0], angle: 6.0 } };
-        S.board = makeBoard();
-        if (!club) {
-          const off = C.personH(c.near[1]) * 1.6;
-          c.a.duel = 'PARDNER'; c.b.duel = 'YEEHAW';
-          C.showCast(c.a, [c.near[0] - off, c.near[1]]); C.showCast(c.b, [c.near[0] + off, c.near[1]]);
-          return S;
-        }
-        S.zc = ZC;
-        S.edges = EDGES?.length ? EDGES : (EDGES = edgePoints());
-        for (const [w, m] of [[c.a, MARK_P], [c.b, MARK_Y]]) {
-          S.big = S.big || new Map(); S.big.set(w, { bigTo: w.bigTo, slow: w.slow });
-          w.slow = (w.slow || 1) * 1.6;
-          C.cast(w, C.nearestClear(m));
+        S.board = makeBoard(); S.big = new Map();
+        for (const w of [c.a, c.b]) w.costume ||= w.emote;   // (what they post meanwhile is what they wear afterwards, as in the fight)
+        if (beach) {
+          C.noGo?.add(S.zone = { x: ZC[0], y: ZC[1], rx: AT.rx, ry: AT.ry });   // (nobody takes a place there meanwhile)
+          for (const [w, m] of [[c.a, AT.P], [c.b, AT.Y]]) { S.big.set(w, { bigTo: w.bigTo, slow: 1 }); C.showCast(w, m); }
+          beachCrowd(performance.now(), true);
+        } else {
+          S.edges = EDGES?.length ? EDGES : (EDGES = edgePoints());
+          for (const [w, m] of [[c.a, AT.P], [c.b, AT.Y]]) {
+            S.big.set(w, { bigTo: w.bigTo, slow: w.slow });
+            w.slow = (w.slow || 1) * 1.6;
+            C.cast(w, C.nearestClear(m));
+          }
         }
         X.labels.classList.add('qd-dim');
         return S;
@@ -1083,16 +1210,15 @@ export function makeQuickdraw(X) {
       step(s, t) {
         if (s !== S) return 'end';
         const { a, b } = s.c, e = t - s.start;
+        if ([a, b].some((w) => C.walkers.get(w.key) !== w)) return 'end';   // (one of the two is gone, e.g. made a moderator)
         s.dt = s.lastT ? Math.min(0.1, (t - s.lastT) / 1000) : 0; s.lastT = t;
-        const near = s.c.near;
-        if (!s.club) return beachStep(s, t, e);
-        // the camera frames the duel (page camera); HIGH NOON pushes in
-        const cx = s.zc[0], cy = s.zc[1] - 40;
-        const ve = s.voteAt ? (t - s.voteAt) / 1000 : -1;
-        if (!s.lockAt) C.events.camera = { x: cx, y: cy + 10, z: ve >= VOTE_S - 5 ? 3.4 : 3.0 };   // (Q1 fix 8: the duelists ~2x bigger)
+        // the camera frames the duel (page camera), drifts a little so the half minute isn't a still, and HIGH NOON pushes in
+        const ve = s.voteAt ? (t - s.voteAt) / 1000 : -1, noon = ve >= VOTE_S - 5, dr = s.voteAt && !noon ? 1 : 0;
+        if (!s.lockAt) C.events.camera = { x: ZC[0] + dr * 16 * Math.sin(t / 2900), y: ZC[1] - 30, z: noon ? 3.45 : 3.0 + dr * 0.14 * Math.sin(t / 4300) };   // (Q1 fix 8: the duelists ~2x bigger)
+        if (!s.club && s.phase !== 'after') beachCrowd(t);
         // the newcomers wait outside (they come in when it is over); stragglers on the floor are sent to the edges
         let routed = 0;   // (each route is an A* search: at most four a step, so the start doesn't stall a frame)
-        if (s.phase !== 'after') for (const w of C.walkers.values()) {
+        if (s.club && s.phase !== 'after') for (const w of C.walkers.values()) {
           if (isCast(w) || w.qdHeld || w.removed) continue;
           if (w.born > s.start && !w.jan) { w.qdHeld = true; w.hold = 1e6; continue; }
           // once the lights are down the crowd stands and watches: anyone idle off the floor stays put, turned to the duel
@@ -1113,7 +1239,7 @@ export function makeQuickdraw(X) {
         }
         if (s.phase === 'clear') {
           // the two walk to their marks (hurrying), everyone else to the edges; after 12 s a stuck cowboy is put there
-          if (e > 12_000) for (const w of [a, b]) if (!w.atMark) { w.x = w.tx; w.y = w.ty; w.path = []; w.atMark = true; w.pause = 9999; }
+          if (e > (s.club ? 12_000 : 16_000)) for (const w of [a, b]) if (!w.atMark) { w.x = w.tx; w.y = w.ty; w.path = []; w.atMark = true; w.pause = 9999; }
           if (a.atMark && b.atMark && e > 3000) {
             C.face(a, 1); C.face(b, -1);
             for (const w of [a, b]) { w.bigTo = DUEL_SIZE; w.slow = s.big.get(w).slow; }
@@ -1124,14 +1250,14 @@ export function makeQuickdraw(X) {
         if (s.phase === 'dim') {
           // CLACK, CLACK: the two spotlights slam on as the room reaches its dark, then the board buzzes on
           const de = t - s.dimAt;
-          s.light.dim = lerp(1, DIM, smooth(0, 1800, de));
+          s.light.dim = lerp(1, dimTo(), smooth(0, 1800, de));
           // (each slams on with a short stutter, like a big lamp striking)
           for (const [i, at] of [[0, 1900], [1, 2200]]) s.light.spot[i] = de < at ? 0 : de < at + 140 ? (Math.floor((de - at) / 35) % 2 ? 0.35 : 1) : 1;
           if (de > 2450) { s.phase = 'vote'; s.voteAt = t; boardOn(); }
           updateBoard(t);
           return 'play';
         }
-        testVotes(t, s.dt);
+        testVotes(t, s.dt); volleys(t);
         const lead = s.votes.p > s.votes.y ? 0 : s.votes.y > s.votes.p ? 1 : -1;
         if (!s.result) s.light.boost = [lead === 0 ? 1 : 0, lead === 1 ? 1 : 0];
         if (ve >= VOTE_S - 5 && !s.lockAt) {
@@ -1141,7 +1267,7 @@ export function makeQuickdraw(X) {
         if (ve >= VOTE_S && !s.lockAt) {
           s.phase = 'lock';
           s.noon?.remove(); s.noon = null;
-          if (MOVE_ON) { startMove(t); s.light.angle = 6.6; } else s.lockAt = t;
+          if (MOVE_ON) { startMove(t); s.light.angle = 7.4; } else s.lockAt = t;
         }
         // the grace ends: the count is final; a tie or no votes is a coin flip
         if (s.lockAt && !s.result && t - s.lockAt >= MOVE.GRACE * 1000) {
@@ -1152,59 +1278,68 @@ export function makeQuickdraw(X) {
           if (MOVE_ON) branchMove(s.result.w);
           else s.todayAt = t;
         }
-        if (s.lockAt && !s.result) sampleStills(t);
-        // the loser held on its still frame through DRAW! (its own animation flicked snowballs through the long lens)
-        if (s.branch) {
-          const me2 = (t - s.lockAt) / 1000, lose = s.result.w === 'P' ? b : a;
-          holdStill(lose, me2 >= MOVE.BRANCH && me2 < MOVE.BANG);
-        }
+        if ((s.lockAt || ve >= VOTE_S - 4) && !s.result) sampleStills(t);
+        // the loser held on its still frame from DRAW! on (its own animation flicked snowballs through the long lens)
+        if (s.branch) { const me2 = (t - s.lockAt) / 1000; holdStill(s.result.w === 'P' ? b : a, me2 >= MOVE.DRAW && !s.upAt); }
         updateBoard(t);
         if (!MOVE_ON) return s.result ? todayFinish(s, t) : 'play';
         if (!s.lockAt) return 'play';
         const me = (t - s.lockAt) / 1000;
-        if (s.branch && me >= 6.3) s.board?.classList.add('off');   // (the result was up for two seconds; the move has the screen)
+        // the close-ups' captions
+        const face = me >= MOVE.FACES && me < MOVE.BRANCH ? (me < (MOVE.FACES + MOVE.BRANCH) / 2 ? 'P' : 'Y') : null;
+        if (face !== (s.cap || null)) { s.capEl?.remove(); s.cap = face; s.capEl = null; if (face) { s.capEl = el(`qdname ${face === 'P' ? 'p' : 'y'}`, face === 'P' ? 'PARDNER' : 'YEEHAW'); const n = document.createElement('small'); n.textContent = (face === 'P' ? a : b).nick; s.capEl.append(n); } }
+        if (s.branch && me >= 6.4) s.board?.classList.add('off');   // (the result was up for a second and a half; the move has the screen)
         // DRAW! and BANG! (screen text over the move)
-        if (s.branch && me >= 6.45 && !s.drawEl) { s.drawEl = showTxt('draw', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 1350, fill: 'forwards' }, '95px'); }
-        if (s.branch && me >= MOVE.BANG && !s.bangEl) {
-          const win = s.result.w === 'P' ? a : b;
-          s.bangEl = showTxt(HOLIDAY ? 'splat' : 'bang', [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.15) rotate(-4deg)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1) rotate(-4deg)', offset: 0.7 }, { opacity: 0 }], { duration: 1500, fill: 'forwards' }, '105px');
-          win.pose = (tt) => ({ tilt: -6 * Math.exp(-(tt - t) / 300), bob: 0 });
-        }
+        if (s.branch && me >= MOVE.DRAW && !s.drawEl) { s.drawEl = showTxt('draw', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1150, fill: 'forwards' }, '905px'); }
+        if (s.branch && me >= MOVE.BANG && !s.bangEl) s.bangEl = showTxt(HOLIDAY ? 'splat' : 'bang', [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.6) rotate(-8deg)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.25) rotate(-4deg)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.05) rotate(-4deg)', offset: 0.75 }, { opacity: 0 }], { duration: 1500, fill: 'forwards' }, '185px');
+        // the winner's shot: hops for joy under the title, name and votes below it
+        if (s.branch && me >= MOVE.HERO && !s.heroAt) { s.heroAt = t; const win = s.result.w === 'P' ? a : b; win.pose = (tt) => ({ tilt: 7 * Math.sin((tt - t) / 190), bob: 9 * Math.abs(Math.sin((tt - t) / 190)) }); }
+        if (me >= MOVE.TITLE && !s.winEl) winTitle(s);
+        if (me >= MOVE.RISE) s.bars?.classList.remove('on');
         // the lights come back up during the rise (exactly 1 at the landing), the spots and the board go out
         const up = smooth(MOVE.LIGHTS_UP[0], MOVE.LIGHTS_UP[1], me);
-        s.light.dim = lerp(DIM, 1, up); s.light.spot = [1 - up, 1 - up];
-        if (me >= MOVE.LIGHTS_UP[0] + 1) s.board?.classList.add('off');
-        if (me >= MOVE.END && !s.winEl) {
+        s.light.dim = lerp(lerp(dimTo(), AT.beach ? 0.42 : 0.44, smooth(0.6, 2.4, me)), 1, up);   // (a little more of the room in the move: it is the backdrop)
+        if (me >= MOVE.HERO) s.light.dim = Math.max(s.light.dim, lerp(s.light.dim, AT.beach ? 0.5 : 0.62, smooth(MOVE.HERO, MOVE.HERO + 1.2, me))); s.light.spot = [1 - up, 1 - up];
+        if (me >= MOVE.END && s.phase !== 'after') {
           // landed on the page camera: the neon "<winner> wins!" flash, the crowd floods back and cheers
           s.phase = 'after'; s.afterAt = t;
-          winTitle(s);
-          s.light.dim = 1; X.labels.classList.remove('qd-dim'); plates(false); s.plates = false;
-          restoreLoser();
+          s.light.dim = 1; s.spotAt = null; X.labels.classList.remove('qd-dim'); plates(false); s.plates = false;
           const win = s.result.w === 'P' ? a : b; win.pose = null; win.cheerUntil = t + 3500; C.floatAt(win, '🏆', '#ffe27a');
-          floodBack(t);
+          floodBack(t); beachFree(); react(10, ['👏', '🎉', '🏆', '🔥'], 2600);
           C.cheer?.('__quickdraw');
         }
-        if (s.phase === 'after' && t - s.afterAt > 3600 + WIN_HOLD) { s.over = true; return 'end'; }
+        // the loser lies there a moment longer, then bursts out and gets up where they stood
+        if (s.phase === 'after' && !s.upAt && t - s.afterAt > 2600) {
+          s.upAt = t; const lose = s.result.w === 'P' ? b : a, g = s.geo, p = add(g[other(s.result.w)].at, mul(flat(g, s.result.w, other(s.result.w)), 2.3));
+          burst([p[0], 0.5, p[2]], 22, HOLIDAY ? 0.3 : 0.45, 2.6, 0.9); restoreLoser(); S.branch = null; standCast(false); C.floatAt(lose, '😳', '#ffb3c8');
+        }
+        if (s.phase === 'after' && t - s.afterAt > AFTER) { s.over = true; return 'end'; }
         return 'play';
       },
       end(s) { finish(s); },
     };
     return show;
   }
+  const dimTo = () => (AT.beach ? DIM_BEACH : DIM_CLUB);
   function restoreLoser() {
     if (!S) return;
-    if (S.fallen) { S.fallen.hidden = false; S.fallen.pose = null; S.fallen = null; }
+    for (const w of [S.c.a, S.c.b]) { if (w && S.hitAt) { w.down = false; w.pose = null; } crisp(w, false); }
+    if (S.fallen) { S.fallen.qdCut = null; S.fallen.pose = null; S.fallen = null; }
     if (S.buried) { S.buried.qdCut = null; S.buried.pose = null; S.buried.hidden = false; S.buried = null; }
     hat.visible = false; if (S.hatTex && S.hatTex !== 'none') S.hatTex.dispose(); S.hatTex = null;
     for (const w of [S.c.a, S.c.b]) holdStill(w, false);
     clearProps();
   }
-  // today's finish (the beach, or ?qdmove=0): DRAW!, BANG!, the loser spins down, with the vote's winner
+  // the old flat finish (?qdmove=0): DRAW!, BANG!, the loser spins down, with the vote's winner
   // V3 (owner, 22 Dec 2026): "it should say pepe wins", "fireworks or light effects would be cool" (3d-fireworks.js listens)
   function winTitle(s) {
     const side = s.result.w;
-    s.winEl = showTxt(side === 'P' ? 'winP' : 'winY', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.08)', offset: 0.03 }, { opacity: .55, offset: 0.05 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.07 }, { opacity: 1, offset: 0.93 }, { opacity: 0 }], { duration: 3200 + WIN_HOLD, fill: 'forwards' });
-    window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelwin', side, ms: 8000 } }));
+    const ms = MOVE_ON ? (MOVE.END - MOVE.TITLE) * 1000 + AFTER : 8200;
+    s.winEl = showTxt(side === 'P' ? 'winP' : 'winY', [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.08)', offset: 0.03 }, { opacity: .55, offset: 0.05 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.07 }, { opacity: 1, offset: 0.95 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    const p = s.votes.p, y = s.votes.y, w = side === 'P' ? s.c.a : s.c.b;
+    s.subEl = el('qdsub'); s.subEl.textContent = `${w.nick} · ${s.result.coin ? (p + y ? `${p} : ${y}, a coin decided` : 'by coin flip') : `${side === 'P' ? p : y} of ${p + y} votes`}`;
+    s.subEl.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.95 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelwin', side, ms } }));
   }
   function todayFinish(s, t) {
     const { a, b, near } = s.c, e = t - s.todayAt;
@@ -1223,32 +1358,13 @@ export function makeQuickdraw(X) {
     }
     return 'play';
   }
-  function beachStep(s, t) {
-    const { a, b, near } = s.c;
-    C.events.camera = { x: near[0], y: near[1] - 40, z: 1.6 };
-    if (!s.voteAt) {
-      if (!a.atMark || !b.atMark) return t - s.start < 45_000 ? 'wait' : 'end';
-      C.face(a, 1); C.face(b, -1);
-      s.voteAt = t; boardIcons(); boardOn();   // Q5B: same portrait crop on sand as in the club.
-    }
-    testVotes(t, s.dt);
-    const ve = (t - s.voteAt) / 1000;
-    if (ve >= VOTE_S + MOVE.GRACE && !s.result) {
-      const p = s.votes.p, y = s.votes.y;
-      s.result = p === y ? { coin: true, w: Math.random() < 0.5 ? 'P' : 'Y' } : { coin: false, w: p > y ? 'P' : 'Y' };
-      s.todayAt = t;
-    }
-    updateBoard(t);
-    if (s.result) { const r = todayFinish(s, t); if (r === 'end') return 'end'; }
-    return 'play';
-  }
   // the end, finished or interrupted: everything back exactly as it was
   function finish(s) {
     if (!s || s !== S) return;
-    s.noon?.remove(); s.drawEl?.remove(); s.bangEl?.remove(); s.flashIn?.remove(); s.draw?.remove(); s.bang?.remove(); s.gun?.remove();
-    const winEl = s.winEl; if (winEl) setTimeout(() => winEl.remove(), 2600);
+    s.noon?.remove(); s.drawEl?.remove(); s.bangEl?.remove(); s.flashIn?.remove(); s.draw?.remove(); s.bang?.remove(); s.gun?.remove(); s.capEl?.remove(); s.bars?.remove(); LENS?.getAnimations().forEach((a) => a.cancel());
+    const winEl = s.winEl, subEl = s.subEl; if (winEl) setTimeout(() => { winEl.remove(); subEl?.remove(); }, s.over ? 400 : 0);
     if (winEl && !s.over) window.dispatchEvent(new CustomEvent('club-moment', { detail: { kind: 'duelend' } }));   // (cut short: the lights fade with the title)
-    const board = s.board; if (board) { board.classList.remove('on', 'shake'); board.classList.add('off'); restBoard(board); }   // (kept, invisible, for the next one)
+    const board = s.board; if (board) { board.classList.remove('on', 'shake', 'mini'); board.classList.add('off'); restBoard(board); }   // (kept, invisible, for the next one)
     for (const d of layer.querySelectorAll('.qdvote')) d.remove();
     restoreLoser();
     plates(false);
@@ -1257,55 +1373,63 @@ export function makeQuickdraw(X) {
       if (!w) continue;
       w.pose = null; w.qdCut = null; w.hidden = false; w.qdFoe = null; w.qdAxis = null;
       const was = s.big?.get(w); if (was) { w.bigTo = was.bigTo; if (!was.bigTo) w.bigTo = 1; w.slow = was.slow; }
-      if (!s.club) { delete w.duel; }
     }
-    if (s.club && s.phase !== 'after') floodBack(performance.now());
+    if (s.phase !== 'after') { floodBack(performance.now()); beachFree(); }
+    dusk?.step(0, false);
     for (const w of C.walkers.values()) { w.qdEdge = false; if (w.qdHeld) { w.qdHeld = false; w.hold = 0.2 + Math.random() * 2; } if (w.qdNear) { w.qdNear = false; w.hidden = false; } }
     X.labels.classList.remove('qd-move'); bubHid = true; S = null; bubbleHide(false, false);
-    if (C.events.camera && s.club) C.events.camera = null;
+    if (C.events.camera) C.events.camera = null;
     C.showRelease(s.c.a); C.showRelease(s.c.b);
     S = null;
     st.cam = null; st.dim = 1; st.spot = [0, 0]; st.boost = [0, 0];
   }
   // Q5B: 3d-crowd handles interruption and the director action together, including during the move.
   // each frame before the crowd steps: the lights' levels and the props
-  // (Q1 fix 1/4) a chatter at the edge that the moving camera passes within ~2 m of would fill the picture as a smeared
-  // blob: hidden while the camera is that close (it is in the dark, outside the cones)
+  // (31 Dec 2026) in the move nobody stands between the lens and the two: whoever is nearer than what the shot looks at, and in the
+  // picture, is left out until the shot has passed (they are spectators; those behind the two stay)
   function nearCamera() {
-    const inMove = !!S?.club && st.mode === 'qd', cp = moveCam.position;
+    const inMove = st.mode === 'qd' && !!S?.view, cp = moveCam.position;
     if (!inMove && !S?.nearAny) return;
     S.nearAny = false;
     for (const w of C.walkers.values()) {
       if (isCast(w)) continue;
-      const d = w.feet && inMove ? Math.hypot(w.feet.x - cp.x, w.feet.z - cp.z) : 1e9;
-      if (!w.qdNear && !w.hidden && d < 2.2) { w.qdNear = true; w.hidden = true; }
-      else if (w.qdNear && d > 2.6) { w.qdNear = false; w.hidden = false; }
+      let hide = false;
+      if (w.feet && inMove) {
+        const d = sub([w.feet.x, w.feet.y + 0.7, w.feet.z], V(cp)), along = dot(d, S.view.dir), off = len(sub(d, mul(S.view.dir, along)));
+        hide = along > -1.5 && along < S.view.dist + (w.qdNear ? 0.5 : 0.1) && off < 1.6 + along * 0.62;
+      }
+      // and nobody where the loser comes down
+      if (w.feet && S.branch && S.camE > MOVE.SHOT && S.camE < MOVE.RISE + 1) { const l = other(S.branch), p = add(S.geo[l].at, mul(flat(S.geo, S.branch, l), 2.3)); hide ||= Math.hypot(w.feet.x - p[0], w.feet.z - p[2]) < 2.3; }
+      if (!w.qdNear && !w.hidden && hide) { w.qdNear = true; w.hidden = true; }
+      else if (w.qdNear && !hide) { w.qdNear = false; w.hidden = false; }
       if (w.qdNear) S.nearAny = true;
     }
   }
   // V3 (owner, 22 Dec 2026): each duelist faces the other. A wheelchair turns to the opponent; in the club the flat emotes
   // stand in the room, turned STAND degrees from the viewer toward each other, and don't follow the camera round
-  const STAND = 38 * D2R;
   function standCast(on) {
     if (!S) return;
-    const { a, b } = S.c, tw = S.geoLite?.toward || (S.geoLite = moveGeo()).toward, right = cross([0, 1, 0], tw);
-    for (const [w, foe, side] of [[a, b, 1], [b, a, -1]]) {
+    const { a, b } = S.c, g = S.geo || (S.duo ||= (() => { const m = markGeo(); return { ...m, P: { at: m.P }, Y: { at: m.Y } }; })()), e = S.lockAt ? (performance.now() - S.lockAt) / 1000 : 0, turn = cardAngles(e, S.branch);
+    for (const [k, w, foe] of [['P', a, b], ['Y', b, a]]) {
       if (!w || !foe) continue;
       w.qdFoe = on ? foe : null;
-      if (!on || !S.club) { w.qdAxis = null; continue; }
-      const v = add(mul(right, Math.cos(STAND)), mul(tw, -side * Math.sin(STAND)));
+      if (!on) { w.qdAxis = null; continue; }
+      const v = cardAxis(g, k, turn[k]);
       w.qdAxis = (w.qdAxis || new THREE.Vector3()).set(v[0], v[1], v[2]);
     }
   }
   function frame(now, dt) {
     if (S) nearCamera();
-    if (S) standCast(!!S.voteAt && S.phase !== 'after');
+    if (S) standCast(!!S.voteAt && !S.upAt);
     // the two stay at 1.5x (the crowd's supporter check sets every size back to 1 or the supporter's every 5 s; this runs
     // before the crowd's step, so the size never drifts)
     // (V3: the winner grows under the title, until it goes)
-    if (S?.winEl) { const w = S.result.w === 'P' ? S.c.a : S.c.b; if (w) w.bigTo = 1.9 * Math.min(2.5, Math.max(1, S.big?.get(w)?.bigTo || 1)); }
+    if (S?.winEl && S.phase === 'after') { const w = S.result.w === 'P' ? S.c.a : S.c.b; if (w) w.bigTo = 1.9 * Math.min(2.5, Math.max(1, S.big?.get(w)?.bigTo || 1)); }
     if (S?.plates) for (const w of [S.c.a, S.c.b]) if (w) w.bigTo = DUEL_SIZE * Math.min(2.5, Math.max(1, S.big?.get(w)?.bigTo || 1));
-    stepLights(now, dt);
+    const inMove = !!S?.shots && S.phase !== 'after';
+    dusk?.step(now, inMove && !!AT.beach);
+    if (S) for (const w of [S.c.a, S.c.b]) crisp(w, inMove);
+    stepLights(now, dt); stepShots(now); stepBits(now);
     if (S) stepProps(now, dt);
     else if (st.dim < 1 || st.spot[0] > 0 || st.spot[1] > 0) { /* fading back after an interruption: post() keeps drawing */ }
   }
@@ -1318,7 +1442,7 @@ export function makeQuickdraw(X) {
       if (C && !EDGES) EDGES = edgePoints();
       makeBoard();
       for (const k of Object.keys(TXTDEF)) txt(k);
-      for (const o of [pool, ...beams, flash]) o.visible = true;
+      for (const o of [pool, ...beams, flash, heroShot, bits[0].m]) o.visible = true;
       X.renderer.compile(ov, cam);
       const vis = props.children.map((o) => o.visible); props.children.forEach((o) => { o.visible = true; });
       X.renderer.compile(X.people, cam);
@@ -1328,7 +1452,8 @@ export function makeQuickdraw(X) {
       const rt = new THREE.WebGLRenderTarget(64, 36), was = X.renderer.getRenderTarget();
       X.renderer.setRenderTarget(rt); X.renderer.render(X.people, moveCam); X.renderer.render(ov, moveCam); X.renderer.setRenderTarget(was); rt.dispose();
       props.children.forEach((o, i) => { o.visible = vis[i]; });
-      for (const o of [pool, ...beams, flash]) o.visible = false;
+      for (const o of [pool, ...beams, flash, heroShot, bits[0].m]) o.visible = false;
+      if (dusk) { dusk.mesh.visible = true; X.renderer.compile(dusk.mesh, moveCam, X.scene); dusk.mesh.visible = false; }
       X.renderer.compile(lightQuad, quadCam);
       X.ready?.add(lightQuad, ov);
     } catch (e) { console.warn('quickdraw warm', e); }
@@ -1351,5 +1476,5 @@ export function makeQuickdraw(X) {
     X.people.traverse(patch);
     X.people.addEventListener('childadded', e => e.child.traverse(patch));
   }
-  return { attach, vote, redirect, camera, frame, lightRoom, lightActor, post, info, warm, get running() { return !!S; }, get lit() { return active.value; }, get moving() { return !!S?.rig && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
+  return { attach, vote, redirect, camera, frame, lightRoom, lightActor, post, info, warm, get running() { return !!S; }, get lit() { return active.value; }, get moving() { return !!S?.shots && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
 }

@@ -55,7 +55,7 @@ const VERT = `
       if (k == 7. || k == 3.) a *= 1.-.85*ltDown;
       if (k == 2. && at.z < 7.) c *= 1.-.88*ltDown;
     }` : ''}
-    vC = vec4(c, a); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (a <= .004) gl_Position = vec4(3., 3., 3., 1.);
+    vC = vec4(c, a); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (a <= .004 || (projectionMatrix[2][3] != 0. && distance(w, cameraPosition) < 3.2)) gl_Position = vec4(3., 3., 3., 1.);   /* (Quickdraw's camera on the sand: no butterfly across the whole lens) */
   }`;
 const FRAG = (light) => `
   uniform float sun, time, zup; varying vec2 st; varying vec4 vC; varying float vK, vE;
@@ -194,7 +194,7 @@ export function furnish(D, M, only) {
   many(5, (i) => D.add(B, 'note', [7.55 + i * .16, 1.75, 101.4], { c: ['#ffffff', '#ffd070', '#ff9ac8'][i % 3], p: [R(-.2, .3), 1.5, 0, 0], size: .17, per: R(3, 4.5) }));   // the boombox
   // second pass: a pair of dolphins far out, a kite on its string, drinks in the sand catching the light, warm air over the bowl
   for (const dx of [0, 1.1]) { D.add(B, 'fish', [7 + dx, .1, 129.5 + dx * .5], { c: '#54708c', seed: .2, p: [14, 1.7, 2, 0], size: .85, per: 13 }); D.add(B, 'ring', [7 + dx, .05, 129.5], { c: '#e8f4ff', p: [10, 2, .5, 0], size: 1.3, per: 6.5, k: .5 }); }
-  const kite = [16.4, 5.2, 91.8], hand = [13.4, .9, 96.2]; { let prev = hand; for (let i = 1; i <= 10; i++) { const f = i / 10, q = [hand[0] + (kite[0] - hand[0]) * f, hand[1] + (kite[1] - hand[1]) * f - .9 * Math.sin(Math.PI * f) * .6, hand[2] + (kite[2] - hand[2]) * f]; D.add(B, 'wire', prev, { c: '#fff4e0', p: [...q, 0], size: .012 }); prev = q; } }
+  const kite = [23.6, 5.2, 91.8], hand = [20.6, .9, 96.2];   /* (31 Dec 2026: 7 m further east, it flew right through Quickdraw's duel) */ { let prev = hand; for (let i = 1; i <= 10; i++) { const f = i / 10, q = [hand[0] + (kite[0] - hand[0]) * f, hand[1] + (kite[1] - hand[1]) * f - .9 * Math.sin(Math.PI * f) * .6, hand[2] + (kite[2] - hand[2]) * f]; D.add(B, 'wire', prev, { c: '#fff4e0', p: [...q, 0], size: .012 }); prev = q; } }
   many(12, (i) => D.add(B, 'cloth', kite, { c: ['#ff4a7a', '#ffd040', '#30c8d8'][Math.floor(i / 4)], seed: .7, p: [i, 12, 0, 0], size: 1.5, gate: .85 })); many(12, (i) => D.add(B, 'cloth', [kite[0] + .1, kite[1] - .85, kite[2]], { c: i % 4 < 2 ? '#ffd040' : '#ff4a7a', seed: .2, p: [i, 12, 0, 0], size: 2.3, gate: .14 }));
   // flags: the tower's, two pennants on the net posts
   const flag = (area, x, y, z, len, h, c) => many(12, (i) => D.add(area, 'cloth', [x, y, z], { c: c[Math.floor(i / 12 * c.length)], seed: .3, p: [i, 12, 0, 0], size: len, gate: h }));

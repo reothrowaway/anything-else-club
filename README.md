@@ -132,7 +132,7 @@ flowchart LR
 | **Limbo** | A limbo bar on the dance floor (or on the sand); a chatter bends under it and is named champion. |
 | **Conga line** | A PepoTurtle leads a conga line twice round the dance floor on the 1-2-3-kick (club only). |
 | **PEPE Dan vs YEE Mouton** | A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner. |
-| **Quickdraw** | Chat has 30 seconds to vote PARDNER or YEEHAW with emotes, then the duel. |
+| **Quickdraw** | Chat has 30 seconds to vote PARDNER or YEEHAW with emotes; every vote throws a snowball (or fires a shot, outside the holidays). Then the camera goes down to the two and rides along with the one that decides it. In the club and at the beach. |
 | **Reeducate** | A YEE wearer rots, bursts and comes back as the matching Pepe: "PEPE WINS". The panel can pick who. |
 | **/die** | Someone types /die in DGG chat: "/die", the same rot and burst as Reeducate, no Pepe. They are gone until they chat again. Not on the panel: chat starts it. |
 | **Fireworks** | Over the skyline, behind the windows and mirrored in the sea: for big gifts, New Year in Miami, a Quickdraw win, or from the panel. |

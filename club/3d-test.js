@@ -26,6 +26,7 @@ import { makeDetails, furnish } from './3d-details.js';   // the many small thin
 import { makeLooks } from './3d-looks.js';   // the filters that redraw the picture
 import { makeAddons } from './3d-addon.js';   // private add-ons (not in this repo)
 import { makeReady } from './3d-ready.js';   // 23 Dec 2026: programs made before something new is drawn
+import { makeDusk } from './3d-dusk.js';
 import { makeQuickdraw } from './3d-quickdraw.js';   // OPUS-Q1: the Quickdraw chat vote and the winner's 3D move
 
 const q = new URLSearchParams(location.search);
@@ -106,7 +107,7 @@ const BEACH_MODEL = q.get('beachmodel') || '/club/art/beach3d-a/beach.glb';
 // club model is clipped at that line and the beach model below it, so neither shows on the other's side: the club's
 // near lane and curb no longer reach into the park in navy and grey; `seam=0` turns it off. (free fly: both whole)
 const SEAM = { plane: new THREE.Plane(), c: 0, on: { value: 0 }, enabled: q.get('seam') !== '0', night: { value: null }, k: { value: 0 } };
-const BW = { mesh: null, plateTex: null, seen: null, sunU: { value: null }, sunK: { value: 0 }, viewRect: { value: new THREE.Vector4(0, 0, 0, 0) },
+const BW = { dusk: { value: 0 }, mesh: null, plateTex: null, seen: null, sunU: { value: null }, sunK: { value: 0 }, viewRect: { value: new THREE.Vector4(0, 0, 0, 0) },
   plateU: { value: null }, ready: false, anchors: null };
 
 function applyCamera(c, gltfCam) {
@@ -1683,9 +1684,9 @@ async function loadBeachWorld() {
   renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); depthMat.dispose(); if (clubDepth !== depthMat) clubDepth.dispose();
   BW.seen = seenRT;
   if (LIT) shoreUniforms.shoreSun = BW.sunK;
-  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, ...shoreUniforms, ...fireworksUniforms, sandCue, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...proj, ...shoreUniforms, ...fireworksUniforms, sandCue, dusk: BW.dusk, plate: BW.plateU, seen: { value: seenRT.texture }, hasPlate: { value: 0 }, seamOn: SEAM.on, pageView: { value: true } },
     vertexShader: vert, side: THREE.DoubleSide, toneMapped: false,
-    fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
+    fragmentShader: `uniform sampler2D plate, seen; uniform float hasPlate, seamOn, dusk; uniform bool pageView; varying vec3 vSt; varying vec3 vCol;
       ${sandShader}
       ${washShader}
       ${shoreSky}
@@ -1700,6 +1701,12 @@ async function loadBeachWorld() {
       void main() {
         if (seamOn > .5 && vSt.y < 1080.) discard;   // M45: above the seam the club is drawn (the page's own layout)
         vec3 c = vCol;
+        // a camera on the sand (Quickdraw, 3d-dusk.js) also sees what the plate doesn't cover: the model's bare sand gets the plate's
+        // pink, its sea is left out (the sky's own sea lies there)
+        if (dusk > .5) {
+          if (vCol.b > vCol.r * 1.12 && vCol.b > vCol.g * 1.05 && vSt.y > 2150.) { if (vSt.x < 0. || vSt.x > 1920. || vSt.y > 2560.) discard; }
+          else if (vCol.r > .6 && vCol.r > vCol.b && vCol.g > .42 && vCol.b > .34 && vCol.r - vCol.b < .4) c = vec3(.93, .46, .53) * (.96 + .05 * clubHash(floor(vSt.x * .25) + floor(vSt.y * .25) * 57.));
+        }
         float v = (vSt.y - 1080.) / 1608.;
         if (hasPlate > .5 && v >= 0. && v <= 1. && vSt.x >= 0. && vSt.x <= 1920.) {
           // Q5B: the page looks along the plate rays. A neighboring depth texel can hit a frond
@@ -2301,8 +2308,9 @@ function frame() {
   }
   // OPUS-Q1: the Quickdraw winner's move (club/3d-quickdraw.js) takes over from the page camera while it plays
   if (quickdraw) {
-    quickdraw.frame(now, dt);
-    const qc = quickdraw.camera(now, dt);
+    let qc = null;
+    try { quickdraw.frame(now, dt); qc = quickdraw.camera(now, dt); }
+    catch (e) { console.warn('quickdraw', e); crowd?.clubApi?.events?.interrupt('quickdraw error'); }   // (a fault ends the show, never the page)
     if (qc && mode === 'page') { cam = qc; mode = 'qd'; }
     else if (!qc && mode === 'qd') { cam = pageCam; mode = 'page'; dirKey = ''; }
   }
@@ -2357,7 +2365,7 @@ function frame() {
   if (crowd && mode === 'page') applyDirector();
   else BW.viewRect.value.set(0, 0, 0, 0);
   if (BW.mat) BW.mat.uniforms.pageView.value = mode === 'page';
-  if (SEAM.enabled) { const on = mode === 'page'; SEAM.on.value = on ? 1 : 0; SEAM.plane.constant = on ? SEAM.c : 1e9; SEAM.k.value = on && SEAM.night.value && window.Beach?.active ? 1 : 0; }
+  if (SEAM.enabled) { const on = mode === 'page'; SEAM.on.value = on ? 1 : 0; if (!on && BW.dusk.value > .5) SEAM.plane.set(new THREE.Vector3(-1, 0, 0), 28.4); else if (SEAM.n) SEAM.plane.set(SEAM.n, on ? SEAM.c : 1e9);   /* (from the sand: the club's street ends where the beach does, no dark tongue into the sea) */ SEAM.k.value = on && SEAM.night.value && window.Beach?.active ? 1 : 0; }
   // M44: the club's sunset crossfade during the trip (final pass) and what the beach needs this frame
   BW.sunK.value = BW.sunU.value ? (window.Beach?.sun || 0) : 0;
   const clubHidden = !!window.Beach?.clubHidden && mode === 'page';
@@ -2558,7 +2566,7 @@ function settleRoom() {
   if (SEAM.enabled && BW.ready) {
     renderer.localClippingEnabled = true;
     SEAM.plane.setFromNormalAndCoplanarPoint(SR.up.clone(), posAt(960, 1080, 0));
-    SEAM.c = SEAM.plane.constant;
+    SEAM.c = SEAM.plane.constant; SEAM.n = SEAM.plane.normal.clone();
     const mats = new Set();
     for (const g of [room, scene.getObjectByName('merged')]) g?.traverse((o) => { if (o.isMesh && !o.isSprite) for (const m of [].concat(o.material || [])) mats.add(m); });
     for (const m of mats) { m.clippingPlanes = [SEAM.plane]; m.needsUpdate = true; }
@@ -2579,7 +2587,7 @@ function settleRoom() {
   if (screen?.overlay) screen.setDepth(haloTarget.depthTexture, nativeSize, PX);
   // OPUS-Q1: the Quickdraw chat vote (before the crowd, which hands it its tools)
   const people = haloTarget ? peopleScene : scene;   // direct render with glow=0
-  try { quickdraw = makeQuickdraw({ ready, THREE, q, people, renderer, stage, labels, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
+  try { quickdraw = makeQuickdraw({ ready, THREE, q, people, renderer, stage, labels, scene, BW, makeDusk, posAt, hAt, project, stageCam: () => stageCam, pageCam: () => pageCam,
     mode: () => mode, halo: () => haloTarget, OCU, zoomOf }); } catch (e) { console.warn('quickdraw', e); quickdraw = null; }
   // M43: the club page's crowd (club/3d-crowd.js)
   crowd = makeCrowd({ q, fireworks, SB, sceneJson, art, room: scene, scene3: people, labels, bubbleLayer: bubbles, evLayer, quickdraw,
