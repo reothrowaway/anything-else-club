@@ -8,7 +8,8 @@
 // 3D equivalents (where the page's 2D drawing has no 3D meaning) are marked "3D:".
 import { wheelchairPool, seatHeight, seatOffset, seatPull } from './3d-wheelchair.js';
 import { isYee as isYeeName } from './3d-beach.js';
-import { PEPE_OF, REEDU, DIE_TOTAL, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
+import { PEPE_OF, REEDU, reeduPose, reeduEffects } from './3d-reeducate.js'; // V3
+import { makeDeaths, deathKind } from './3d-die.js'; // 31 Dec 2026
 import { makeClubShows } from './3d-shows2.js'; // Q5A
 import { makeGlorp } from './3d-ev-glorp.js';
 import { makeKissCam } from './3d-ev-kisscam.js';
@@ -385,7 +386,7 @@ export function makeCrowd(E) {
   function outOfNoGo(z, x, y, ok) {
     const a0 = Math.hypot(x - z.x, y - z.y) < 3 ? (Math.random() < 0.5 ? 0 : Math.PI) : Math.atan2((y - z.y) * 1.5, x - z.x);
     for (let i = 0; i < 16; i++) {
-      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4, dy = Math.sin(a), p = [z.x + Math.cos(a) * 74, z.y + dy * (dy > 0 ? 66 : 42)];
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4, dy = Math.sin(a), p = [z.x + Math.cos(a) * ((z.rx || 60) + 14), z.y + dy * (z.ry ? z.ry + 10 : dy > 0 ? 66 : 42)];
       if (!noGoAt(...p) && ok(p)) return p;
     }
     return null;
@@ -1775,7 +1776,7 @@ export function makeCrowd(E) {
   function dieGone(w) {
     if (!w || walkers.get(w.key) !== w) return;
     for (const b of bubbles.filter((o) => o.w === w)) dropBubble(b);
-    w.reeducating = w.upFront = w.sunsetName = w.headGrows = false; w.pose = null; w.lines && (w.lines.length = 0);
+    w.reeducating = w.upFront = w.onTop = w.sunsetName = w.headGrows = false; w.pose = null; w.lines && (w.lines.length = 0);
     freeSeat(w); if (w.group) leaveGroup(w); removeWalker(w);
   }
   function onDeath(d) {
@@ -1789,7 +1790,7 @@ export function makeCrowd(E) {
       setEmote(w, emoteFor(w, [])); w.inAt = performance.now(); retire();
     }
     if (w.leaving) { w.leaving = false; w.pause = 0; go(w, newTarget(w)); }
-    w.last = Date.now();
+    w.last = Date.now(); w.dieLine = String(d.text || '').slice(0, 90);   // (DGG's words: "got stomped by a dino")
     deaths.set(key, performance.now());
   }
   function stepDeaths(t) {   // no show is running
@@ -1802,6 +1803,9 @@ export function makeCrowd(E) {
     return startShow('die', false);
   }
   const reeduFx = reeduEffects(E.evLayer, document.getElementById('stage'));
+  let lastDeath = ''; const ease01 = (v) => { const x = clamp(v, 0, 1); return x * x * (3 - 2 * x); };
+  const dieFx = makeDeaths({ THREE, occl: E.occl, viewDir: E.viewDir, scene: E.scene3, k: E.k, layer: E.evLayer, stage: document.getElementById('stage'),
+    near: (w, n) => [...walkers.values()].filter((o) => o !== w && !o.hidden && !o.leaving && o.shown && !(o.hold > 0) && Math.hypot(o.x - w.x, (o.y - w.y) * 1.5) < 420).sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y)).slice(0, n) });
   const SHOWS = {
     fight: {
       automatic: true, small: true,
@@ -1959,60 +1963,55 @@ export function makeCrowd(E) {
       },
       end(s) { reeduFx.clear(); s.c.w.reeducating = false; s.c.w.pose = null; showRelease(s.c.w); if (director.follow?.w === s.c.w) endFollow(); },
     },
-    // /die in DGG chat (owner, 30 Dec 2026: "the same reeducation animation but instead of saying oh no, it just shows them
-    // typing /die and then they do the reeducation explosion but with no switch to a pepe emote"; "gone until they chat
-    // again"). Several at once go off one after the other, the camera on the first. However it ends, they are gone.
+    // /die in DGG chat (owner, 30 and 31 Dec 2026: "something unique", "gone until they chat again"): the death DGG's own line tells of
+    // (3d-die.js). Several at once go one after the other, the camera on the first. However it ends, they are gone.
     die: {
-      automatic: false, small: true,
+      automatic: false, small: true, ownCrowd: true,
       cast() {
         const now = performance.now(), here = new Set(showCandidates());
         const list = [...deaths.keys()].map((k) => walkers.get(k)).filter((w) => w && here.has(w) && now - (w.inAt || 0) > 4000).slice(0, 4);
         return list.length ? { list } : null;
       },
       start(c) {
-        const beach = beachShows(), now = performance.now();
-        const s = { c, camera: director.on && !director.follow && !director.spot, moved: [], clearAt: 0, all: c.list.map((w, i) => ({ w, at: now + i * 450, step: 0 })) };
-        for (const o of s.all) {
-          const w = o.w;
+        const beach = beachShows(), now = performance.now(), used = new Set();
+        const s = { c, camera: director.on && !director.follow && !director.spot, moved: [], clearAt: 0, all: [] };
+        for (const [i, w] of c.list.entries()) {
           deaths.delete(w.key);
-          noGo.add(o.zone = { x: w.x, y: w.y, w });   // (before their place on the sand is given back: nobody else gets it)
+          const o = { w, start: now + i * 700, d: null }, wet = w.wade > 0;   // (before the sand takes them out of the water)
+          noGo.add(o.zone = { x: w.x, y: w.y, rx: 88, ry: 60, w });   // (before their place on the sand is given back: nobody else gets it)
           if (beach) beach.hold(w); else { cast(w, [w.x, w.y]); w.pause = 9999; w.path = []; }
           o.zone.x = w.x; o.zone.y = w.y;   // (off a stool: where they stand now)
-          w.reeducating = w.upFront = w.sunsetName = w.headGrows = true;   // (nobody covers them, their name shows)
-          w.pose = () => reeduPose(Math.min(performance.now() - o.at, REEDU.burst - 1));
+          w.reeducating = w.sunsetName = w.headGrows = w.onTop = true;   // (their name shows, their look stays, the "/die" keeps its bubble)
+          // told by DGG's line; one it doesn't know gets a death nobody else has right now
+          o.kind = deathKind(w.dieLine, wet) || dieFx.kinds.filter((k) => !used.has(k) && k !== lastDeath).sort(() => Math.random() - 0.5)[0]; used.add(o.kind); lastDeath = o.kind;
+          s.all.push(o);
         }
         return s;
       },
       step(s, t) {
-        const first = s.all[0].w, z = clamp(director.zoom * 1.35, 1.6, closest());
-        if (s.camera && walkers.get(first.key) === first) {
-          if (beachShows()) events.camera = { x: first.x, y: first.y - 66, z };
-          else if (director.follow?.w !== first) startFollow(first, z, false, 'die');
-        }
+        const first = s.all[0].w, z = clamp(director.zoom * 1.6, 2.6, 3.3);
+        if (s.camera && walkers.get(first.key) === first) events.camera = { x: first.x, y: first.y - 62, z };
         if (t >= s.clearAt) { s.clearAt = t + 120; keepNoGo(s.moved); }
+        if (!s.faint) { s.faint = true; bubbleFocus(s.all.map((o) => o.w)); }
         let busy = false;
         for (const o of s.all) {
-          const w = o.w, e = t - o.at;
-          if (o.step === 3 || walkers.get(w.key) !== w) continue;
+          const w = o.w;
+          if (o.over) continue;
+          if (walkers.get(w.key) !== w) { o.d?.drop(); o.over = true; continue; }
           busy = true;
-          const hh = emHOf(w) * (w.s || 1), k = Math.max(0.6, hh / 50), seat = w.riding ? seatHeight * (w.s || 1) * 0.9 : 0, mine = () => { for (const b of bubbles.filter((b) => b.w === w)) dropBubble(b); };
-          if (o.step === 0 && e >= REEDU.arrive) { o.step = 1; reeduFx.rot(w.x, w.y - seat - hh * 0.55, k); mine(); say(w, [{ t: 'text', v: '/die' }], true); }
-          if (o.step === 1 && e >= REEDU.burst) {
-            o.step = 2; mine();
-            const top = w.y > 1080 ? 1080 : 0;
-            const R = w !== first ? 0 : Math.max(...[[0, top], [1920, top], [0, top + 1080], [1920, top + 1080]].map(([x, y]) => Math.hypot(x - w.x, y - w.y))) + 60;
-            reeduFx.burst(w.x, w.y - seat - hh * 0.55, k, R, false);
-            w.hidden = true; w.lines && (w.lines.length = 0);
-            w.shown = w.tagOn = false; w.tag.style.display = 'none';   // (the name goes in the same frame)
+          if (!o.d) { if (t < o.start || !w.feet) continue; o.d = dieFx.create(w, o.kind, w.dieLine, w === first); o.d.at = t; for (const b of bubbles.filter((b) => b.w === w)) dropBubble(b); say(w, [{ t: 'text', v: '/die' }], true); }
+          if (o.d.step(t)) { o.d.drop(); o.over = true; }
+          else if (t - o.d.at > o.d.hit) {   // from then on names and people around go dim: the ghost and the stone read against anything
+            s.dim ??= t; for (const p of walkers.values()) { const near = p !== w && p.sprite && Math.abs(p.x - w.x) < 150 && p.y > w.y - 230 && p.y < w.y + 90; if (near) p.sprite.material.color.multiplyScalar(1 - 0.55 * ease01((t - o.d.at - o.d.hit) / 500)); }
+            E.labels.classList.add('qd-dim');
           }
-          if (o.step === 2 && e >= DIE_TOTAL) o.step = 3;
+          if (!o.over && t - o.d.at > o.d.hit && !o.quiet) { o.quiet = true; for (const b of bubbles.filter((b) => b.w === w)) dropBubble(b); }
         }
         return busy ? 'play' : 'end';
       },
       end(s) {
-        reeduFx.clear();
-        if (s.camera && director.follow?.w === s.all[0].w) endFollow();
-        for (const o of s.all) { noGo.delete(o.zone); dieGone(o.w); }
+        bubbleFocus(null); E.labels.classList.remove('qd-dim'); for (const p of walkers.values()) p.sprite?.material?.color.setRGB(1, 1, 1);
+        for (const o of s.all) { o.d?.drop(); noGo.delete(o.zone); dieGone(o.w); }
         for (const w of s.moved) if (w.beach?.show) showRelease(w);
       },
     },
@@ -2347,7 +2346,7 @@ export function makeCrowd(E) {
     const s = show.start(c);
     if (beachShows()) {   // M44: an audience gathers on the sand
       const center = c.near || c.marks?.under || (kind === 'leader' ? s.at : null);
-      if (center && !s.ownCrowd) { s.audience = gatherBeach(center); s.audienceCenter = center; }
+      if (center && !s.ownCrowd && !show.ownCrowd) { s.audience = gatherBeach(center); s.audienceCenter = center; }
     }
     s.start = performance.now();
     events.running = { kind, show, s, ownsCamera: true, name: showName(kind) };
@@ -2355,6 +2354,7 @@ export function makeCrowd(E) {
     return true;
   }
   function stepEvents(t) {
+    dieFx.step(t);   // (the gravestones outlive their show)
     if (window.Beach?.active && !beachShows()) { events.interrupt('scene change'); return; }   // M44
     const r = events.running;
     if (r) {
@@ -3064,7 +3064,7 @@ export function makeCrowd(E) {
     // M47c: the chatter's depth line as the page's z-index (index.html: 1/8 px plus the emote's priority, 0-23); over the
     // ending's video the page's copies are in their own layer: never covered there
     const occ = !!E.occlOn?.();
-    w.wz8 = over ? 1e9 : Math.round(depthY(w) * 8) + prioOf(w);
+    w.wz8 = over || w.onTop ? 1e9 : Math.round(depthY(w) * 8) + prioOf(w);
     const k = E.k, a = w.tex?.aspect || 1, wPx = hPx * a;
     w.emH = emH; w.figA = wideSheet(w) ? FIG_A : a;
     const show = !(w.hold > 0) && !w.hidden && !w.tex?.pending && !w.tex?.failed && (!over || !!over[3]);
@@ -3123,6 +3123,7 @@ export function makeCrowd(E) {
       }
       if (pull > 0) sp.position.addScaledVector(camFwd, -pull);
     }
+    if (w.onTop && !over && E.pageMode()) sp.position.addScaledVector(camFwd, -10);   // (31 Dec 2026: the one a show is about, /die and Glorp: in front of light stands and passers-by, at the same place in the picture)
     sp.scale.set(wPx * k * sx * near * poseK * (w.flip ? -1 : 1), hPx * k * near * poseK, 1);
     sp.material.rotation = -tilt * Math.PI / 180;
     // A6 is a club page experiment only. A look flip is still full width.
@@ -3547,7 +3548,7 @@ export function makeCrowd(E) {
   const clubApi = { rest, rides, walkers, deckCopy, deckCopies, people: E.evLayer, cam, get weather() { return life()?.weather || { rain: 0 }; }, get scene() { return scene; }, go, cast, release, nearestClear,
     walkSpeed, inClubFloor, // R3: distinguish the sidewalk from the floor on a change of direction
     events, director, startFollow, endFollow, damp, SB, K, H0, scaleAt, isDancer, beatAt, get SIZE() { return SIZE; }, get MAX() { return MAX; },
-    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint, onDeath, deaths, noGoAt };
+    get WIDE_Z() { return WIDE_Z; }, get JAN_MIN() { return JAN_MIN; }, wear, unwear, tierOf, face, removeWalker, emHOf, ack, restartPoint, onDeath, deaths, noGoAt, dieFx };
   // Q5A. Bind after buildNav so a spill blocks the same mask and grid go() uses.
   const showHelpers = {
     q, rnd, clamp, frac, tx, screenNote, life, freeSeat, makeWalker, setEmote, entryPoint, isFree, poolEmote,
@@ -3561,7 +3562,7 @@ export function makeCrowd(E) {
   const picks = makeClubShows(clubApi, showHelpers);
   // the owner's four events of 30 Dec 2026, one file each (club/3d-ev-*.js)
   const evHelpers = Object.defineProperties({ showCast, showRelease, fillRole, wear, unwear, evEl, evLayer, beachShows, showCandidates, gatherBeach,
-    openPoint, closest, onFloor, ctl, bigText, bubbleFocus }, Object.getOwnPropertyDescriptors(showHelpers));
+    openPoint, closest, onFloor, ctl, bigText, bubbleFocus, noGo, keepNoGo, cine: (...a) => E.quickdraw?.cine(...a) }, Object.getOwnPropertyDescriptors(showHelpers));
   SHOWS.glorp = makeGlorp(clubApi, evHelpers, E); EVENT_NAMES.glorp = 'Glorp abduction';
   SHOWS.kisscam = makeKissCam(clubApi, evHelpers); EVENT_NAMES.kisscam = 'Kiss Cam';
   SHOWS.dancebattle = makeDanceBattle(clubApi, evHelpers, E); EVENT_NAMES.dancebattle = 'Dance battle';

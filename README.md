@@ -134,7 +134,9 @@ flowchart LR
 | **PEPE Dan vs YEE Mouton** | A PEPE wearer and a YEE wearer argue, then a dust-cloud fight; the screen names the winner. |
 | **Quickdraw** | Chat has 30 seconds to vote PARDNER or YEEHAW with emotes; every vote throws a snowball (or fires a shot, outside the holidays). Then the camera goes down to the two and rides along with the one that decides it. In the club and at the beach. |
 | **Reeducate** | A YEE wearer rots, bursts and comes back as the matching Pepe: "PEPE WINS". The panel can pick who. |
-| **/die** | Someone types /die in DGG chat: "/die", the same rot and burst as Reeducate, no Pepe. They are gone until they chat again. Not on the panel: chat starts it. |
+| **/die** | Someone types /die in DGG chat and dies the way chat says: stomped by a dino, under a piano, by lightning or in a shark that comes through the floor. A ghost, an F from the people around, a gravestone. They are gone until they chat again. Not on the panel: chat starts it. |
+| **Kiss Cam** | Two pink spotlights sweep the crowd and stop on two chatters. If both type a kiss, the camera goes down to them for it; if not, the trombone plays. |
+| **Glorp** | A UFO takes somebody from wherever they are and brings back Glorp. |
 | **Fireworks** | Over the skyline, behind the windows and mirrored in the sea: for big gifts, New Year in Miami, a Quickdraw win, or from the panel. |
 | **Welcome** | The DJ sheep hypes from the decks ("WELCOME TO THE CLUB!"), or the lifeguard calls from the tower at the beach. |
 | **Dear Leader arrives** | A spotlight at the door, a golden glowing arrival, and the crowd salutes. |

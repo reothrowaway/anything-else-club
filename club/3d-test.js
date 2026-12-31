@@ -2634,7 +2634,7 @@ function settleRoom() {
     toPage: () => { if (mode !== 'page') { cam = pageCam; mode = 'page'; dirKey = ''; } wheelZoom = 1; }, reset: () => { dirKey = ''; resetCamera(); } });
   const settle = q.get('settle') !== '0'; let warmed = !settle;
   if (settle) window.SETTLED = false;   // (the loading screen waits for this, club/loading.js)
-  else { setTimeout(() => fireworks?.warm(), 4000); setTimeout(() => quickdraw?.warm(pageCam), 2500); }   // V3; OPUS-Q1: their programs made before the first show
+  else { setTimeout(() => fireworks?.warm(), 4000); setTimeout(() => { quickdraw?.warm(pageCam); crowd?.clubApi.dieFx.warm(renderer, pageCam); }, 2500); }   // V3; OPUS-Q1: their programs made before the first show
   SB.start();
   settleRoom();
   frame();
@@ -2647,7 +2647,7 @@ function settleRoom() {
     const t0 = performance.now(); let last = t0, calm = t0;
     const reveal = (why) => { if (window.SETTLED) return; window.SETTLED = true; window.settledAfter = [Math.round(performance.now() - t0), why]; };
     setTimeout(() => reveal('time limit'), 12_000);   // (also in a hidden tab, where no frames run)
-    setTimeout(() => { try { quickdraw?.warm(pageCam); } catch (e) { console.warn('quickdraw warm', e); } setTimeout(() => { fireworks?.warm(); warmed = true; }, 150); }, 150);
+    setTimeout(() => { try { quickdraw?.warm(pageCam); } catch (e) { console.warn('quickdraw warm', e); } crowd?.clubApi.dieFx.warm(renderer, pageCam); setTimeout(() => { fireworks?.warm(); warmed = true; }, 150); }, 150);
     const look = (t) => {
       if (window.SETTLED) return;
       const sunset = window.Beach?.ending;

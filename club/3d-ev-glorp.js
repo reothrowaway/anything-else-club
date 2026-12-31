@@ -3,6 +3,7 @@
 // it is drawn small into a picture of its own (one texel = Q stage px) and shown with hard pixels, an ink outline and the
 // room's pink and blue on its edges. Four quads in all: the dimmed room and the glow on the floor (in the room's pass, so the
 // glow blooms), the beam (at the chatter's own depth line: who stands in front covers it), and the saucer over everybody.
+//   (owner, 31 Dec 2026: "it should be anywhere the emote already is": nobody walks to a place for it, they are taken where they stand, sit or walk)
 //   0-2.6 s the lights flicker, a green glow grows; 2.2-5 the saucer slides in, the crowd looks up and backs away;
 //   5.6 the beam; 6.6-10.4 up; silence; 11.7 it shakes, 13.5 burps; 14.7 the beam; 15-18 down as Glorp; 21.7 off; 24.6 over
 // The chatter stays Glorp for 3 minutes or until they post another emote (their name and everything else stays theirs).
@@ -120,8 +121,8 @@ export function makeGlorp(C, H, E) {
       place(feet, wz, wet) {
         spot.value.copy(feet);
         pool.matrix.copy(basisM); pool.matrix.setPosition(V.copy(feet).addScaledVector(E.towardViewer, 60 * k / E.sinElev).setY(feet.y + 0.014)); pool.matrixWorldNeedsUpdate = true; pool.material.uniforms.wet.value = wet;
-        beam.position.copy(feet).addScaledVector(Y, (BH / 2 - 11) * k).addScaledVector(E.viewDir, 0.06);
-        if (beamMat.userData.occlWz) beamMat.userData.occlWz.value = wz;
+        beam.position.copy(feet).addScaledVector(Y, (BH / 2 - 11) * k).addScaledVector(E.viewDir, -9.9);   // (just behind the chatter, who is drawn in front of everybody)
+        if (beamMat.userData.occlWz) beamMat.userData.occlWz.value = 1e9;
       },
       ship(on, x, y, turn, lean, sx, sy, open, t) {
         disc.visible = on; if (!on) return;
@@ -157,13 +158,11 @@ export function makeGlorp(C, H, E) {
   }
 
   // ---------- who, and where ----------
-  // on open floor with room for the saucer above and nothing in front (stage px)
-  const inView = (w) => w.x > 420 && w.x < 1500 && w.y > 520 && w.y < 860 && !w.seat && !w.goSeat && (H.onDance(w.x, w.y) || H.onFloor(w.x, w.y));
   function choose(who) {
-    const ok = (w) => !w.riding && !w.gold && !isGlorp(w) && !w.over && !(w.wade > 0), all = H.showCandidates().filter(ok);
+    const ok = (w) => w.feet && w.shown && !w.riding && !w.gold && !isGlorp(w) && !w.over && !(w.wade > 0), all = H.showCandidates().filter(ok);
     if (who) { const n = String(who.nick || who).toLowerCase(), w = all.find((o) => o.nick.toLowerCase() === n); if (w) return w; }
-    // someone who chatted in the last minutes, then someone already in the open; a random one of the best few
-    const now = Date.now(), beach = !!beachShows(), rank = (w) => (now - (w.last || 0) < 180_000 ? 0 : now - (w.last || 0) < 600_000 ? 1 : 2) * 2 + (beach || inView(w) ? 0 : 1);
+    // someone who chatted in the last minutes, wherever they are; if there is a choice, not at the very edge of the picture
+    const now = Date.now(), rank = (w) => (now - (w.last || 0) < 180_000 ? 0 : now - (w.last || 0) < 600_000 ? 1 : 2) * 2 + (w.x > 260 && w.x < 1660 ? 0 : 1);
     const sorted = all.map((w) => [rank(w), Math.random(), w]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     return sorted[0]?.[2] || null;
   }
@@ -222,37 +221,43 @@ export function makeGlorp(C, H, E) {
     const v = s.c.w;
     for (const w of walkers.values()) {
       const m = w.sprite?.material; if (!m) continue;
-      const g = w === v ? 1 : Math.max(0, 1 - Math.hypot(w.x - v.x, (w.y - v.y) * 1.6) / 260) * (.3 + .7 * lit), c = LIT ? m.color.r : 1, d = 1 - dark * (.52 - .40 * g);
+      const g = w === v ? 1 : Math.max(0, 1 - Math.hypot(w.x - v.x, (w.y - v.y) * 1.6) / 260) * (.3 + .3 * lit), c = LIT ? m.color.r : 1, d = 1 - dark * (.52 - .40 * g);
       if (w === v) { const b = c * (1 + .22 * dark); m.color.setRGB(b, b, b); continue; }   // (bright in the dark room)
       m.color.setRGB(c * d * (1 - .25 * g * dark * lit), c * d, c * d * (1 - .18 * g * dark * lit));
     }
   }
 
   return {
-    automatic: true, small: true,
+    automatic: true, small: true, ownCrowd: true,   // (nobody is called over: who is around looks up)
     cast(manual, who) {
       if (!rig || (!manual && performance.now() - last < EVERY)) return null;
       const beach = beachShows(); let w = choose(who);
       if (!w && manual && !beach) { w = H.fillRole(() => true, '', [], [960, 660]); if (w && (w.riding || w.gold || isGlorp(w))) w = null; }
       if (!w) return null;
-      return { w, near: beach ? beach.center('sand') : inView(w) ? [w.x, w.y] : H.openPoint(960, 680) };
+      return w.feet && w.shown ? { w, near: [w.x, w.y] } : { w, near: beach ? beach.center('sand') : H.openPoint(960, 680), walk: true };   // (walk: only a stand-in who isn't in the room yet)
     },
     start(c) {
-      const { w } = c; last = performance.now();
-      if (!beachShows() && c.near[0] === w.x && c.near[1] === w.y) {   // taken where they stand
+      const { w } = c, from = [w.x, w.y]; last = performance.now();
+      if (c.walk) H.showCast(w, c.near);
+      else if (beachShows()) beachShows().hold(w);
+      else {
         H.freeSeat(w); if (w.group) H.leaveGroup(w);
         w.script = true; w.pause = 9999; w.path = []; w.tx = w.x; w.ty = w.y; w.atMark = true;
-      } else H.showCast(w, c.near);
+      }
+      c.near = c.walk ? c.near : [w.x, w.y];
+      const zone = { x: c.near[0], y: c.near[1], rx: 84, ry: 58, w }; H.noGo.add(zone);   // (their place stays empty while they are up there)
       w.reeducating = true;   // (what they type meanwhile shows in a bubble, their look waits)
-      w.upFront = true;   // (and nobody passing by covers them, 3d-crowd.js pose)
+      w.upFront = w.onTop = true;   // (and nobody passing by, no light stand covers them, 3d-crowd.js pose)
       w.sunsetName = true;   // (their name shows, 3d-crowd.js pose)
       const note = H.screenNote({ big: H.tx('glorp1', 'UNIDENTIFIED GUEST'), small: H.tx('glorp2', 'NOT ON THE LIST'), ms: 65_000 });   // (until the landing's own note)
       H.evLayer.style.zIndex = '1';   // (the words over the chat bubbles)
-      return { c, note, t0: 0, phase: 'walk', step: 0, eyes: [], moved: [], dom: new Set(), side: Math.random() < .5 ? -1 : 1, lift: 0, k: 1, spin: 0, drop: 0 };
+      from[0] -= w.x; from[1] -= w.y;   // (a seat's floor point is beside it: they ease over while the lights flicker)
+      return { c, note, zone, from: c.walk ? [0, 0] : from, roomAt: 0, t0: 0, phase: 'walk', step: 0, eyes: [], moved: [], dom: new Set(), side: Math.random() < .5 ? -1 : 1, lift: 0, k: 1, spin: 0, drop: 0 };
     },
     step(s, t) {
       const { w } = s.c, [nx, ny] = s.c.near, z = director.zoom / 2.5;
       if (walkers.get(w.key) !== w || w.leaving) return 'end';
+      if (t > s.roomAt) { s.roomAt = t + 150; H.keepNoGo(s.moved); }
       if (!s.t0) {
         events.camera = { x: nx, y: ny - 70, z: clamp(1.6 * z, 1.3, H.closest()) };
         if (!w.atMark || !w.feet) {   // on the way there: the room is already a little darker and a green ring waits for them (30 Dec 2026)
@@ -263,9 +268,10 @@ export function makeGlorp(C, H, E) {
           crowdLight(s, s.wait, 0);
           return t - s.start < 45_000 ? 'wait' : 'end';
         }
-        s.t0 = t; w.pose = (tt) => ({ bob: s.bob || 0, tilt: s.tilt || 0, sx: s.sx ?? 1, k: s.k, dx: s.dx || 0 });
+        s.t0 = t; w.pose = (tt) => ({ bob: (s.bob || 0) - s.from[1] * s.off, tilt: s.tilt || 0, sx: s.sx ?? 1, k: s.k, dx: (s.dx || 0) + s.from[0] * s.off, look: [0, 0, 1 + .12 * Math.min(1, s.lift * 6), 1], glow: [.75, 1, .7, .85 * Math.min(1, s.lift * 6)], op: 1 });   // (a pale outline in the beam)
       }
-      const e = t - s.t0, sec = e / 1000, sc = w.s || 1, once = (n, at) => s.step === n && e >= at && (s.step = n + 1);
+      const e = t - s.t0, sec = e / 1000, sc = w.s || 1; s.off = (1 - ramp(e, 200, 1900)) / sc;
+      const once = (n, at) => s.step === n && e >= at && (s.step = n + 1);
       s.phase = e < T.ship ? 'lights' : e < T.beam ? 'arrive' : e < T.gone ? 'up' : e < T.back ? 'inside' : e < T.land ? 'down' : e < T.zip ? 'landed' : 'off';
 
       // the lights: three flickers, then down until the saucer has left
@@ -302,7 +308,7 @@ export function makeGlorp(C, H, E) {
         const a = 2 * Math.PI * (2 * (1 - u) ** 2); s.sx = Math.sign(Math.cos(a) || 1) * Math.max(.16, Math.abs(Math.cos(a))); s.tilt = Math.sin(u * 8) * 9 * (1 - u);
       } else if (e >= T.land) { const q = (e - T.land) / 1000, b = Math.exp(-q * 4) * Math.abs(Math.sin(q * 9)); s.lift = 0; s.k = 1; s.dx = 0; s.sx = 1 + .3 * Math.exp(-q * 5) * Math.cos(q * 18); s.bob = b * 26 + (e > T.off ? Math.abs(Math.sin(e / 330)) * 4 : 0); s.tilt = Math.sin(e / 480) * 5; }
       w.hushed = e >= T.up && e < T.land + 3200;   // (what they write meanwhile: Glorp's first words)
-      const drop = e >= T.down && e < T.land + 900; if (drop !== !!s.focus) { s.focus = drop; H.bubbleFocus(drop ? [w] : null); }   // (nobody's line over the way down)
+      const drop = (e >= T.beam - 300 && e < T.gone + 300) || (e >= T.down && e < T.land + 900); if (drop !== !!s.focus) { s.focus = drop; H.bubbleFocus(drop ? [w] : null); }   // (nobody's line over the way up and down)
       w.hidden = e >= T.gone && e < T.down; w.hideForMop = s.lift > .06 || w.hidden;   // (no name on the empty floor)
 
       // the crowd and the words
@@ -336,11 +342,11 @@ export function makeGlorp(C, H, E) {
     },
     end(s) {
       H.screenNote({ drop: s.note });
-      const { w } = s.c;
+      const { w } = s.c; H.noGo.delete(s.zone);
       H.evLayer.style.zIndex = ''; H.bubbleFocus(null); w.hushed = false;
       rig?.hide(); eyesDown(s); for (const d of s.dom) d.remove(); s.dom.clear();
       for (const o of walkers.values()) o.sprite?.material?.color.setRGB(1, 1, 1);
-      w.reeducating = false; w.sunsetName = w.upFront = false; w.hideForMop = false; w.hidden = false; w.pose = null;
+      w.reeducating = false; w.sunsetName = w.upFront = w.onTop = false; w.hideForMop = false; w.hidden = false; w.pose = null;
       for (const o of s.moved) if (o.beach?.show) H.showRelease(o);
       H.showRelease(w);
     },

@@ -2132,3 +2132,19 @@ Owner: "rn for example it only has the 3d effect in the club not in the beach, b
   beach (a dark tongue lay in the sea); the lead call goes when it is no longer true; votes run along the sides in the move; `startShow` no longer sends its own beach audience into the cleared sand (`ownCrowd`); people still on
   the way down are left alone (`B.show.onSand`); a costumed chatter who writes a line without an emote gets their own emote back after any show; a fault in the duel ends the show, not the page.
 - Second look (`review-lr4.md`): four of the five solved, votes partly; one new point (the loser's still frame could show a snowball over the face). Fixed after it, with the last votes and a spectator in the landing shot, and checked in two more recordings.
+
+## 31 Dec 2026: Kiss Cam with real camera work, a /die of its own, Glorp takes people where they are (Claude)
+
+Owner: "like the yee haw and pardner event, it should include some cool cinematics"; "the /die thing, rework it so its not the same as the reeducation event but something unique"; "the glorp event, the emote moves to a
+specific place to be abducted which doesn't look right, it should be anywhere the emote already is".
+- **Kiss Cam** (`3d-ev-kisscam.js`, shots in the new `3d-kissmove.js`): the lights go down, two pink spotlights sweep the crowd and lock onto the two; each has a hollow heart (plate and board) that fills with their own kiss.
+  Both: a breath, then the 3D move: down to the two, a face each, slowly round them, they touch, 0.75 s later "Mwah!", at the beach in front of the sunset. Else the same start, then blue light, the one who leaned in falls on their
+  face, a tumbleweed, the trombone and three WOMPs. The board tells nothing before it happens.
+- **The duel's stage for other shows**: `quickdraw.cine(a, b, { near })` (`3d-quickdraw.js`): dark room, spotlights (color, aim), 3D camera, hearts, crisp close-ups; null when it is taken. The duel's own moves are unchanged.
+- **/die** (new `3d-die.js`): DGG sends a line with every /die ("got stomped by a dino"; it publishes no list, that one is the only one seen so far). `deathKind()` maps words to a death: dino foot, piano, lightning, shark (any floor);
+  unknown lines get one at random (the shark in the water), DGG's words always stand under it. Then a ghost, Fs, a gravestone with their face for 26 s (six at most). Up to four at once.
+- **Glorp**: taken where they stand, sit or walk; the audience isn't called over; the place stays empty meanwhile. The one a show is about (`w.onTop`) is drawn in front of light stands, the tower and passers-by.
+- Also: a costumed chatter's line without an emote no longer changes their emote (the day's earlier fix); noGo zones can have a size (`rx`, `ry`).
+- Checked with real chat (New Year's Eve, very full) in the club and at the beach: no page errors; a steady 60 frames a second in every phase, three deaths at once included; stopped at twelve moments, nothing left behind.
+- Reviews: Astra (`review-lr5` to `review-lr7`, local) and a second agent for the code; its main find: the /die props were drawn behind every chatter (they missed the people layer's own depth, `E.occl.patch`). Astra's last word: Kiss Cam and Glorp SHIP; /die held for
+  names and people over the ghost and missing Fs, both fixed after it (names and bystanders go dim, always at least two Fs) and checked in three more recordings.

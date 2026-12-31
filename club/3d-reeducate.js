@@ -9,8 +9,6 @@ export const PEPE_OF = { YEE: 'PEPE', diNoThanks: 'NoThanks', YeeMODS: 'pepeMODS
   FeelsPeekMan: 'FeelsBadMan', KYEK: 'KEK', YAM: 'pepeJAM' };
 // ms from the start: the camera gets there, the emote rots for `decay`, the burst, PEPE WINS, back to normal
 export const REEDU = { arrive: 2000, decay: 3600, burst: 5600, win: 6500, total: 12500 };
-// /die (owner, 30 Dec 2026): the same rot and burst with "/die" for "oh no"; no Pepe, no PEPE WINS, the chatter is gone
-export const DIE_TOTAL = 9000;
 
 // u, size, dx px, dy px, tilt deg, grey, sepia, brightness, contrast, red glow, opacity
 const DECAY = [

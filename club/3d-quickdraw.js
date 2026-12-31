@@ -47,14 +47,14 @@ export function pageView(pc, fr, yF) {
 // a key: the camera looks from P at T with a vertical field of view (deg) and a roll (deg). Stored as the rig's channels:
 // the target, the view's yaw and pitch, the log of the distance and of the framed height at the target (so a dolly zoom
 // is one straight line), and the roll
-function keyPT(t, P, T, fov, roll = 0, stop = false) {
+export function keyPT(t, P, T, fov, roll = 0, stop = false) {
   const d = sub(T, P), dist = len(d), dir = mul(d, 1 / dist);
   return { t, T, yaw: Math.atan2(dir[0], -dir[2]), pitch: Math.asin(-dir[1]), ld: Math.log(dist), lf: Math.log(2 * dist * Math.tan(fov * D2R / 2)), roll: roll * D2R, stop };
 }
-function keyView(t, v, dist, stop = true) {
+export function keyView(t, v, dist, stop = true) {
   return { t, T: v.F, yaw: v.yaw, pitch: v.pitch, ld: Math.log(dist), lf: Math.log(v.fh), roll: 0, stop };
 }
-function keyAim(t, T, yawDeg, pitchDeg, dist, fh, roll = 0, stop = false) {
+export function keyAim(t, T, yawDeg, pitchDeg, dist, fh, roll = 0, stop = false) {
   return { t, T, yaw: yawDeg * D2R, pitch: pitchDeg * D2R, ld: Math.log(dist), lf: Math.log(fh), roll: roll * D2R, stop };
 }
 // ---------- the shots (31 Dec 2026, built new; cuts between them, one smooth curve inside each) ----------
@@ -68,7 +68,8 @@ const flat = (g, from, to) => norm(sub([g[to].at[0], 0, g[to].at[2]], [g[from].a
 // a duelist's cutout stands in the room: a = the way its face points, degrees from its opponent round to the page camera
 export const STANCE = 52;
 export function cardAxis(g, k, a) { return mul(sub(mul(flat(g, k, other(k)), Math.sin(a * D2R)), mul(g.toward, Math.cos(a * D2R))), k === 'P' ? 1 : -1); }
-const faceAt = (g, k, a = STANCE) => add(add(g[k].at, mul(cardAxis(g, k, a), g[k].off)), mul(UP, g[k].mid));
+export const V3 = { add, sub, mul, dot, len, UP, lerp, smooth, clamp01 };
+export const faceAt = (g, k, a = STANCE) => add(add(g[k].at, mul(cardAxis(g, k, a), g[k].off)), mul(UP, g[k].mid));
 // which way the two cutouts point at e: they turn only at a cut, except the winner, who comes half round with the hero shot
 export function cardAngles(e, winner) {
   const out = { P: STANCE, Y: STANCE };
@@ -87,6 +88,12 @@ export function ballAt(g, winner, e) {
 }
 // the loser, blown off the feet: how far back (m) and how high at e
 export function flungAt(e) { const k = clamp01((e - MOVE.BANG) / 1.0); return [2.3 * (1 - (1 - k) ** 2), 0.95 * Math.sin(Math.PI * k)]; }
+// a close-up of one of the two, straight at the face, drifting a little
+export function faceShot(g, k, t0, t1, big = 1.36) {
+  const F = faceAt(g, k), to = flat(g, k, other(k)), a = (STANCE - 9) * D2R, dir = add(mul(to, Math.cos(a)), mul(g.toward, Math.sin(a))), f = (h) => 2 * Math.atan(h / 2 / 3.1) / D2R, h = Math.max(g[k].vh, (g[k].vw || 0) * 0.62);
+  const at = (x) => add(add(F, mul(dir, 3.1)), mul(cross(UP, dir), x));
+  return { t0, t1, rig: makeRig([keyPT(t0, at(-0.10), add(F, mul(UP, 0.09 * h)), f(h * big)), keyPT(t1, at(0.10), add(F, mul(UP, 0.07 * h)), f(h * (big - 0.16)))]) };
+}
 export function sharedShots(g) {
   const s = g.sea, u = flat(g, 'P', 'Y'), mid = add(g.C, mul(UP, 0.95)), gap = len(sub(g.Y.at, g.P.at));
   const fh = (gap + 3.6) * 9 / 16;   // (both whole figures in the width)
@@ -96,13 +103,8 @@ export function sharedShots(g) {
     ? [[0, MOVE.FACES, [keyView(0, g.handin, MOVE.D0, false), keyAim(1.1, add(mid, mul(u, 0.4)), 26, 24, 16, fh * 1.05), keyAim(2.3, mid, 12, 3, 8.2, fh), keyAim(MOVE.FACES, mid, -3, -1.2, 7.4, fh * 0.95)]]]
     : [[0, 1.15, [keyView(0, g.handin, MOVE.D0, false), keyAim(1.15, mid, -16, 24, 14, fh * 0.9)]],
       [1.15, MOVE.FACES, [keyAim(1.15, add(mid, add(mul(UP, 0.7), mul(u, 1.1))), -171, 15, 9.6, fh * 1.1), keyAim(2.4, add(mid, mul(u, 0.2)), -178, 2, 8.4, fh), keyAim(MOVE.FACES, mid, -184, -1.8, 7.6, fh * 0.94)]]];
-  const face = (k, t0, t1) => {
-    const F = faceAt(g, k), to = flat(g, k, other(k)), a = (STANCE - 9) * D2R, dir = add(mul(to, Math.cos(a)), mul(g.toward, Math.sin(a))), f = (h) => 2 * Math.atan(h / 2 / 3.1) / D2R;
-    const at = (d, x) => add(add(F, mul(dir, 3.1)), mul(cross(UP, dir), x));
-    return { t0, t1, rig: makeRig([keyPT(t0, at(0, -0.10), add(F, mul(UP, 0.09 * g[k].vh)), f(g[k].vh * 1.36)), keyPT(t1, at(0, 0.10), add(F, mul(UP, 0.07 * g[k].vh)), f(g[k].vh * 1.2))]) };
-  };
   const half = (MOVE.FACES + MOVE.BRANCH) / 2;
-  return [...open.map(([t0, t1, k]) => ({ t0, t1, rig: makeRig(unwrap(k)) })), face('P', MOVE.FACES, half), face('Y', half, MOVE.BRANCH)];
+  return [...open.map(([t0, t1, k]) => ({ t0, t1, rig: makeRig(unwrap(k)) })), faceShot(g, 'P', MOVE.FACES, half), faceShot(g, 'Y', half, MOVE.BRANCH)];
 }
 export function branchShots(g, winner) {
   const l = other(winner), W = g[winner], L = g[l], to = flat(g, winner, l), tw = g.toward, B = (e) => ballAt(g, winner, e);
@@ -137,7 +139,7 @@ export function sampleMove(shots, e) {
   return r;
 }
 // the yaw unwrapped (each key within half a turn of the one before)
-function unwrap(keys) {
+export function unwrap(keys) {
   for (let i = 1; i < keys.length; i++) {
     let y = keys[i].yaw;
     while (y - keys[i - 1].yaw > Math.PI) y -= 2 * Math.PI;
@@ -380,7 +382,7 @@ export function makeQuickdraw(X) {
   const beams = [0, 1].map((i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 40, 1, true), beamMat(i)); m.frustumCulled = false; ov.add(m); return m; });
   // F1: apply the same cone function separately to the room and the people.
   // Never multiply the floor showing through a soft edge by the actor's light.
-  const lightGLSL = `uniform vec2 qRes; uniform float qDec, qDim; uniform mat4 qProjInv, qWorld;
+  const lightGLSL = `uniform vec2 qRes; uniform float qDec, qDim; uniform vec3 qShade; uniform mat4 qProjInv, qWorld;
     uniform float qPull, qPersp; uniform vec3 sPos[2]; uniform vec3 sDir[2]; uniform float sCo[2], sCi[2], sK[2], sB[2];
     float qLight(float d) {
       if (qDec > 0. && d < qDec) d /= qDec;
@@ -396,9 +398,10 @@ export function makeQuickdraw(X) {
         lit = max(lit, k); extra = max(extra, k * sB[i]);
       }
       return mix(qDim, 1., lit) + extra;
-    }`;
+    }
+    vec3 qTone(float g) { return g * mix(qShade, vec3(1.), smoothstep(qDim, 1.1, g) * .7); }`;   // (qShade: the color of the dark, blue in Kiss Cam's sad ending)
   const lightMat = new THREE.ShaderMaterial({
-    uniforms: { ...DU, qPull: { value: 0 }, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 }, qSky: { value: 1 },
+    uniforms: { ...DU, qPull: { value: 0 }, qProjInv: { value: new THREE.Matrix4() }, qWorld: { value: new THREE.Matrix4() }, qDim: { value: 1 }, qSky: { value: 1 }, qShade: { value: new THREE.Vector3(1, 1, 1) },
       sPos: { value: [new THREE.Vector3(), new THREE.Vector3()] }, sDir: { value: [new THREE.Vector3(), new THREE.Vector3()] },
       sCo: { value: [1, 1] }, sCi: { value: [1, 1] }, sK: { value: [0, 0] }, sB: { value: [0, 0] } },
     depthTest: false, depthWrite: false, transparent: true,
@@ -409,7 +412,7 @@ export function makeQuickdraw(X) {
       uniform sampler2D qDepth; uniform float qSky;
       void main() {
         float d = texture2D(qDepth, gl_FragCoord.xy / qRes).x, gain = d >= .999999 ? qSky : qLight(d);   // (the dusk sky keeps its light)
-        gl_FragColor = vec4(vec3(min(1., gain)), max(0., gain - 1.));
+        gl_FragColor = vec4(min(vec3(1.), qTone(gain)), max(0., gain - 1.));
       }`,
   });
   const active = { value: false }, coveragePass = { value: false };
@@ -428,7 +431,7 @@ export function makeQuickdraw(X) {
           #else
           gl_FragColor.r = 1.;
           #endif
-        } else if (qLit) gl_FragColor.rgb *= qLight(gl_FragCoord.z);
+        } else if (qLit) gl_FragColor.rgb *= qTone(qLight(gl_FragCoord.z));
       }`);
   }
   const lightQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lightMat); lightQuad.frustumCulled = false;
@@ -548,16 +551,16 @@ export function makeQuickdraw(X) {
   }
   // the duel as the shots need it: where each one stands and where the visible face is, chair and all
   function moveGeo() {
-    const g = { ...markGeo(), sea: AT === CLUB ? 1 : -1 };
+    const g = { ...markGeo(), sea: AT.beach ? -1 : 1 };
     const base = { P: g.P, Y: g.Y };
-    for (const [k, w] of [['P', S.c.a], ['Y', S.c.b]]) g[k] = { at: w?.feet ? [w.feet.x, w.feet.y, w.feet.z] : base[k], off: 0, mid: 0.9, vh: 1.3, top: 1.6, seat: 0, pic: 0 };
+    for (const [k, w] of [['P', S.c.a], ['Y', S.c.b]]) g[k] = { at: w?.feet ? [w.feet.x, w.feet.y, w.feet.z] : base[k], off: 0, mid: 0.9, vh: 1.3, top: 1.6, seat: 0, pic: 0, vw: 1.2 };
     for (const [k, w] of [['P', S.c.a], ['Y', S.c.b]]) {
       if (!w?.feet || !w.sprite?.visible) continue;
       const d = g[k], b = S.stills?.get(w), sc = w.sprite.scale, H = Math.abs(sc.y), Wd = Math.abs(sc.x), p = w.sprite.position;
       d.seat = p.y - w.feet.y;
       const y0 = b ? b.y0 / b.h : 0, y1 = b ? (b.y1 + 1) / b.h : 1; let fx = b ? (b.x0 + b.x1 + 1) / 2 / b.w : 0.5; if (w.flip) fx = 1 - fx;
       const ax = cardAxis(g, k, STANCE);
-      d.pic = (fx - 0.5) * Wd;
+      d.pic = (fx - 0.5) * Wd; d.vw = b ? (b.x1 - b.x0 + 1) / b.w * Wd : Wd; d.rides = !!w.riding;
       d.off = dot(sub(V(p), V(w.feet)), ax) + (fx - 0.5) * Wd;
       d.vh = Math.max(0.5, (y1 - y0) * H); d.mid = d.seat + (1 - (y0 + y1) / 2) * H; d.top = d.seat + (1 - y0) * H;
     }
@@ -617,7 +620,7 @@ export function makeQuickdraw(X) {
   const isCast = (w) => S && (w === S.c.a || w === S.c.b);
   // a walker sent somewhere during the event: never into the cleared floor (jannies mop at the edges)
   function redirect(w, p) {
-    if (!S || AT.beach || S.phase === 'after' || isCast(w) || w.leaving || !p || !inZone(p[0], p[1])) return null;
+    if (!S || S.cine || AT.beach || S.phase === 'after' || isCast(w) || w.leaving || !p || !inZone(p[0], p[1])) return null;
     if (!S.edges) return null;
     if (!S.moved.has(w)) S.moved.set(w, { slow: w.slow });
     return edgeFor(w);
@@ -766,7 +769,7 @@ export function makeQuickdraw(X) {
   // a chat line (both chats, mods too): votes count from the board coming on until the grace ends; returns quiet for
   // lines that are only votes (no bubble during the event)
   function vote(src, nick, text, tokens, panelAdd, meta = {}) {
-    if (!S || !nick) return null;
+    if (!S || S.cine || !nick) return null;
     const c = countVotes(src, tokens, text);
     if (!(c.p + c.y)) return null;
     const t = performance.now();
@@ -930,11 +933,11 @@ export function makeQuickdraw(X) {
     st.mode = X.mode();
     if (!S || !S.shots || !MOVE_ON) return null;
     const e = (now - S.lockAt) / 1000;
-    if (e >= MOVE.END) return null;
+    const END = S.end ?? MOVE.END; if (e >= END) return null;
     // the director's crop waits on the wide shot for the landing (out of sight)
     C.events.camera = { ...S.land };
-    if (e > MOVE.END - 1.2) Object.assign(C.cam, { x: S.land.x, y: S.land.y, z: S.land.z, vx: 0, vy: 0, vz: 0 });
-    const r = sampleMove(S.shots, e), sh = shake(e);
+    if (e > END - 1.2) Object.assign(C.cam, { x: S.land.x, y: S.land.y, z: S.land.z, vx: 0, vy: 0, vz: 0 });
+    const r = sampleMove(S.shots, e), sh = S.cine ? null : shake(e);
     moveCam.position.set(...(sh ? add(r.pos, sh.d) : r.pos));
     moveCam.up.set(0, 1, 0);
     mv.T.set(...r.T); moveCam.lookAt(mv.T);
@@ -942,7 +945,7 @@ export function makeQuickdraw(X) {
     moveCam.fov = r.fov; moveCam.aspect = 16 / 9;
     moveCam.near = Math.max(0.05, r.dist - 60); moveCam.far = r.dist + 160;
     moveCam.updateProjectionMatrix(); moveCam.updateMatrixWorld();
-    S.camE = e; S.shot = r.shot; S.view = r.dist > 26 ? null : { dir: r.dir, dist: r.dist };
+    S.camE = e; S.shot = r.shot; S.fh = r.fh; S.at = r.T; S.view = r.dist > 26 ? null : { dir: r.dir, dist: r.dist };
     return moveCam;
   }
 
@@ -960,6 +963,7 @@ export function makeQuickdraw(X) {
   function placeSpots() {
     const g = S.geoLite || (S.geoLite = markGeo());
     const marks = [S.spotAt?.P || g.P, S.spotAt?.Y || g.Y], TOP = 11.5, LEAN = 0.9;
+    const tint = S.tint || null; if (tint !== placeSpots.tint) { placeSpots.tint = tint; for (let i = 0; i < 2; i++) { spots[i].color.set(tint || (i ? 0xffe2c4 : 0xfff0d8)); beams[i].material.uniforms.qCol.value.set(tint || (i ? 0xffe4c8 : 0xfff2dc)); } poolMat.color.set(tint ? 0xffffff : 0xffc890); }
     for (let i = 0; i < 2; i++) {
       const m = marks[i], l = spots[i];
       l.position.set(m[0] + g.toward[0] * LEAN, m[1] + TOP, m[2] + g.toward[2] * LEAN);
@@ -978,7 +982,7 @@ export function makeQuickdraw(X) {
       U.sCo.value[i] = Math.cos(st.angle * 1.12); U.sCi.value[i] = Math.cos(st.angle * 0.62); U.sK.value[i] = st.spot[i]; U.sB.value[i] = 0.06 + 0.30 * st.boost[i];
     }
     const c = mul(add(g.P, g.Y), 0.5);
-    pool.position.set(c[0], c[1] + 0.025, c[2]); pool.scale.setScalar(len(sub(g.P, g.Y)) * 0.5 + 3.5);
+    const mid = mul(add(marks[0], marks[1]), 0.5); pool.position.set(S.cine ? mid[0] : c[0], c[1] + 0.025, S.cine ? mid[2] : c[2]); pool.scale.setScalar(len(sub(marks[0], marks[1])) * 0.5 + 3.5);
     pool.visible = st.spot[0] + st.spot[1] > 0.01;
   }
   // F1: the room and people are lit separately, then the beams and pools are added on top
@@ -993,7 +997,7 @@ export function makeQuickdraw(X) {
     for (const b of lay.children) {
       if (!b.classList.contains('bub')) continue;
       let off = false;
-      if (moving && (!cast.includes(b.firstChild?.textContent) || (S?.camE || 0) < MOVE.RISE)) off = true;   // (31 Dec 2026: the two's own lines too, until the way back up)
+      if (moving && (!cast.includes(b.firstChild?.textContent) || (S?.camE || 0) < (S?.rise ?? MOVE.RISE))) off = true;   // (31 Dec 2026: the two's own lines too, until the way back up)
       if (noon && !off) { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(b.style.transform); if (m && +m[2] < 960 && +m[2] + b.offsetHeight > 836) off = true; }
       if (b.classList.contains('qd-off') !== off) b.classList.toggle('qd-off', off);
     }
@@ -1009,7 +1013,7 @@ export function makeQuickdraw(X) {
     DU.qPersp.value = cam.isPerspectiveCamera ? 1 : 0; DU.qDec.value = X.OCU.dec.value;
     placeSpots();
     const U = lightMat.uniforms;
-    U.qProjInv.value.copy(cam.projectionMatrixInverse); U.qWorld.value.copy(cam.matrixWorld); U.qDim.value = st.dim; U.qSky.value = dusk?.mesh.visible ? 1 : st.dim;
+    U.qProjInv.value.copy(cam.projectionMatrixInverse); U.qWorld.value.copy(cam.matrixWorld); U.qDim.value = st.dim; { const c = S.shade || [1, 1, 1], q = U.qShade.value, now = performance.now(), f = 1 - Math.exp(-Math.min(100, now - (S.shadeAt || now)) / 320); S.shadeAt = now; q.set(lerp(q.x, c[0], f), lerp(q.y, c[1], f), lerp(q.z, c[2], f)); if (!S.cine) q.set(1, 1, 1); } U.qSky.value = dusk?.mesh.visible ? 1 : st.dim;
     r.render(lightQuad, quadCam);
   }
   // Q5C: light reconstruction needs the visible surface, including faces.
@@ -1049,7 +1053,7 @@ export function makeQuickdraw(X) {
   // the first paint of the 150 px neon "wins!" with its glows took one 170-250 ms frame at the landing (headless Edge;
   // HIGH NOON's ~60 ms at its start). Shown by an animation, put away by cancelling it
   const TXTDEF = { noon: ['qdtxt noon', 'HIGH NOON'], draw: ['qdtxt', 'DRAW!'], bang: ['qdtxt bang', 'BANG!'], splat: ['qdtxt bang', 'SPLAT!'],
-    winP: ['qdtxt win p', 'Pepe wins!'], winY: ['qdtxt win', 'Yee wins!'] };
+    mwah: ['qdtxt win', 'Mwah!'], winP: ['qdtxt win p', 'Pepe wins!'], winY: ['qdtxt win', 'Yee wins!'] };
   const TXT = {};
   const txt = (k) => TXT[k] || (TXT[k] = el(TXTDEF[k][0] + ' qdpre', TXTDEF[k][1]));
   function showTxt(k, frames, opts, top = '') {
@@ -1061,6 +1065,7 @@ export function makeQuickdraw(X) {
   // the BANG, the fall, smoke and snow, in the move's time e (s after the lock)
   function stepProps(t, dt) {
     if (!S) return;
+    if (S.cine) { stepLoves(t); const w = S.weedAt ? (t - S.weedAt) / 3600 : -1; weed.visible = w > 0 && w < 1; if (weed.visible) { const m = S.geo || markGeo(), P = m.P.at || m.P, u = m.sea < 0 ? 1 - w : w; weed.position.set(P[0] - 3 + (len(sub(m.Y.at || m.Y, P)) + 6) * u, P[1] + 0.2 + Math.abs(Math.sin(w * 9)) * 0.16, P[2] + 0.5 * (m.sea || 1)); weed.material.rotation = (m.sea < 0 ? 1 : -1) * w * 14; } return; }
     const g = S.geo, e = S.lockAt ? (t - S.lockAt) / 1000 : -1;
     // the tumbleweed at HIGH NOON (page camera): rolls across between the two, just behind them
     if (S.voteAt && !S.lockAt) {
@@ -1409,7 +1414,7 @@ export function makeQuickdraw(X) {
   // stand in the room, turned STAND degrees from the viewer toward each other, and don't follow the camera round
   function standCast(on) {
     if (!S) return;
-    const { a, b } = S.c, g = S.geo || (S.duo ||= (() => { const m = markGeo(); return { ...m, P: { at: m.P }, Y: { at: m.Y } }; })()), e = S.lockAt ? (performance.now() - S.lockAt) / 1000 : 0, turn = cardAngles(e, S.branch);
+    const { a, b } = S.c, g = S.geo || (S.duo ||= (() => { const m = markGeo(); return { ...m, P: { at: m.P }, Y: { at: m.Y } }; })()), e = S.lockAt ? (performance.now() - S.lockAt) / 1000 : 0, turn = S.cine ? { P: STANCE, Y: STANCE } : cardAngles(e, S.branch);
     for (const [k, w, foe] of [['P', a, b], ['Y', b, a]]) {
       if (!w || !foe) continue;
       w.qdFoe = on ? foe : null;
@@ -1420,7 +1425,7 @@ export function makeQuickdraw(X) {
   }
   function frame(now, dt) {
     if (S) nearCamera();
-    if (S) standCast(!!S.voteAt && !S.upAt);
+    if (S) standCast(S.cine ? S.stand : !!S.voteAt && !S.upAt);
     // the two stay at 1.5x (the crowd's supporter check sets every size back to 1 or the supporter's every 5 s; this runs
     // before the crowd's step, so the size never drifts)
     // (V3: the winner grows under the title, until it goes)
@@ -1476,5 +1481,50 @@ export function makeQuickdraw(X) {
     X.people.traverse(patch);
     X.people.addEventListener('childadded', e => e.child.traverse(patch));
   }
-  return { attach, vote, redirect, camera, frame, lightRoom, lightActor, post, info, warm, get running() { return !!S; }, get lit() { return active.value; }, get moving() { return !!S?.shots && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
+  // ---------- the same dark room, spotlights and camera for another show with two people (31 Dec 2026: Kiss Cam) ----------
+  // cine(a, b, { near }): a left, b right. Null when the stage is taken. The show sets light (dim, spot [0..1, 0..1], angle), aims the lights
+  // (aim), starts a move made of shots (move) and must call close().
+  const loves = []; let loveN = 0, backHeart = null;   // (backHeart: the large one behind the two)
+  function love(p, o) {
+    if (!loves.length) for (let i = 0; i < 48; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.layers.set(2); m.visible = false; m.frustumCulled = false; ov.add(m); loves.push({ m, at: 0 }); }
+    const l = loves[loveN++ % loves.length]; Object.assign(l, { at: performance.now(), p, v: [0, 0.8, 0], size: 0.25, life: 1800, sway: Math.random() * 6, op: 1, ...o }); if (l.m.material.map !== o.map) { l.m.material.map = o.map; l.m.material.needsUpdate = true; }
+  }
+  function stepLoves(t) {
+    for (const l of loves) { const e = l.at ? (t - l.at) / 1000 : 0, k = e * 1000 / l.life; l.m.visible = !!l.at && k < 1; if (!l.m.visible) { l.at = 0; continue; }
+      const d = (1 - Math.exp(-1.6 * e)) / 1.6; l.m.position.set(l.p[0] + l.v[0] * d + 0.09 * Math.sin(e * 3 + l.sway), l.p[1] + l.v[1] * d + 0.12 * e, l.p[2] + l.v[2] * d); const z = l.size * Math.min(1, k * 7) * (1 + 0.1 * Math.sin(e * 7 + l.sway)); l.m.scale.set(z * 1.1, z, 1); l.m.material.opacity = l.op * Math.min(1, (1 - k) * 2.6); l.m.material.rotation = 0.22 * Math.sin(e * 2.4 + l.sway); }
+  }
+  function cine(a, b, { near }) {
+    if (S || !C || !X.halo()) return null;
+    const beach = !!C.beachShows();
+    place({ P: [near[0] - 30, near[1]], Y: [near[0] + 30, near[1]], rx: 1, ry: 1, beach });
+    const me = S = { cine: true, c: { a, b }, club: !beach, phase: 'cine', votes: { p: 0, y: 0 }, voters: new Set(), moved: new Map(), light: { dim: 1, spot: [0, 0], boost: [0, 0], angle: 6 }, stand: false, rise: 1e9, end: 1e9 }, live = () => S === me;
+    X.labels.classList.add('qd-dim'); lightMat.uniforms.qShade.value.set(1, 1, 1);
+    return {
+      get live() { return live(); }, light: me.light, get e() { return live() && me.lockAt ? (performance.now() - me.lockAt) / 1000 : -1; }, get geo() { return me.geo; }, get view() { return me.fh || 3; }, get look() { return me.at || me.geo.C; }, shade(c) { me.shade = c; }, el: (cls, html) => el(cls, html), love, k: C.k,
+      cast(p, y) { me.c = { a: p, b: y }; },
+      behind(map, size, op) { if (!backHeart) { backHeart = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false })); backHeart.layers.set(2); props.add(backHeart); } backHeart.visible = size > 0 && !!me.geo && !!st.cam; if (!backHeart.visible) return;
+        const g = me.geo, F = mul(add(faceAt(g, 'P'), faceAt(g, 'Y')), 0.5), d = norm(sub(F, V(st.cam.position))); backHeart.position.set(...add(add(F, mul(d, 1.2)), [0, 0.30 * size, 0])); backHeart.scale.set(size * 1.1, size, 1); backHeart.material.opacity = op; if (backHeart.material.map !== map) { backHeart.material.map = map; backHeart.material.needsUpdate = true; } }, tint(c) { me.tint = c; }, still(t) { if (live()) sampleStills(t); }, weed(t) { me.weedAt = t; },
+      aim(i, x, y) { const h = X.hAt(x, y); (me.spotAt ||= {})[i ? 'Y' : 'P'] = V(X.posAt(x, y, h ?? 0.04)); },
+      // make(g) -> shots; end, rise: seconds; the page camera lands at zoom z on the two
+      move(t, make, end, rise, z) {
+        if (!live() || !MOVE_ON) return false;
+        const g = moveGeo(), fr = { x: C.cam.x, y: C.cam.y, z: C.cam.z }, yF = g.C[1] + 0.8, fit = (v, h, n) => Math.max(h, Math.min(n - h, v));
+        g.handin = pageView(g.pc, fr, yF); me.land = { x: fit(near[0], 960 / z, 1920), y: beach ? near[1] - 60 : fit(near[1] - 90, 540 / z, 1080), z }; g.handout = pageView(g.pc, me.land, yF);
+        Object.assign(me, { geo: g, shots: make(g), end, rise, lockAt: t, stand: true }); me.bars = el('qdbars'); requestAnimationFrame(() => me.bars?.classList.add('on'));
+        const f = el('qdflash'); f.animate([{ opacity: 0.4 }, { opacity: 0 }], { duration: 240, fill: 'forwards' }).onfinish = () => f.remove(); return true;
+      },
+      bars(on) { me.bars?.classList.toggle('on', on); }, title: (key, frames, opts, top) => showTxt(key, frames, opts, top),
+      landed(t) { if (!live()) return; me.phase = 'after'; me.afterAt = t; me.stand = false; for (const w of [me.c.a, me.c.b]) { crisp(w, false); holdStill(w, false); } },
+      close() {
+        if (!live()) return;
+        me.bars?.remove(); if (backHeart) backHeart.visible = false; for (const l of loves) { l.at = 0; l.m.visible = false; } weed.visible = false; dusk?.step(0, false);
+        for (const w of [me.c.a, me.c.b]) if (w) { holdStill(w, false); crisp(w, false); w.qdFoe = null; w.qdAxis = null; }
+        for (const w of C.walkers.values()) if (w.qdNear) { w.qdNear = false; w.hidden = false; }
+        X.labels.classList.remove('qd-dim', 'qd-move'); bubHid = true; S = null; bubbleHide(false, false); place(CLUB);
+        if (C.events.camera) C.events.camera = null;
+        st.cam = null; st.dim = 1; st.spot = [0, 0]; st.boost = [0, 0];
+      },
+    };
+  }
+  return { attach, cine, vote, redirect, camera, frame, lightRoom, lightActor, post, info, warm, get running() { return !!S; }, get lit() { return active.value; }, get moving() { return !!S?.shots && st.mode === 'qd'; }, holiday: HOLIDAY, test: TEST };
 }
